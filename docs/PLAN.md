@@ -586,11 +586,11 @@ flowchart LR
 
 **목표:** 실행 및 테스트 가능한 최소 저장소.
 
-- [ ] Python 및 패키지 관리자 환경 확인
-- [ ] `pyproject.toml`, 패키지 구조, 의존성 및 lockfile 구성
-- [ ] Ruff, pytest, mypy 기본 설정
-- [ ] CLI 엔트리포인트 및 `--help` 구현
-- [ ] README, `.gitignore`, `docs/PROGRESS.md` 생성
+- [x] Python 및 패키지 관리자 환경 확인
+- [x] `pyproject.toml`, 패키지 구조, 의존성 및 lockfile 구성
+- [x] Ruff, pytest, mypy 기본 설정
+- [x] CLI 엔트리포인트 및 `--help` 구현
+- [x] README, `.gitignore`, `docs/PROGRESS.md` 생성
 
 **완료 기준:** 새 환경에서 의존성 설치 후 CLI 도움말과 최초 테스트가 정상 실행된다.
 
