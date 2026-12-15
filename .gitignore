@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# 가상환경과 프로젝트 로컬 도구 (DD-27)
+.venv/
+.tools/
+
+# 도구 캐시
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# 실행 결과 (PLAN §8, §15)
+runs/
+
+# 비밀 정보
+.env
+.env.*
+!.env.example
+
+# 에디터·OS
+.DS_Store
+.vscode/
+.idea/
+
+# 에이전트 작업 상태 (.omc/skills/만 커밋 대상)
+.omc/*
+!.omc/skills/
+.claude/settings.local.json
