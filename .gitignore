@@ -30,6 +30,6 @@ runs/
 .idea/
 
 # 에이전트 작업 상태 (.omc/skills/만 커밋 대상)
-.omc/*
-!.omc/skills/
+**/.omc/*
+!**/.omc/skills/
 .claude/settings.local.json
