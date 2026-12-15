@@ -38,7 +38,7 @@ EXTRACTED·EXHAUSTED·TIMED_OUT이 된 Agent는 그 Tick이 끝나는 시점에 
 
 ## 3. 행동과 충돌
 
-**DD-06 Outcome 분류와 지표 매핑 — 채택**
+**DD-06 Outcome 분류와 지표 매핑 — PLAN 변경 (§5.6, §9.1)**
 
 | Outcome | 조건 | 지표 분류 |
 |---|---|---|
@@ -139,21 +139,21 @@ TOML을 표준 라이브러리 `tomllib`로 읽고, frozen dataclass와 수동 �
 
 ## 7. 기록과 리플레이
 
-**DD-20 events.jsonl은 Tick당 한 줄 — 채택**
+**DD-20 events.jsonl은 Tick당 한 줄 — PLAN 변경 (§8.2 예시)**
 한 줄에 Tick 하나의 모든 Agent 기록, 자원 변화, 우선순위, 그 Tick 이후의 정규화 상태(`state`), 체크섬이 들어간다. 줄 단위로 append하고 매 줄 flush한다. 관측은 `record_observations`가 참일 때만 넣는다(`run` 기본 참, `experiment` 기본 거짓). 필드 목록은 F08에 있다.
 이유: Agent 단위 줄(PLAN §8.2 예시)이면 한 Tick이 중간에 잘린 상태를 감지하기 어렵다. 상태가 작아서(Agent 3, 자원 20 이하) 매 Tick 스냅샷 비용이 무시할 수준이다. (영향: F08, F10)
 
-**DD-21 리플레이 두 방식 — 채택**
+**DD-21 리플레이 두 방식 — PLAN 변경 (§8.3 "상태 변화 이벤트 반영")**
 - 보기: 기록된 `state` 스냅샷을 그대로 재생한다. 엔진 버전이 바뀌어도 볼 수 있다.
 - 검증: `initial_state.json`에서 출발해 기록된 `submitted_action`으로 `engine.step()`을 다시 실행하고 Tick마다 체크섬과 상태를 비교한다. 정책과 모델은 호출하지 않는다.
 (영향: F10, F11)
 
 **DD-22 run_id와 디렉터리 — 채택**
-단일 실행: `runs/<UTC YYYYMMDD-HHMMSS>_<scenario>_s<seed>/`. 이미 있으면 덮어쓰지 않고 오류(종료 코드 2)를 낸다. 실험: `runs/exp_<name>_<UTC 시각>/episodes/<lineup_id>-r<rotation>-s<seed>/`.
+단일 실행: `runs/<UTC YYYYMMDD-HHMMSS>_<scenario>_s<seed>/`. 이미 있으면 덮어쓰지 않고 오류(종료 코드 2)를 낸다. 실험: `runs/exp_<name>_<UTC 시각>/episodes/<lineup_id>-r<rotation>-s<seed>/`이고 실험 디렉터리가 이미 있으면 같은 오류다. 시각이 초 단위라서 같은 실행을 연달아 하는 테스트는 `--out`을 서로 다르게 주거나 `make_run_id(now=...)`에 시각을 주입한다.
 (영향: F08, F09)
 
 **DD-23 손상된 로그 — 채택**
-파일 누락, `schema_version` 불일치, 중간 줄 JSON 오류, Tick 번호 불연속은 `RunLogError`(파일·줄·이유)다. 마지막 줄만 잘린 경우는 "중단된 실행, 마지막 정상 tick=N" 오류이며 `--allow-partial`을 주면 N까지 읽는다.
+`manifest.json`·`initial_state.json`·`events.jsonl` 누락, `schema_version` 불일치, 중간 줄 JSON 오류, Tick 번호 불연속은 `RunLogError`(파일·줄·이유)다. 마지막 줄만 잘린 경우는 "중단된 실행, 마지막 정상 tick=N" 오류이며 `--allow-partial`을 주면 N까지 읽는다. `summary.json`은 중단된 실행이면 없을 수 있으므로 누락을 허용하고 `None`으로 둔다.
 (영향: F10)
 
 ## 8. 정책과 Runner

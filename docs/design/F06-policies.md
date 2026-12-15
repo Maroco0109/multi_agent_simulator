@@ -19,7 +19,7 @@ Phase 2 · 의존: F04 · PLAN §7.1~7.3
 - Utility 정책 → F13, LLM → F15, RL → F16
 - 정책 예외 처리 → F07(Runner의 일)
 
-모듈 이름을 PLAN §11의 `random.py` 대신 `random_policy.py`로 한다. 패키지 안의 `random` 모듈은 표준 라이브러리 `random`과 이름이 같아 읽는 사람과 도구를 헷갈리게 한다.
+모듈 이름은 PLAN §11대로 `random_policy.py`다. `random.py`로 두면 표준 라이브러리 `random`과 이름이 같아 읽는 사람과 도구가 헷갈린다.
 
 ## 구현 단계
 

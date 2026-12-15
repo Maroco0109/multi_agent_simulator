@@ -558,7 +558,7 @@ Phase 0~3을 MVP로 정의한다. 구체적인 일정은 개인 개발 시간과
 | F10 | 리플레이와 체크섬 검증 | 3 | F08 | #11 | [F10](design/F10-replay.md) |
 | F11 | 관찰 Viewer | 3 | F07, F10 | #12 | [F11](design/F11-viewer.md) |
 | F12 | E01 기준선 실험과 보고 | 3 | F09 (F10 있으면 검증에 사용) | #13 | [F12](design/F12-e01-baseline.md) |
-| F13~F16 | Phase 4~6 (Utility·Planner, 시나리오·메시지, LLM, RL) | 4~6 | MVP | 착수 시 생성 | [개요](design/F13-F16-post-mvp.md) |
+| F13~F16 | Phase 4~6 (Utility·Planner, 시나리오·메시지, LLM, RL) | 4~6 | F11, F12 (MVP 완료) | 착수 시 생성 | [개요](design/F13-F16-post-mvp.md) |
 
 ```mermaid
 flowchart LR
@@ -580,7 +580,7 @@ flowchart LR
     F10 -.-> F12
 ```
 
-동시에 진행할 수 있는 묶음: F01 이후 {F02, F03}, F03 이후 {F04, F05}, F08 이후 {F09, F10}. 브랜치 번호 `NN`은 `~/projects/CLAUDE.md` 규칙으로 정하므로 Fxx와 다를 수 있고, 이슈 제목에 Fxx를 넣어 대응시킨다. F13~F16의 이슈는 MVP(F12)가 끝나고 해당 Phase를 시작할 때 개별 설계 문서와 함께 만든다.
+동시에 진행할 수 있는 묶음: F01 이후 {F02, F03}, F03 이후 {F04, F05}, F08 이후 {F09, F10}. 브랜치 번호 `NN`은 `~/projects/CLAUDE.md` 규칙으로 정하므로 Fxx와 다를 수 있고, 이슈 제목에 Fxx를 넣어 대응시킨다. F13~F16의 이슈는 MVP가 끝나고(F11·F12 모두 머지) 해당 Phase를 시작할 때 개별 설계 문서와 함께 만든다.
 
 ### Phase 0 — 프로젝트 부트스트랩
 

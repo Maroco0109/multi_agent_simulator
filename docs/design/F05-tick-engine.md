@@ -21,7 +21,7 @@ Phase 1 · 의존: F03 (실제 맵 통합 테스트에는 F02가 있으면 쓰�
 1. 입력 계약 검사(DD-08). → 완료: T-F05-07 통과.
 2. `collision_priority(spec, tick)`(DD-07). → 완료: T-F05-09 통과.
 3. `resolve()`(F03) 호출 후 Agent별로 DD-03의 1~4단계를 적용하고 `AgentTickRecord`·`ResourceChange`를 만든다. 자원 스택 감소와 제거는 여기서 한다(DD-15). → 완료: T-F05-01~T-F05-06 통과.
-4. 종료 판정: ACTIVE가 없으면 `ALL_INACTIVE`, 아니면 `t == max_ticks`일 때 `MAX_TICKS`(이때 DD-03 4단계로 남은 ACTIVE는 이미 TIMED_OUT). → 완료: T-F05-08 통과.
+4. 종료 판정은 이 순서로 한다: `t == max_ticks`이면 `MAX_TICKS`(DD-03 4단계로 남은 ACTIVE는 이미 TIMED_OUT이고, 마지막 Tick에 전원이 탈출·소진해도 `MAX_TICKS`), 아니고 ACTIVE가 없으면 `ALL_INACTIVE`. → 완료: T-F05-08 통과.
 5. 체크섬: `state_checksum(static_hash(spec), new_state)`를 `TickResult`에 넣는다. `static_hash`는 에피소드마다 한 번 계산해 캐시한다. → 완료: T-F05-10, T-F05-11 통과.
 6. 불변식·스크립트 에피소드 테스트. → 완료: T-F05-12, T-F05-13 통과.
 
@@ -36,7 +36,7 @@ Phase 1 · 의존: F03 (실제 맵 통합 테스트에는 F02가 있으면 쓰�
 | T-F05-05 | 마지막 Tick 우선순위 | `t = max_ticks`에서 에너지 5 WAIT → TIMED_OUT. 에너지 1 WAIT → EXHAUSTED. 탈출구 위 EXTRACT → EXTRACTED |
 | T-F05-06 | 점유 해제 시점 | A가 Tick t에 EXTRACT하는 칸으로 B가 같은 Tick에 MOVE → B `BLOCKED_OCCUPIED`. Tick t+1에 같은 MOVE → 성공 |
 | T-F05-07 | 입력 계약 | ACTIVE Agent 행동 누락 → `ValueError`. 비활성 Agent 행동 포함 → `ValueError` |
-| T-F05-08 | 종료 | 모두 비활성 → `terminated=True, reason="ALL_INACTIVE"`. `max_ticks=3`에서 3번째 Tick 후 → `"MAX_TICKS"`, ACTIVE였던 Agent는 모두 TIMED_OUT |
+| T-F05-08 | 종료 | `t < max_ticks`에서 모두 비활성 → `terminated=True, reason="ALL_INACTIVE"`. `max_ticks=3`에서 3번째 Tick 후 → `"MAX_TICKS"`, ACTIVE였던 Agent는 모두 TIMED_OUT |
 | T-F05-09 | 우선순위 | 같은 `(collision_seed, t)` → 같은 순서. Tick 1~300에서 각 Agent가 1순위인 Tick이 각각 1번 이상 |
 | T-F05-10 | 입력 순서 무관 | 행동 맵 삽입 순서를 뒤집어도 `TickResult`(체크섬 포함) 동일 |
 | T-F05-11 | 프로세스 간 결정론 | 같은 스크립트 에피소드를 `PYTHONHASHSEED=0`과 `=999` 하위 프로세스로 실행 → Tick별 체크섬 열 동일 |
@@ -45,7 +45,7 @@ Phase 1 · 의존: F03 (실제 맵 통합 테스트에는 F02가 있으면 쓰�
 
 ## 완료 기준
 
-인수 테스트 전부, ruff, mypy 통과. PLAN Phase 1 완료 기준(미리 정한 행동 집합으로 에피소드 완주, GUI·네트워크·외부 모델 없이 동작)을 T-F05-13과 F01의 T-F01-07로 확인한다. 체크할 PLAN 항목: §13 Phase 1의 "관측 생성, 행동 검증, 동시 이동 충돌 처리"(F03·F04가 머지된 경우), "자원 수집, 에너지 소모, 탈출 및 종료 조건", "핵심 불변식과 시드 재현성 테스트". §14.1 "자원 스택…", "마지막 에너지…", "소진·탈출·시간 초과…", "시드·입력 순서 결정론", §14.2 "활성 Agent는 서로 다른…", "에너지 0~100…", "최대 Tick에서 TIMED_OUT".
+인수 테스트 전부, ruff, mypy 통과. PLAN Phase 1 완료 기준(미리 정한 행동 집합으로 에피소드 완주, GUI·네트워크·외부 모델 없이 동작)을 T-F05-13과 F01의 T-F01-07로 확인한다. 체크할 PLAN 항목: §13 Phase 1의 "`WorldState`, `AgentState`, `Resource`, `Action`, `Observation` 모델"과 "관측 생성, 행동 검증, 동시 이동 충돌 처리"(둘 다 F01·F03·F04가 머지된 경우), "자원 수집, 에너지 소모, 탈출 및 종료 조건", "핵심 불변식과 시드 재현성 테스트". §14.1 "자원 스택…", "마지막 에너지…", "소진·탈출·시간 초과…", "시드·입력 순서 결정론", §14.2 "활성 Agent는 서로 다른…", "에너지 0~100…", "최대 Tick에서 TIMED_OUT".
 
 ## 인터페이스 (초안)
 

@@ -22,8 +22,8 @@ Phase 3 · 의존: F07, F10 · PLAN §12.1, D05
 
 1. 라이브러리 확인: 개발 Python(3.12)에 `pygame`과 `pygame-ce`를 각각 설치해 창 열기·그리기 예제가 도는지 확인하고, 고른 쪽과 버전을 DD-28에 적는다. 라이브러리 API는 그 시점 공식 문서로 확인한다. → 완료: DD-28에 결과가 적혀 있고 `uv.lock`에 고정됐다.
 2. 의존성: `[project.optional-dependencies] viewer`와 개발 그룹에 같은 패키지를 넣는다. 미설치 상태에서 `--view`를 쓰면 "`viewer` 의존성 필요" 안내와 종료 코드 2. → 완료: T-F11-06 통과.
-3. 컨트롤러: 명령 `play`, `pause`, `step`, `set_speed(ticks_per_sec)`(1, 2, 5, 10, 30), `reset`, `select_agent(id)`, `toggle_view`(전체/선택 Agent 관측). `update(elapsed_sec)`는 누적 시간이 `1/speed`를 넘을 때마다 Source의 다음 Tick을 가져온다. Live reset은 같은 설정·시드로 Runner를 새로 만들고, Replay reset은 Tick 0으로 돌아간다. → 완료: T-F11-01~T-F11-04 통과.
-4. 렌더러: PLAN §12.1 배치(왼쪽 격자, 오른쪽 Tick/Seed/Status·선택 Agent 정보·최근 이벤트 10줄, 아래 조작 안내). 선택 Agent의 시야 마름모 표시. 관측 모드는 F04 관측에 없는 칸을 어둡게, 보이지 않는 자원·Agent를 숨긴다(기록에 관측이 없으면 `build_observation()`으로 다시 계산). → 완료: T-F11-05 통과.
+3. 컨트롤러: 명령 `play`, `pause`, `step`, `set_speed(ticks_per_sec)`(1, 2, 5, 10, 30), `reset`, `select_agent(id)`, `toggle_view`(전체/선택 Agent 관측). `update()`는 생성자에서 받은 `clock`으로 경과 시간을 재고, 누적 시간이 `1/speed`를 넘을 때마다 Source의 다음 Tick을 가져온다. Live reset은 같은 설정·시드로 Runner를 새로 만들고, Replay reset은 Tick 0으로 돌아간다. → 완료: T-F11-01~T-F11-04 통과.
+4. 렌더러: PLAN §12.1 배치(왼쪽 격자, 오른쪽 Tick/Seed/Status·선택 Agent 정보·최근 이벤트 10줄, 아래 조작 안내). 선택 Agent의 시야 마름모 표시. 관측 모드는 F04 관측에 없는 칸을 어둡게, 보이지 않는 자원·Agent를 숨긴다(기록에 관측이 없으면 F10 `iter_frames` 3단계 규칙대로 직전 프레임 상태와 `initial_state.json`의 `public_rules`로 다시 계산). → 완료: T-F11-05 통과.
 5. 키: `Space` 재생/정지, `→` 한 Tick, `+`/`-` 속도, `R` 리셋, `1`~`9`·`Tab` Agent 선택, `V` 관측 모드, `Esc` 종료. → 완료: README에 키 표가 있고 직접 실행해 확인했다.
 
 ## 인수 테스트
@@ -39,7 +39,7 @@ Phase 3 · 의존: F07, F10 · PLAN §12.1, D05
 
 ## 완료 기준
 
-인수 테스트 전부, ruff, mypy 통과. 직접 창을 띄워 Play/Pause/Step/Speed/Reset/Agent 선택/관측 모드를 확인하고 PROGRESS.md에 적는다(무인 작업에서 창 확인을 못 했으면 그렇게 적는다). PLAN §13 Phase 3의 "Pygame 격자 렌더링…", "선택 Agent 정보, 이벤트 로그, 관측 범위 표시", "Play/Pause/Step/Speed/Reset 제어", §14.2 "Viewer와 Headless의 상태 전이 일치"를 체크한다.
+인수 테스트 전부, ruff, mypy 통과. 직접 창을 띄워 Play/Pause/Step/Speed/Reset/Agent 선택/관측 모드를 확인하고 PROGRESS.md에 적는다(무인 작업에서 창 확인을 못 했으면 그렇게 적는다). PLAN §13 Phase 3의 "Pygame 격자 렌더링…", "선택 Agent 정보, 이벤트 로그, 관측 범위 표시", "Play/Pause/Step/Speed/Reset 제어", §14.2 "Viewer와 Headless의 상태 전이 일치"를 체크한다. F12가 이미 머지돼 있으면 PLAN §17 MVP 완료 정의를 하나씩 점검해 PROGRESS.md에 적는다.
 
 ## 인터페이스 (초안)
 

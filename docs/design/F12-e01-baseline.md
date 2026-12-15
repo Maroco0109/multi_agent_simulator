@@ -9,7 +9,7 @@ Phase 3 · 의존: F09 (F10이 있으면 전 에피소드 검증에 사용) · P
 ## 범위
 
 포함
-- `configs/experiments/e01_baseline.toml`
+- `configs/experiments/e01_baseline.toml`, 파일럿용 `configs/experiments/e01_pilot.toml`(같은 설정, 시드 1000~1004)
 - 파일럿 실행, 본 실험 실행, 결과 검증, `docs/EXPERIMENTS.md` E01 절, README 결과 절
 
 범위 밖
@@ -35,7 +35,7 @@ PLAN Phase 표기는 3이지만 Viewer와 무관하므로 F09가 머지되면 �
 ## 구현 단계
 
 1. 설정 파일 작성(위 표). → 완료: `experiment --config configs/experiments/e01_baseline.toml --dry-run`(F09)이 에피소드 150개 목록을 출력한다.
-2. 파일럿: 시드 1000~1004만으로 실행하고 lineup별 탈출률을 본다. 결과와 관계없이 3단계로 간다. 두 정책 모두 탈출률이 0이면 그 사실을 EXPERIMENTS.md "파일럿" 항에 적는다. → 완료: 파일럿 수치가 EXPERIMENTS.md에 있다.
+2. 파일럿: `e01_pilot.toml`(시드 1000~1004)로 실행하고 lineup별 탈출률을 본다. 결과와 관계없이 3단계로 간다. 두 정책 모두 탈출률이 0이면 그 사실을 EXPERIMENTS.md "파일럿" 항에 적는다. → 완료: 파일럿 수치가 EXPERIMENTS.md에 있다.
 3. 본 실험 150 에피소드 실행. → 완료: 실패 에피소드 0개, `paired.csv` 생성.
 4. 검증: F10이 머지돼 있으면 모든 에피소드에 `verify_run()`을 돌린다. 없으면 무작위 시드 3개를 두 번 실행해 체크섬 열이 같은지 확인한다. → 완료: 검증 결과가 EXPERIMENTS.md에 있다.
 5. `docs/EXPERIMENTS.md` E01 절 작성(아래 틀). → 완료: 표의 숫자 3개를 CSV와 대조해 같음을 확인했다.

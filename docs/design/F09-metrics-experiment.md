@@ -32,6 +32,7 @@ Phase 2 · 의존: F08 · PLAN §3.2, §9.1, §9.2
 
 | 지표 | Agent 단위 정의 | 비고 |
 |---|---|---|
+| `final_status` | 최종 status | F12 종료 상태 분포(EXTRACTED/EXHAUSTED/TIMED_OUT) |
 | `extracted` | 최종 status가 EXTRACTED | Extraction Rate = 정책의 Agent 중 extracted 비율 |
 | `secured_loot` | extracted면 최종 inventory, 아니면 0 | |
 | `raw_loot`, `supplies` | `collected`가 LOOT·SUPPLY인 Tick 수 | 실패 원인 분석용 |
@@ -41,7 +42,7 @@ Phase 2 · 의존: F08 · PLAN §3.2, §9.1, §9.2
 | `invalid_rate` | (Invalid Outcome 수 + `BAD_RETURN` 수) / decisions | DD-06 |
 | `conflict_rate` | `COLLISION_LOST` 수 / 제출된 MOVE 수 (MOVE가 0이면 빈 값) | |
 | `fallback_rate` | fallback 수 / decisions | `BAD_RETURN`은 invalid와 fallback에 모두 센다 |
-| `latency_p50_ns`, `latency_p95_ns` | 판단 시간의 nearest-rank 백분위 | 비결정 값. 결정론 비교에서 뺀다 |
+| `latency_mean_ns`, `latency_p50_ns`, `latency_p95_ns` | 판단 시간의 평균과 nearest-rank 백분위 | 비결정 값. 결정론 비교에서 뺀다 |
 | `revisit_rate` | (방문 수 − 고유 칸 수) / 방문 수, 방문 = 시작 칸 + 매 Tick `position_after` | E03 대비 |
 
 에피소드 집계: `extraction_rate`, `total_secured_loot`, `team_score`(점수 합), `termination_reason`, `ticks_run`.
@@ -55,6 +56,9 @@ scenario = "resource_race"
 seeds = { start = 1000, count = 30 }
 rotate_seats = true
 record_observations = false
+
+[experiment.overrides]           # 선택. F02 설정 키를 점 경로로 덮어쓴다
+# "scenario.max_ticks" = 30
 
 [[lineups]]
 id = "RRR"
@@ -74,9 +78,11 @@ b = "GGG"
 metrics = ["team_score", "extraction_rate"]
 ```
 
+`scenario`는 F07 `--scenario`와 같은 ID(`configs/<ID>.toml`)이고, `[experiment.overrides]`는 그대로 F02 `load_scenario_config(path, overrides)`에 넘긴다. 키 검증도 F02가 한다.
+
 출력: `runs/exp_<name>_<UTC 시각>/`(DD-22) 아래 `experiment_manifest.json`(설정, 에피소드 목록과 상태, 코드 버전), `episodes/<lineup>-r<rotation>-s<seed>/`(F08 형식), `agents.csv`(Agent×에피소드 한 줄: experiment, lineup, rotation, seed, seat, agent_id, policy_id, 지표들), `summary_by_policy.csv`(lineup×policy별 n, 평균, 표준편차, 중앙값, 최솟값, 최댓값), `paired.csv`.
 
-쌍 비교: 같은 시드의 에피소드끼리 짝짓는다. 한 에피소드의 Agent 3명은 같은 자원을 두고 경쟁하므로 독립 표본이 아니다. 그래서 분석 단위는 에피소드 수준 값(회전이 여러 개면 그 시드의 회전 평균)이다. `paired.csv`에는 지표별 n, 차이의 평균·표준편차, b가 큰/같은/작은 시드 수, 정확 부호 검정(이항, `math.comb`) 양측 p값을 쓴다.
+쌍 비교: 같은 시드의 에피소드끼리 짝짓는다. 한 에피소드의 Agent 3명은 같은 자원을 두고 경쟁하므로 독립 표본이 아니다. 그래서 분석 단위는 에피소드 수준 값(회전이 여러 개면 그 시드의 회전 평균)이다. `paired.csv`에는 지표별 n, 차이(= b − a)의 평균·표준편차, b가 큰/같은/작은 시드 수, 정확 부호 검정(이항, `math.comb`) 양측 p값을 쓴다.
 
 ## 인수 테스트
 
@@ -85,9 +91,9 @@ metrics = ["team_score", "extraction_rate"]
 | T-F09-01 | 지표 계산 | 손으로 만든 이벤트 10 Tick(MOVE 6회: 그중 BLOCKED_WALL 2, COLLISION_LOST 1 / LOOT COLLECT 2 / BAD_RETURN 1 / 마지막 EXTRACT 1) → invalid 0.3, fallback 0.1, conflict 1/6, secured_loot 2, score 40 |
 | T-F09-02 | 설정 검증 | 모르는 키, 정책 수 ≠ agents, 중복 lineup id, 없는 lineup을 가리키는 비교 → 각각 오류(종료 코드 2) |
 | T-F09-03 | 좌석 회전 | `RGG` → `[R,G,G]`, `[G,G,R]`, `[G,R,G]`. `GGG` → 1개. `rotate_seats=false` → 원래 배치 1개 |
-| T-F09-04 | 소규모 실험 | 시드 2개 × (`RRR`, `RGG`), `max_ticks=30` → 에피소드 2 + 6 = 8개, `agents.csv` 24줄, 모든 에피소드 디렉터리에 F08 파일 4개 |
+| T-F09-04 | 소규모 실험 | 시드 2개 × (`RRR`, `RGG`), `[experiment.overrides]`로 `"scenario.max_ticks" = 30` → 에피소드 2 + 6 = 8개, `agents.csv` 24줄, 모든 에피소드 디렉터리에 F08 파일 4개 |
 | T-F09-05 | 집계 결정론 | 같은 실험을 두 번 → `agents.csv`·`summary_by_policy.csv`가 latency 열을 빼면 같음 |
-| T-F09-06 | 실패 격리 | 특정 시드에서 예외를 내는 가짜 정책 주입 → 그 에피소드만 `failed`, 나머지 완료, 종료 코드 1 |
+| T-F09-06 | 실패 격리 | 특정 시드의 에피소드에서만 `engine.step`이 예외를 내도록 바꿈(T-F08-02 방식. `decide()` 예외는 Runner가 fallback으로 흡수하므로 실패를 만들지 못한다) → 그 에피소드만 `failed`, 나머지 완료, 종료 코드 1 |
 | T-F09-07 | 쌍 비교 수식 | 고정 숫자 쌍 5개(차이 +2, +1, 0, −1, +3)로 평균 1.0, 승/무/패 3/1/1, 부호 검정 p = 0.625(무승부 제외 n=4, 3승) |
 
 ## 완료 기준

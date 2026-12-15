@@ -18,9 +18,9 @@ Phase 3 · 의존: F08 · PLAN §3.3, §8.3
 
 ## 구현 단계
 
-1. `load_run(run_dir, allow_partial=False)`: 파일 4개를 읽고 DD-23 규칙으로 검증한다. 실패·중단 실행이라 `summary.json`이 없거나 `failed`여도 읽을 수 있다. → 완료: T-F10-03~T-F10-06 통과.
+1. `load_run(run_dir, allow_partial=False)`: 파일을 읽고 DD-23 규칙으로 검증한다. `summary.json`은 중단 실행이면 없을 수 있어 없으면 `None`이고, `failed`여도 읽는다. → 완료: T-F10-03~T-F10-06 통과.
 2. `verify_run(run)`: `initial_state.json`의 `spec`·`state`로 시작해 각 줄의 `submitted_action`으로 `engine.step()`을 호출하고, 결과 상태의 정규화 dict와 체크섬을 그 줄의 `state`·`checksum`과 비교한다. 첫 불일치에서 멈추고 Tick 번호와 다른 필드를 보고한다(DD-21). → 완료: T-F10-01, T-F10-02 통과.
-3. `iter_frames(run)`: Tick 0부터 기록된 상태 스냅샷과 그 Tick의 Agent 기록을 차례로 돌려준다. 관측이 기록되지 않았으면 `build_observation()`으로 다시 계산할 수 있게 `spec`도 함께 준다(DD-10). → 완료: T-F10-07 통과.
+3. `iter_frames(run)`: Tick 0부터 기록된 상태 스냅샷과 그 Tick의 Agent 기록을 차례로 돌려준다. 프레임 k의 `state`는 Tick k를 처리한 **뒤**의 상태이고, Tick k에 Agent가 본 관측은 그 **앞** 상태(프레임 k-1의 `state`)로 만든 것이다(DD-02). 그래서 관측이 기록되지 않았을 때는 `build_observation(spec, frames[k-1].state, agent_id, public_rules)`로 다시 계산하며, `public_rules`는 `initial_state.json`의 기록을 쓴다(DD-10). → 완료: T-F10-07 통과.
 4. `replay` CLI: `replay <run_dir> [--allow-partial]`. 검증 결과를 출력하고 종료 코드는 일치 0, 불일치 1, 읽기 오류 2. manifest의 `engine_version`이 현재 버전과 다르면 경고를 출력한 뒤 검증을 계속한다. → 완료: T-F10-08 통과.
 
 ## 인수 테스트
@@ -28,12 +28,12 @@ Phase 3 · 의존: F08 · PLAN §3.3, §8.3
 | ID | 검증 | 기대값 |
 |---|---|---|
 | T-F10-01 | 정상 검증 | F08로 기록한 시드 42 실행 → `ok=True`, `ticks_checked == ticks_run`. 검증 중 `make_policy`를 예외가 나게 바꿔도 통과(정책 미호출 증명) |
-| T-F10-02 | 변조 감지 | 7번째 줄 `state`의 에너지 1 변경 → `first_mismatch == 7`. 3번째 줄 `submitted_action` 변경 → 3 이후 첫 영향 Tick에서 불일치 |
+| T-F10-02 | 변조 감지 | 7번째 줄 `state`의 에너지 1 변경 → `first_mismatch == 7`. Tick 3에서 `SUCCESS`였던 MOVE의 `submitted_action`을 WAIT으로 변경 → `first_mismatch == 3` |
 | T-F10-03 | 스키마 불일치 | `schema_version: 2` → 기대값·실제값을 담은 `RunLogError` |
 | T-F10-04 | 잘린 마지막 줄 | 마지막 줄을 절반 자름 → "마지막 정상 tick=N-1" 오류. `allow_partial=True` → N-1 Tick까지 읽고 `partial=True` |
 | T-F10-05 | 중간 손상 | 중간 줄 JSON 깨짐 → 파일·줄 번호를 담은 오류(`allow_partial`로도 허용 안 함) |
 | T-F10-06 | 구조 오류 | `initial_state.json` 없음 / Tick 번호 건너뜀(1, 2, 4) → 각각 원인을 담은 오류 |
-| T-F10-07 | 재생 데이터 | `iter_frames`의 상태 열이 events의 `state` 열과 같고, 다시 계산한 관측이 기록된 관측(`record_observations` 참으로 기록한 실행)과 같음 |
+| T-F10-07 | 재생 데이터 | `iter_frames`의 상태 열이 events의 `state` 열과 같음. `record_observations` 참으로 기록한 실행에서, k번째 줄의 기록된 관측이 프레임 k-1 상태로 다시 계산한 관측과 같음 |
 | T-F10-08 | CLI | 정상 0, 변조 1, 없는 디렉터리 2 |
 
 ## 완료 기준

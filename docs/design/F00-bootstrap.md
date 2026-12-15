@@ -19,7 +19,7 @@ Phase 0 · 의존: 없음 · PLAN §13 Phase 0, §18
 - `run`/`replay`/`experiment` 하위 명령 → 각각 F07/F10/F09에서 실제 동작과 함께 추가한다. 동작하지 않는 명령을 도움말에 미리 노출하지 않는다.
 - Pygame → F11, LLM·RL·DB → Phase 5 이후
 
-저장소 루트는 현재 폴더(`multi_agent_simulator/`)다. PLAN §11의 `multi-agent-sandbox/`는 이름 예시이므로 하위 폴더를 새로 만들지 않는다.
+저장소 루트는 현재 폴더(`multi_agent_simulator/`)이고 PLAN §11 구조도 이 폴더를 루트로 한다. 하위 프로젝트 폴더를 새로 만들지 않는다.
 
 ## 구현 단계
 

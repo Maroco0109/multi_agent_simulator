@@ -50,7 +50,7 @@ uv run python -m mas_sandbox run --scenario resource_race --seed 42 \
 | T-F07-05 | 30시드 완주 | 시드 1000~1029 × lineup `RRR`, `GGG`, `RGG` → 예외 없이 종료, 마지막 Tick ≤ `max_ticks`, 모든 Agent가 비활성 |
 | T-F07-06 | CLI 정상 | `run --scenario resource_race --seed 42 --policies random,greedy,greedy` → 종료 코드 0, 출력에 체크섬 64자리 hex |
 | T-F07-07 | CLI 입력 오류 | 정책 2개, `--policies foo,greedy,greedy`, `--seed abc`, `--seed -1`, `--scenario nope` → 각각 종료 코드 2와 원인 메시지 |
-| T-F07-08 | 성능 | 3 Agent·200 Tick(Greedy 3, 소진이 늦게 나도록 `energy.initial` 덮어쓰기 허용) 1회가 5초 안에 끝남. PLAN §14.3의 1초 목표 대비 실측값을 PROGRESS.md에 기록 |
+| T-F07-08 | 성능 | `energy.initial`과 `energy.max`를 1000으로 덮어쓰고 `max_ticks=200`, `random,random,random`으로 1회 실행 → 5초 안에 끝남. 실제 진행한 Tick 수를 함께 기록. PLAN §14.3의 1초 목표 대비 실측값을 PROGRESS.md에 기록 |
 
 T-F07-08의 5초는 느린 CI에서 불안정해지지 않게 둔 상한이다. 1초 목표 달성 여부는 기록된 측정값으로 판단한다.
 
@@ -99,6 +99,11 @@ class EpisodeRunner:
     state: WorldState
     public_rules: PublicRules
     assignments: Mapping[str, str]        # agent_id -> policy_id (DD-18)
+    scenario: ScenarioConfig
+    seed: int
+    policy_seed: int                      # 생략 시 seed와 같음
+    policies: Mapping[str, AgentPolicy]   # agent_id -> 인스턴스 (policy_id·version 기록용)
+    policy_params: Mapping[str, Mapping[str, object]]
     done: bool
     def step(self) -> TickFrame: ...
     def run(self) -> "EpisodeResult": ...

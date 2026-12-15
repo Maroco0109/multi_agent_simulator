@@ -23,7 +23,7 @@ Phase 1 · 의존: F03 · PLAN §5.7, §4.2
 2. 시야 계산: `|dx| + |dy| <= vision_radius`이고 맵 안인 칸을 `(y, x)` 순으로 모은다. → 완료: T-F04-01 통과.
 3. 자원·다른 Agent 채우기: 보이는 칸의 자원, 보이는 칸의 다른 ACTIVE Agent의 id·위치만. → 완료: T-F04-02, T-F04-03 통과.
 4. `Observation`에 `LocalView` 메서드를 구현하고, 후보 7개(MOVE N/E/S/W, COLLECT, EXTRACT, WAIT)를 `precondition_failure()`에 통과시켜 legal_actions를 만든다. → 완료: T-F04-06, T-F04-07 통과.
-5. `build_all(spec, state)`: 같은 `state`에서 모든 ACTIVE Agent의 관측을 만든다. `to_dict()`는 기록(F08)과 이후 LLM 입력용 JSON 구조다. → 완료: T-F04-04, T-F04-08 통과.
+5. `public_rules_from(spec, score_loot, score_extraction)`와 `build_all(spec, state, public_rules)`: 같은 `state`에서 모든 ACTIVE Agent의 관측을 만든다. `to_dict()`는 기록(F08)과 이후 LLM 입력용 JSON 구조다. → 완료: T-F04-04, T-F04-08 통과.
 
 ## 인수 테스트
 
@@ -37,7 +37,7 @@ Phase 1 · 의존: F03 · PLAN §5.7, §4.2
 | T-F04-06 | legal 순서 | 탈출구 위, 사방이 빈 칸 → `MOVE N, MOVE E, MOVE S, MOVE W, EXTRACT, WAIT` |
 | T-F04-07 | legal 보장 | `DeterministicRng`로 만든 무작위 상태 200개 × Agent × 후보 7개: legal ⇔ `precondition_failure(WorldView) is None` |
 | T-F04-08 | 동일 스냅샷 | `build_all`이 돌려준 모든 관측의 `tick`이 `state.tick + 1`이고, 다른 Agent 위치가 `state`의 위치와 같음 |
-| T-F04-09 | 순수 함수 | 같은 `(spec, state, agent_id)`로 두 번 만든 관측의 `to_dict()`가 같음 |
+| T-F04-09 | 순수 함수 | 같은 `(spec, state, agent_id, public_rules)`로 두 번 만든 관측의 `to_dict()`가 같음 |
 | T-F04-10 | 탈출구 인지 | 탈출구가 거리 4면 `visible_tiles`에 EXIT 없음, 거리 3이면 있음 |
 
 ## 완료 기준
@@ -86,7 +86,11 @@ def build_all(spec: WorldSpec, state: WorldState,
               public_rules: PublicRules) -> dict[str, Observation]: ...
 ```
 
-`PublicRules`의 점수 가중치는 시나리오(F02)가 알고 코어는 모른다. 그래서 `PublicRules`는 Runner(F07)가 `ScenarioConfig`로 한 번 만들어 넘긴다.
+```python
+def public_rules_from(spec: WorldSpec, score_loot: int, score_extraction: int) -> PublicRules: ...
+```
+
+`PublicRules`의 점수 가중치는 시나리오(F02)가 알고 코어는 모른다. 그래서 `public_rules_from()`은 정수 두 개를 받고, Runner(F07)가 `ScenarioConfig.score`로 한 번 호출해 넘긴다. F08은 그 결과를 `initial_state.json`의 `public_rules`에 기록하고, F10·F11은 관측을 다시 계산할 때 이 기록을 쓴다.
 
 ## 위험·미결정
 

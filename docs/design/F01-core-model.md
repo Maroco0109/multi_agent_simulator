@@ -53,6 +53,11 @@ class Position(NamedTuple):
     def moved(self, d: Direction) -> "Position": ...
 
 @dataclass(frozen=True)
+class Resource:
+    type: ResourceType
+    amount: int
+
+@dataclass(frozen=True)
 class AgentState:
     agent_id: str
     position: Position
@@ -71,7 +76,7 @@ class GridMap:
 @dataclass(frozen=True)
 class Rules:
     max_ticks: int; initial_energy: int; max_energy: int
-    energy_per_tick: int; supply_gain: int; loot_gain: int; vision_radius: int
+    energy_per_tick: int; supply_gain: int; vision_radius: int   # LOOT는 항상 +1 (DD-03)
 
 @dataclass(frozen=True)
 class WorldSpec:            # 에피소드 동안 변하지 않는 것. 정책에 직접 넘기지 않는다.
@@ -85,6 +90,9 @@ class WorldState:           # Tick마다 새로 만든다
     tick: int
     agents: tuple[AgentState, ...]               # agent_id 순
     resources: Mapping[Position, Resource]       # (y, x) 순, 읽기 전용
+    @classmethod
+    def create(cls, tick: int, agents: Iterable[AgentState],
+               resources: Mapping[Position, Resource]) -> "WorldState": ...
     def agent(self, agent_id: str) -> AgentState: ...
     def active_ids(self) -> tuple[str, ...]: ...
 

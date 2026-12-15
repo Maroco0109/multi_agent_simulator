@@ -4,7 +4,7 @@ MVP(F00~F12) 이후 기능의 방향과 MVP 설계가 미리 열어 둔 확장 �
 
 ## F13 — Utility·Planner 정책과 월드 기억 (Phase 4, PLAN §7.2)
 
-- 시작 시점: F12 머지 후. E01에서 Greedy 탈출률이 0에 가까우면 E01b(탈출구만 기억하는 Greedy)를 먼저 한다.
+- 시작 시점: MVP 완료(F11·F12 모두 머지) 후. E01에서 Greedy 탈출률이 0에 가까우면 E01b(탈출구만 기억하는 Greedy)를 먼저 한다.
 - 설계 방향: 정책 내부의 `WorldMemory`(칸별 마지막 관측 Tick, 타일, 자원)를 `policies/memory.py`에 둔다. 코어와 `AgentState`에는 넣지 않는다(PLAN §5.2). Planner는 미탐색 경계(frontier) 탐색 + 목표 유지·재계획, Utility는 에너지·거리·가치·충돌 위험 가중합.
 - MVP가 열어 둔 지점: `AgentPolicy`(F06), BFS(F06), DD-30 격리 규칙, `revisit_rate`(F09).
 - 실험: E02(Greedy vs Utility), E03(Planner 기억 OFF/ON — 같은 클래스의 파라미터로 전환).
