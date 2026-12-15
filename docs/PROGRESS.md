@@ -68,7 +68,7 @@ uv run python -m mas_sandbox --bogus     → 종료 코드 2, stderr에 "unrecog
 
 ## 2026-12-15 F01 도메인 모델과 결정론 키트
 
-이슈 #2 · PR (생성 후 기록) · 브랜치 `feature/03_core-model` · 설계 `docs/design/F01-core-model.md`, DD-01·02·11~15·18
+이슈 #2 · PR #19 · 브랜치 `feature/03_core-model` · 설계 `docs/design/F01-core-model.md`, DD-01·02·11~15·18
 
 ### 바뀐 구조
 
