@@ -4,7 +4,7 @@
 
 ## 2026-12-15 F00 프로젝트 부트스트랩
 
-이슈 #1 · 브랜치 `feature/02_bootstrap` · 설계 `docs/design/F00-bootstrap.md`, DD-27
+이슈 #1 · PR #17 · 브랜치 `feature/02_bootstrap` · 설계 `docs/design/F00-bootstrap.md`, DD-27
 
 ### 환경
 
