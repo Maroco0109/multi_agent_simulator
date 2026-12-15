@@ -545,19 +545,19 @@ Phase 0~3을 MVP로 정의한다. 구체적인 일정은 개인 개발 시간과
 
 | ID | 기능 | Phase | 의존 | 이슈 | 설계 문서 |
 |---|---|---|---|---|---|
-| F00 | 프로젝트 부트스트랩 | 0 | - | #? | [F00](design/F00-bootstrap.md) |
-| F01 | 도메인 모델과 결정론 키트 | 1 | F00 | #? | [F01](design/F01-core-model.md) |
-| F02 | 시나리오 설정과 월드 생성 | 1 | F01 | #? | [F02](design/F02-scenario-world.md) |
-| F03 | 행동 검증과 충돌 해소 | 1 | F01 | #? | [F03](design/F03-action-resolution.md) |
-| F04 | 관측과 정보 격리 | 1 | F03 | #? | [F04](design/F04-observation.md) |
-| F05 | Tick 엔진과 종료 규칙 | 1 | F03 | #? | [F05](design/F05-tick-engine.md) |
-| F06 | 정책 인터페이스, Random·Greedy, BFS | 2 | F04 | #? | [F06](design/F06-policies.md) |
-| F07 | 에피소드 Runner와 `run` 명령 | 2 | F02, F05, F06 | #? | [F07](design/F07-episode-runner.md) |
-| F08 | 실행 기록 | 2 | F07 | #? | [F08](design/F08-run-recorder.md) |
-| F09 | 지표와 반복 실험 | 2 | F08 | #? | [F09](design/F09-metrics-experiment.md) |
-| F10 | 리플레이와 체크섬 검증 | 3 | F08 | #? | [F10](design/F10-replay.md) |
-| F11 | 관찰 Viewer | 3 | F07, F10 | #? | [F11](design/F11-viewer.md) |
-| F12 | E01 기준선 실험과 보고 | 3 | F09 (F10 있으면 검증에 사용) | #? | [F12](design/F12-e01-baseline.md) |
+| F00 | 프로젝트 부트스트랩 | 0 | - | #1 | [F00](design/F00-bootstrap.md) |
+| F01 | 도메인 모델과 결정론 키트 | 1 | F00 | #2 | [F01](design/F01-core-model.md) |
+| F02 | 시나리오 설정과 월드 생성 | 1 | F01 | #3 | [F02](design/F02-scenario-world.md) |
+| F03 | 행동 검증과 충돌 해소 | 1 | F01 | #4 | [F03](design/F03-action-resolution.md) |
+| F04 | 관측과 정보 격리 | 1 | F03 | #5 | [F04](design/F04-observation.md) |
+| F05 | Tick 엔진과 종료 규칙 | 1 | F03 | #6 | [F05](design/F05-tick-engine.md) |
+| F06 | 정책 인터페이스, Random·Greedy, BFS | 2 | F04 | #7 | [F06](design/F06-policies.md) |
+| F07 | 에피소드 Runner와 `run` 명령 | 2 | F02, F05, F06 | #8 | [F07](design/F07-episode-runner.md) |
+| F08 | 실행 기록 | 2 | F07 | #9 | [F08](design/F08-run-recorder.md) |
+| F09 | 지표와 반복 실험 | 2 | F08 | #10 | [F09](design/F09-metrics-experiment.md) |
+| F10 | 리플레이와 체크섬 검증 | 3 | F08 | #11 | [F10](design/F10-replay.md) |
+| F11 | 관찰 Viewer | 3 | F07, F10 | #12 | [F11](design/F11-viewer.md) |
+| F12 | E01 기준선 실험과 보고 | 3 | F09 (F10 있으면 검증에 사용) | #13 | [F12](design/F12-e01-baseline.md) |
 | F13~F16 | Phase 4~6 (Utility·Planner, 시나리오·메시지, LLM, RL) | 4~6 | MVP | 착수 시 생성 | [개요](design/F13-F16-post-mvp.md) |
 
 ```mermaid
