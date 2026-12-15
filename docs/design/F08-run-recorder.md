@@ -28,7 +28,7 @@ Runner 리스너로 동작해 `runs/<run_id>/`에 manifest·초기 상태·Tick 
 
 ## 파일 내용
 
-`manifest.json`: `schema_version`, `run_id`, `created_at`(UTC ISO 8601), `engine_version`(`mas_sandbox.__version__`), `git_commit`, `git_dirty`(git을 못 쓰면 둘 다 `null`), `python_version`, `platform`, `scenario`(`ScenarioConfig.to_dict()` 최종값), `map_sha256`, `seed`, `policy_seed`, `lineup`(`[{agent_id, policy_id, policy_version, params}]`), `record_observations`, `status`, `error`. 인증정보나 환경 변수는 넣지 않는다.
+`manifest.json`: `schema_version`, `run_id`, `created_at`(UTC ISO 8601), `engine_version`(`mas_sandbox.__version__`), `git_commit`, `git_dirty`(git을 못 쓰면 둘 다 `null`), `python_version`, `platform`, `scenario`(`ScenarioConfig.to_dict()` 최종값), `map_sha256`(`ScenarioConfig.map_sha256`, 설정 로드 때 읽은 맵 바이트의 해시), `seed`, `policy_seed`, `lineup`(`[{agent_id, policy_id, policy_version, params}]`), `record_observations`, `status`, `error`. 인증정보나 환경 변수는 넣지 않는다.
 
 `initial_state.json`: `schema_version`, `spec`(격자를 행 문자열 목록으로 — `#` 벽, `.` 빈 칸, `E` 이번 에피소드에 선택된 탈출구만, 시작점 숫자와 선택되지 않은 후보는 쓰지 않음 — 그리고 `rules`, `agent_ids`, `collision_seed`), `public_rules`(F04 `PublicRules`), `static_hash`, `state`(tick 0 정규화 dict), `checksum`.
 
