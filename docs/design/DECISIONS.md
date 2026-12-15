@@ -186,7 +186,10 @@ lineup `(p1, …, pn)`의 회전 `r`에서 좌석 `i`(0부터)는 `lineup[(i + r
 2026-12-15 확인한 상태: `python3`는 3.14.7, Homebrew `/opt/homebrew/bin/python3.12`는 3.12.14, pyenv에는 3.11.9·3.13.15, `uv`는 PATH·`~/.local/bin`·`/opt/homebrew/bin` 어디에도 없음.
 - PLAN §10대로 3.12를 기준으로 한다. `requires-python = ">=3.12"`, 개발 인터프리터는 `/opt/homebrew/bin/python3.12`. 재현 보장 범위는 "같은 Python minor 버전"으로 두고 manifest에 Python 버전을 기록한다(DD-11 덕분에 버전이 달라도 결과가 같을 가능성이 높지만 보장하지는 않는다).
 - 패키지 관리는 PLAN대로 uv. 기본안은 사용자가 uv를 직접 설치하는 것(예: `brew install uv`). 설치되지 않은 채 무인으로 진행해야 하면 `~/projects/CLAUDE.md`의 전역 설치 금지에 따라 `python3.12 -m venv .tools && .tools/bin/pip install uv`로 프로젝트 안에 설치해 `.tools/bin/uv`를 쓰고(`.tools/`는 `.gitignore`), uv가 관리하는 `.venv`와 섞지 않는다.
-- uv가 Python을 프로젝트 밖으로 내려받지 않도록 로컬 3.12를 명시한다(정확한 옵션은 F00에서 uv 문서로 확인한다). 어느 방식을 썼는지 PROGRESS.md에 기록한다.
+- uv가 Python을 프로젝트 밖으로 내려받지 않도록 로컬 3.12를 명시한다. 2026-12-15 uv 공식 문서(docs.astral.sh/uv: CLI reference, Python versions, settings)로 확인한 옵션은 아래와 같다. 어느 방식을 썼는지 PROGRESS.md에 기록한다.
+  - 인터프리터 지정: `--python /opt/homebrew/bin/python3.12`. uv는 실행 파일 경로를 요청으로 받는다. `uv init`에 붙이면 `requires-python`이 3.12 기준으로 잡힌다. `.venv`를 처음 만드는 `uv sync`에 붙이면, 이후 `uv run`은 그 `.venv`를 다시 쓴다. 지정하지 않으면 uv는 PATH에서 찾은 호환 인터프리터를 쓰므로, 이 Mac에서는 `python3`(3.14.7)가 잡힐 수 있다.
+  - 다운로드 차단: uv 명령마다 `--no-python-downloads`를 붙이거나, 환경 변수 `UV_PYTHON_DOWNLOADS=never`를 쓴다. `pyproject.toml`의 `[tool.uv] python-downloads = "never"`는 쓰지 않는다. 저장소에 들어가면 3.12가 없는 다른 사용자 환경에서도 내려받기가 막히기 때문이다.
+  - `.python-version`은 만들지 않는다(`uv init --no-pin-python`). 이 Mac의 pyenv도 같은 파일을 읽는데 pyenv에는 3.12가 없다. 그래서 이 파일이 있으면 저장소 안에서 `pyenv version`이 "version `3.12' is not installed" 오류를 낸다(2026-12-15 임시 폴더에서 재현). 3.12 고정은 첫 `uv sync`의 `--python`으로 대신한다.
 (영향: F00)
 
 **DD-28 Viewer 구조 — 채택 (라이브러리 선택은 F11 착수 시)**
