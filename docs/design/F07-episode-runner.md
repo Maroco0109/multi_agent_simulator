@@ -20,7 +20,7 @@ Phase 2 · 의존: F02, F05, F06 · PLAN §3.1, §5.5, §12
 
 ## 구현 단계
 
-1. 준비: `ScenarioConfig`와 맵으로 `generate_world()`, 좌석 `i`(1부터)에 `agent_0i`, `lineup[i-1]`로 정책 생성, `reset(agent_id, seed=derive_seed(policy_root, "policy", agent_id))`, `PublicRules` 생성. → 완료: `EpisodeRunner(...).state.tick == 0`.
+1. 준비: `generate_world(scenario, seed)`(맵은 `ScenarioConfig.parsed_map`), 좌석 `i`(1부터)에 `agent_0i`, `lineup[i-1]`로 정책 생성, `reset(agent_id, seed=derive_seed(policy_root, "policy", agent_id))`, `PublicRules` 생성. → 완료: `EpisodeRunner(...).state.tick == 0`.
 2. `step()`: ① `build_all(spec, state, public_rules)`로 모든 ACTIVE Agent의 관측을 먼저 전부 만든다 ② 정렬된 agent_id 순으로 `decide()` 호출, `perf_counter_ns`로 시간 측정, 예외·잘못된 반환은 DD-24대로 `WAIT` ③ `engine.step()` ④ `TickFrame`을 리스너에 전달 ⑤ 상태 갱신. 종료 후 `step()`을 부르면 `RuntimeError`. → 완료: T-F07-01~T-F07-03 통과.
 3. `run()`: 종료까지 `step()`을 반복하고 `EpisodeResult`(Agent별 최종 상태·점수, 종료 이유, 최종 체크섬)를 돌려준다. 엔진 예외는 리스너의 `on_error`에 알린 뒤 다시 던진다. → 완료: T-F07-04, T-F07-05 통과.
 4. `run` CLI: 인자 해석·검증 후 Runner 실행, 요약 표 출력. → 완료: T-F07-06, T-F07-07 통과.

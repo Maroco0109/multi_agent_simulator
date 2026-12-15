@@ -118,3 +118,58 @@ UV_PROJECT_ENVIRONMENT=<임시 폴더>/venv uv run --frozen --python "$(command 
 ### 다음 후보
 
 - F02 시나리오 설정과 월드 생성 (#3)과 F03 행동 검증과 충돌 해소 (#4)는 둘 다 F01에만 의존한다. F01이 develop에 머지되면 번호가 앞선 F02부터 시작할 수 있다.
+
+## 2026-12-15 F02 시나리오 설정과 월드 생성
+
+이슈 #3 · PR #21 · 브랜치 `feature/04_scenario-world` · 설계 `docs/design/F02-scenario-world.md`, DD-12·14·15·16·17·19
+
+### 바뀐 구조
+
+- `src/mas_sandbox/scenarios/`: `maps.py`(`MapError`, `ParsedMap`, `parse_map`, `parse_map_bytes`, `read_map`, `distances_from`, `resource_candidates`, `validate_map`), `config.py`(`ConfigError`, `ScoreWeights`, `ScenarioConfig`, `load_scenario_config`, `KNOWN_KEYS`), `resource_race.py`(`agent_id_for`, `generate_world`, `score`)
+- `configs/resource_race.toml`(코드 기본값과 같은 값을 모든 키에 적음), `configs/maps/resource_race_01.txt`(설계 문서의 초안 맵 그대로)
+- 테스트: `tests/unit/test_maps.py`(T-F02-01~04), `test_scenario_config.py`(T-F02-05), `test_resource_race.py`(T-F02-06·07), `tests/integration/test_world_determinism.py`(`PYTHONHASHSEED` 0·12345에서 시드 1000~1009의 초기 상태 체크섬 비교)
+- PLAN §13 Phase 1 "고정 맵 및 시드 기반 초기 자원 배치"를 체크했다.
+
+### 결정과 이유
+
+- `ParsedMap`에 `seats`(좌석 번호)를 더했다. 설계 초안의 `starts`만으로는 "시작 표식 2 누락" 같은 맵을 표현할 수 없다(T-F02-03). 좌석 번호가 이어지는지는 `validate_map()`이 Agent 수와 함께 본다.
+- 탈출구 후보·시작점 칸은 `ParsedMap.grid`에서 EMPTY이고, `generate_world()`가 고른 탈출구만 EXIT로 바꾼 격자를 `WorldSpec`에 넣는다(DD-17).
+- 연결 검사는 쓰는 좌석(`1..agents`)과 모든 탈출구 후보만 본다. 자원 후보에서는 쓰지 않는 좌석까지 모든 시작 표식과 모든 탈출구 후보를 뺀다. 그래서 `scenario.agents`를 바꿔도 같은 시드의 자원 배치와 탈출구가 같다(테스트 있음).
+- 시드 파생은 DD-12 그대로: 탈출구 `derive_seed(root, "world", "exit")`, 자원 `derive_seed(root, "world", "resources")`, `collision_seed = derive_seed(root, "collision")`. 후보는 `(y, x)`로 정렬한 뒤 `DeterministicRng.shuffle`로 섞고 앞에서 가져간다(SUPPLY 먼저, LOOT 다음). 시드 42의 탈출구 `(0, 10)`, `static_hash`, 초기 `state_checksum`을 골든 값으로 고정했다.
+- 설정은 점 경로 키로 다룬다. 기본값 < 파일 < 덮어쓰기. 덮어쓰기는 점 경로 키와 중첩 표를 모두 받는다(F09 실험 TOML에서 따옴표 없이 `scenario.max_ticks = 30`을 쓰면 중첩 표가 된다). 같은 키가 두 형태로 두 번 오면 오류, 아는 절의 빈 표(`[energy]`)는 허용, 철자가 틀린 빈 표(`[energyy]`)는 알 수 없는 키 오류다.
+- 정수 설정에 `bool`·`float`·문자열이 오면 타입 오류다(`true`가 1로 통과하지 않게). 범위 오류 메시지는 `키 = 값: 허용 범위 a~b`이고, 위쪽 한계가 다른 값이나 맵에서 정해지면 괄호로 이유를 붙인다(예: `scenario.agents = 4: 허용 범위 1~3 (맵 maps/resource_race_01.txt의 시작 표식 3개)`).
+- `load_scenario_config()`가 맵 파일을 한 번 읽어 `ScenarioConfig.parsed_map`과 `map_sha256`(원본 바이트의 SHA-256)으로 들고 있고, `generate_world(config, root_seed)`는 파일을 다시 읽지 않는다. 설계 초안의 `generate_world(config, parsed, seed)`에서 바꿨다. 실험 도중 맵 파일이 바뀌어도 같은 설정의 에피소드가 같은 격자를 쓰고, F08 manifest의 `map_sha256`이 실제로 쓴 격자의 해시가 되며, 다른 맵을 잘못 넘길 길이 없어진다. 맵 오류도 `ConfigError`로 바꿔 내므로 F07 CLI는 설정 로드에서 `ConfigError`만 잡으면 된다. F02·F07·F08 설계 문서의 해당 문장을 같이 고쳤다.
+- `scenario.map`은 설정 파일 기준 상대 경로만 받는다. 절대 경로가 `to_dict()`로 manifest에 들어가면 다른 컴퓨터에서 뜻이 달라진다.
+- 맵 줄은 `"\n"`으로만 나누고 줄 끝 `"\r"` 하나를 지운다. `str.splitlines()`는 `\f`·`\v`·`\x85`·` ` 등에서도 줄을 나눠 허용하지 않는 문자를 조용히 통과시킨다. 맵·설정 파일 모두 UTF-8 BOM을 허용한다.
+- `ParsedMap`은 탈출구 후보가 `(y, x)` 순인지 생성 시점에 확인한다. 월드 생성이 그 순서대로 섞으므로, 직접 만든 맵의 순서가 다르면 같은 시드에서 다른 탈출구가 나온다.
+- 독립 코드 리뷰(code-reviewer 에이전트, 차단 0·중간 1·낮음 9) 결과를 반영했다. 중간: 맵을 두 번 읽던 구조(위 `parsed_map`·`map_sha256`). 낮음: 제어 문자 줄 나눔, 탈출구 후보 순서 검사, 중복 키, 위쪽 한계가 0일 때 "허용 범위 1~0" 메시지(→ "허용 범위 없음"), 연결 오류가 엉뚱한 좌석을 탓하던 문구(→ "좌석 1의 시작점 …과 좌석 N의 시작점 …이 이어져 있지 않다"), 첫 줄 빈 줄 메시지, 절대 맵 경로·TOML BOM·철자 틀린 빈 표, `to_dict()`와 키 표의 일치 테스트. `PYTHONHASHSEED` 테스트는 문자열·Enum 집합 순회 회귀만 잡고 좌표 집합 순회는 못 잡는다는 지적은 테스트 docstring에 한계로 적었다(좌표 쪽은 골든 값과 Python 3.14 교차 실행이 잡는다).
+
+### 실행 명령과 결과 (이 Mac, `UV_PYTHON_DOWNLOADS=never`, `.venv` = Python 3.12.14)
+
+```text
+uv run pytest                    → 163 passed (F02 테스트 파일 4개만 돌리면 89 passed)
+uv run ruff check .              → All checks passed!
+uv run ruff format --check .     → 22 files already formatted
+uv run mypy src                  → Success: no issues found in 11 source files
+uv run mypy --strict tests       → Success: no issues found in 11 source files
+
+# Python 버전 간 재현 확인(DD-11): 임시 venv에 PATH의 3.14.7로 같은 lock을 설치
+UV_PROJECT_ENVIRONMENT=<임시 폴더>/venv uv run --frozen --python "$(command -v python3)" pytest -q
+                                 → Python 3.14.7, 163 passed (시드 42 월드 골든 값 포함), uv.lock 변경 없음
+
+# 초안 맵 실측 (T-F02-01·04)
+20×20, 벽 36칸, 시작점 (2,2)·(17,2)·(2,17), 탈출구 후보 (10,0)·(0,10)·(19,10)·(10,19), 자원 후보 357칸
+좌석별 탈출구 후보까지 BFS 거리 평균 17.5 / 17.0 / 17.0 (설계 문서 값과 같음)
+시드 1000~1029에서 고른 탈출구: 후보 4곳 모두 나옴
+```
+
+### 알려진 문제
+
+- `ScenarioConfig`를 생성자나 `dataclasses.replace()`로 직접 만들면 범위 검증을 거치지 않는다. `generate_world()`는 맵 관련 조건(`validate_map`)만 다시 확인한다. 설정은 `load_scenario_config()`로 만든다.
+- `to_dict()`의 `scenario.map`은 설정 파일 기준 상대 경로라서 manifest만으로는 맵 파일 위치를 알 수 없다. 내용은 `map_sha256`으로 확인한다. F08에서 설정 파일 경로도 기록할지 정한다.
+- 덮어쓰기 값이 `None`이면 타입 오류다. F07은 주지 않은 CLI 옵션(`--max-ticks` 등)을 덮어쓰기에서 빼고 넘겨야 한다.
+- DD-17(탈출구를 후보 중 시드로 고름)은 여전히 REVIEW.md 사용자 결정 2의 기본값으로 진행 중이다. 거절되면 `exits.count = 4`나 후보 1개짜리 맵으로 바꾸면 되고 코드 변경은 없다.
+
+### 다음 후보
+
+- F03 행동 검증과 충돌 해소 (#4). F01에만 의존하므로 지금 시작할 수 있다. F07은 F02·F05·F06이 모두 머지된 뒤다.
