@@ -1,6 +1,6 @@
 # Multi-Agent Simulation Sandbox
 
-제한된 자원·부분 관측·시간 제약이 있는 2D 격자에서 여러 자율 Agent가 독립적으로 판단하게 하고, 그 결과를 재현 가능하게 기록·비교하는 AI 의사결정 실험용 샌드박스. **현재 F01(도메인 모델과 결정론 키트)까지 구현했다. 행동·충돌·관측·Tick 엔진은 F02~F05에서 들어간다.**
+제한된 자원·부분 관측·시간 제약이 있는 2D 격자에서 여러 자율 Agent가 독립적으로 판단하게 하고, 그 결과를 재현 가능하게 기록·비교하는 AI 의사결정 실험용 샌드박스. **현재 F02(시나리오 설정과 월드 생성)까지 구현했다. 행동·충돌·관측·Tick 엔진은 F03~F05에서 들어간다.**
 
 ## 문제
 
@@ -25,6 +25,11 @@
   - `models.py`: 불변 상태 모델(`Position`, `Direction`, `GridMap`, `Rules`, `WorldSpec`, `WorldState` 등). 만들 때 Agent를 id 순, 자원을 `(y, x)` 순으로 정렬해 입력 순서가 결과에 닿지 않는다.
   - `rng.py`: `derive_seed`(blake2b 기반 시드 파생)와 `DeterministicRng`(blake2b 카운터, 거절 샘플링). 표준 `random`과 달리 Python 버전이 달라도 같은 수열이 나온다.
   - `canonical.py`: 정규화 JSON과 SHA-256 상태 체크섬. float을 거부하고 Enum은 이름, 좌표는 list로 쓴다.
+- F02 첫 시나리오 `resource_race`의 설정과 초기 월드(`src/mas_sandbox/scenarios/`, `configs/`):
+  - `maps.py`: ASCII 맵(`#` 벽, `.` 빈칸, `E` 탈출구 후보, `1`~`9` 시작점) 파싱과 검증. 오류는 줄·열을 알려 주고, 시작점·탈출구 후보의 4방향 연결과 자원 칸 수를 확인한다.
+  - `config.py`: TOML 설정을 표준 라이브러리 `tomllib`로 읽어 기본값 < 파일 < 덮어쓰기 순으로 합친다. 알 수 없는 키는 경로(`energy.maxx`)를, 범위 위반은 키·값·허용 범위를 담은 오류를 낸다.
+  - `resource_race.py`: 시드에서 탈출구(후보 4곳 중 1곳)와 자원(SUPPLY 8칸·LOOT 12칸)을 고르고 Agent를 좌석 시작점에 둔다. 같은 시드면 Python 버전·`PYTHONHASHSEED`와 무관하게 같은 초기 상태 체크섬이 나온다. 점수 = 10 × 확정 수집품 + 20 × 탈출 성공.
+  - `configs/resource_race.toml`(기본 설정), `configs/maps/resource_race_01.txt`(20×20 맵, 좌석별 탈출구 후보까지 평균 BFS 거리 17.5 / 17.0 / 17.0).
 
 CLI의 `run`·`replay`·`experiment` 명령은 실제 동작과 함께 F07·F10·F09에서 추가한다. 기능별 진행 상황은 [docs/PROGRESS.md](docs/PROGRESS.md)에 기록한다.
 
@@ -64,6 +69,28 @@ options:
 
 종료 코드는 `0` 성공, `1` 실행 중 실패, `2` 사용법·입력·설정 오류다.
 
+`run` 명령(F07) 전까지는 초기 월드를 Python에서 만들어 볼 수 있다.
+
+```python
+from pathlib import Path
+
+from mas_sandbox.core.canonical import state_checksum, static_hash
+from mas_sandbox.scenarios.config import load_scenario_config
+from mas_sandbox.scenarios.resource_race import generate_world
+
+config = load_scenario_config(Path("configs/resource_race.toml"))  # 덮어쓰기: 두 번째 인자 dict
+spec, state = generate_world(config, root_seed=42)
+print(spec.agent_ids, len(state.resources))
+print(state_checksum(static_hash(spec), state))
+```
+
+```text
+('agent_01', 'agent_02', 'agent_03') 20
+6945efaca3a7d2956260252bbd24f7292da2865b24137cae9a4fc2d18f27c833
+```
+
+잘못된 설정은 `ConfigError`로 알려 준다. 예: `{"vision.radius": 0}`을 덮어쓰면 `vision.radius = 0: 허용 범위 1~20`.
+
 ### 테스트와 정적 분석
 
 ```bash
@@ -73,13 +100,15 @@ uv run ruff format --check .
 uv run mypy src
 ```
 
-확인한 결과(2026-12-15, macOS, Python 3.12.14, uv 0.13.15): pytest 74 passed, Ruff·mypy(strict) 오류 없음. 같은 lock을 Python 3.14.7 임시 환경에 설치해도 74 passed였다. 시드 파생·난수·체크섬의 골든 값이 두 버전에서 같다는 뜻이다. F00 시점에 저장소를 새 폴더에 clone해 위 설치 명령과 `uv run pytest`만으로 통과하는 것도 확인했다.
+확인한 결과(2026-12-15, macOS, Python 3.12.14, uv 0.13.15): pytest 163 passed, Ruff·mypy(strict) 오류 없음. 같은 lock을 Python 3.14.7 임시 환경에 설치해도 163 passed였다. 시드 파생·난수·체크섬과 시드 42 초기 월드의 골든 값이 두 버전에서 같다는 뜻이다. F00 시점에 저장소를 새 폴더에 clone해 위 설치 명령과 `uv run pytest`만으로 통과하는 것도 확인했다.
 
 ## 배운 점·한계
 
 설계 검토에서 확인한 주요 위험: 명세의 모호한 규칙이 많으면 같은 "결정론적 엔진"도 구현마다 결과가 달라진다는 점, 문자열·Enum 해시 때문에 집합 순회 순서가 프로세스마다 바뀌는 점, 고정 맵에서는 정책이 탈출구 위치를 외울 수 있다는 점. 자세한 내용은 [docs/design/REVIEW.md](docs/design/REVIEW.md).
 
 F01에서 배운 점: "다른 `PYTHONHASHSEED`에서 결과가 같은가"를 확인하는 테스트도 빈 통과가 될 수 있다. 처음 Agent 3명짜리 `set`은 시드 0과 12345에서 순회 순서가 우연히 같아서, 코어의 정렬을 지워도 테스트가 통과했다. 지금은 입력 순서가 실제로 달랐는지도 단언하고, 정렬을 지운 변형 코드로 테스트가 실패하는 것을 확인했다.
+
+F02에서 배운 점: 검증과 사용이 서로 다른 파일 읽기를 거치면 "검증된 설정"이라는 말이 성립하지 않는다. 처음에는 설정 로드에서 맵을 읽어 검증한 뒤 버리고 월드 생성 때 다시 읽었는데, 그 사이에 파일이 바뀌면 다른 격자로 실험하면서 기록에는 같은 설정이 남는다. 지금은 로드할 때 한 번 읽은 맵과 그 바이트의 해시를 설정이 들고 다닌다. 또 `str.splitlines()`는 `\n` 말고도 `\f`·`\v`·`\u2028` 등에서 줄을 나눠서, 맵 파서가 허용하지 않는 문자를 조용히 받아들이고 있었다.
 
 ## 관련 기술
 
