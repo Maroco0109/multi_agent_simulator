@@ -52,6 +52,8 @@ class Position(NamedTuple):
     y: int
     def moved(self, d: Direction) -> "Position": ...
 
+def yx_key(p: Position) -> tuple[int, int]: ...   # 칸 정렬 키 (y, x). Position 기본 정렬은 (x, y)라서 칸 정렬에는 이것을 쓴다
+
 @dataclass(frozen=True)
 class Resource:
     type: ResourceType
