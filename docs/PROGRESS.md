@@ -744,7 +744,7 @@ Tick 30 agent_02의 MOVE N(성공)을 WAIT으로 고친 기록
 
 ## 2026-12-16 F11 관찰 Viewer
 
-이슈 #12 · PR (이 PR) · 브랜치 `feature/14_pygame-viewer` · 설계 `docs/design/F11-viewer.md`, DD-02·21·28
+이슈 #12 · PR #42 · 브랜치 `feature/14_pygame-viewer` · 설계 `docs/design/F11-viewer.md`, DD-02·21·28
 
 ### 바뀐 구조
 
