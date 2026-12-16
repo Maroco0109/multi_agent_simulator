@@ -903,7 +903,7 @@ uv run mypy --strict tests       → Success: no issues found in 33 source files
 
 ## 2026-12-16 F12 E01 기준선 실험과 보고
 
-이슈 #13 · PR #PRNUM · 브랜치 `feature/16_e01-baseline` · 설계 `docs/design/F12-e01-baseline.md`
+이슈 #13 · PR #49 · 브랜치 `feature/16_e01-baseline` · 설계 `docs/design/F12-e01-baseline.md`
 
 ### 바뀐 구조
 
