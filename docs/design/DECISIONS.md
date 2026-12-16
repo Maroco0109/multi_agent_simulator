@@ -161,6 +161,7 @@ TOML을 표준 라이브러리 `tomllib`로 읽고, frozen dataclass와 수동 �
 
 **DD-24 PolicyDecision과 fallback — 채택**
 Runner는 `decide()`가 `Exception`을 던지면 `POLICY_ERROR`, `PolicyDecision`이 아니거나 `action`이 `Action`이 아니면 `BAD_RETURN`으로 기록하고 `WAIT`을 제출한다. `KeyboardInterrupt` 같은 `BaseException`은 잡지 않는다. `reason_summary`는 200자로 자른다. fallback 정책 선택(Greedy 등)은 Phase 5에서 설정으로 추가한다.
+F07 구현에서 더한 것: 실행 기록(F08)에서 깨질 값은 기록 단계 전에 Runner에서 `BAD_RETURN`으로 거른다. ① `reason_summary`가 `str`·`None`이 아님 ② `metadata`가 `check_metadata()`(키 `str`, 값 `str`·`int`·`bool`, int는 -2^63 이상 2^63 미만)를 통과하지 못함. `PolicyDecision` 생성자도 같은 검사를 하지만 정책이 그 뒤에 dict를 고칠 수 있어 Runner가 다시 본다 ③ `object.__setattr__` 등으로 생성자 검사를 건너뛴 `Action`(Runner가 `Action(type, direction)`으로 다시 만들어 검사) ④ 반환값을 검사하다 정책 객체가 낸 그 밖의 예외. fallback이면 기록의 `requested`·`reason_summary`는 `None`, `metadata`는 빈 dict다. `Fallback.detail`(예외 타입과 메시지, 또는 반환값 설명)은 200자로 자르고 기본 repr의 메모리 주소(` at 0x…`)를 지운다(실행마다 달라 기록이 재현되지 않으므로). 메시지·`repr`을 만드는 코드가 예외를 내도 에피소드는 멈추지 않는다. 판단 시간(DD-26)은 `decide()` 호출만 재고 반환값 검사는 넣지 않는다.
 (영향: F06, F07, F09)
 
 **DD-25 Greedy 경로와 동점 처리 — 채택**

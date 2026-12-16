@@ -15,16 +15,19 @@ from collections.abc import Callable, Mapping
 from types import MappingProxyType
 
 from mas_sandbox.policies.base import (
+    METADATA_INT_LIMIT,
     AgentPolicy,
     MetadataValue,
     PolicyDecision,
     PolicyNotResetError,
+    check_metadata,
 )
 from mas_sandbox.policies.greedy import GreedyPolicy
 from mas_sandbox.policies.pathfinding import BfsTree, bfs_path, bfs_tree
 from mas_sandbox.policies.random_policy import RandomPolicy
 
 __all__ = [
+    "METADATA_INT_LIMIT",
     "AgentPolicy",
     "BfsTree",
     "GreedyPolicy",
@@ -36,6 +39,7 @@ __all__ = [
     "available_policies",
     "bfs_path",
     "bfs_tree",
+    "check_metadata",
     "make_policy",
     "policy_param_names",
 ]
