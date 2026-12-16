@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import reprlib
+import stat
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, fields
 from pathlib import Path
@@ -43,9 +44,13 @@ from mas_sandbox.core.models import (
 from mas_sandbox.core.observation import (
     Observation,
     PublicRules,
+    build_all,
     build_observation,
     public_rules_from,
 )
+from mas_sandbox.scenarios.config import ScoreWeights
+from mas_sandbox.scenarios.resource_race import score
+from mas_sandbox.telemetry.metrics import compute_metrics
 from mas_sandbox.telemetry.recorder import EVENTS, INITIAL_STATE, MANIFEST, SUMMARY
 from mas_sandbox.telemetry.schema import (
     ENGINE_AGENT_KEYS,
@@ -105,8 +110,10 @@ class RecordedRun:
 class VerifyReport:
     """`verify_run()`의 결과.
 
-    `ticks_checked`는 기록과 일치를 확인한 Tick 수다. 일치하면 events 줄 수와 같고, 불일치면
+    `ticks_checked`는 기록과 일치를 확인한 Tick 수다. 일치하면 events 줄 수와 같고, Tick 불일치면
     `first_mismatch - 1`이다. `first_mismatch`가 0이면 초기 상태(`initial_state.json`)부터 다르다.
+    `ok=False`인데 `first_mismatch`가 `None`이면 모든 Tick은 맞고 `summary.json`만 다시 계산한
+    결과와 다르다(`fields`가 `summary.`로 시작한다).
     `fields`는 첫 불일치 Tick에서 다른 최상위 필드 이름(검사 순서대로), `detail`은 그중 첫 필드에서
     처음 다른 위치와 두 값이다.
     """
@@ -184,8 +191,29 @@ def _check_version(doc: Mapping[str, object], path: Path, line: int | None) -> N
         )
 
 
+def _stat(path: Path) -> int | None:
+    """`path`의 파일 종류(`st_mode`). 없으면 `None`, 그 밖의 실패(권한, 이름 길이)는 `RunLogError`.
+
+    `Path.exists()`·`is_dir()`은 "없음" 말고 다른 `OSError`(권한, 너무 긴 이름 등)를 그대로 낸다.
+    """
+    try:
+        return path.stat().st_mode
+    except FileNotFoundError:
+        return None
+    except OSError as err:
+        raise RunLogError(path, None, f"확인할 수 없다: {err.strerror or err}") from None
+
+
 def _read_bytes(path: Path) -> bytes | None:
-    """파일 내용. 없으면 `None`, 그 밖의 읽기 실패(디렉터리, 권한)는 `RunLogError`."""
+    """파일 내용. 없으면 `None`, 일반 파일이 아니거나 읽을 수 없으면 `RunLogError`.
+
+    읽기 전에 종류를 본다. FIFO를 열면 쓰는 쪽이 생길 때까지 멈추기 때문이다.
+    """
+    mode = _stat(path)
+    if mode is None:
+        return None
+    if not stat.S_ISREG(mode):
+        raise RunLogError(path, None, "일반 파일이 아니다")
     try:
         return path.read_bytes()
     except FileNotFoundError:
@@ -345,6 +373,17 @@ def _parse_state(value: object, spec: WorldSpec, where: str) -> WorldState:
         state = WorldState.create(_int(doc["tick"], f"{where}.tick"), agents, resources)
     except (ValueError, TypeError) as err:
         raise _Bad(f"{where}: {err}") from None
+    # 칸 범위는 엔진 규칙이 아니라 격자로 정해진다. 재생(`observation_at`)이 격자 밖 좌표로
+    # `IndexError`를 내지 않게 여기서 막는다. 벽·겹침 같은 상태 규칙은 검증(엔진 입력 계약)이
+    # 본다.
+    for agent in state.agents:
+        if not spec.grid.in_bounds(agent.position):
+            raise _Bad(
+                f"{where}: {_short(agent.agent_id)}의 위치가 격자 밖이다: {list(agent.position)}"
+            )
+    for position in state.resources:
+        if not spec.grid.in_bounds(position):
+            raise _Bad(f"{where}: 자원 칸이 격자 밖이다: {list(position)}")
     ids = tuple(a.agent_id for a in state.agents)
     if ids != spec.agent_ids:
         raise _Bad(
@@ -366,13 +405,13 @@ def _check_event(doc: Mapping[str, object], tick: int, spec: WorldSpec) -> World
         entry = _obj(item, f"agents[{i}]")
         agent_id = _str(_get(entry, "agent_id", f"agents[{i}]"), f"agents[{i}].agent_id")
         if agent_id in seen:
-            raise _Bad(f"agents에 같은 agent_id가 두 번 있다: {agent_id}")
+            raise _Bad(f"agents에 같은 agent_id가 두 번 있다: {_short(agent_id)}")
         seen.add(agent_id)
         action = _get(entry, "submitted_action", f"agents[{i}]")
         try:
-            Action.from_dict(_obj(action, f"{agent_id}의 submitted_action"))
+            Action.from_dict(_obj(action, f"agents[{i}].submitted_action"))
         except ActionParseError as err:
-            raise _Bad(f"{agent_id}의 submitted_action: {err}") from None
+            raise _Bad(f"agents[{i}].submitted_action: {err}") from None
     _list(_get(doc, "resource_changes", "줄"), "resource_changes")
     state = _parse_state(_get(doc, "state", "줄"), spec, "state")
     if state.tick != tick:
@@ -422,9 +461,10 @@ def load_run(run_dir: Path, *, allow_partial: bool = False) -> RecordedRun:
       맞아야 한다. 실패한 실행도 기록된 Tick까지 읽는다.
     """
     run_dir = Path(run_dir)
-    if not run_dir.exists():
+    mode = _stat(run_dir)
+    if mode is None:
         raise RunLogError(run_dir, None, "실행 기록 디렉터리가 없다")
-    if not run_dir.is_dir():
+    if not stat.S_ISDIR(mode):
         raise RunLogError(run_dir, None, "디렉터리가 아니다")
 
     manifest_path = run_dir / MANIFEST
@@ -478,6 +518,14 @@ def load_run(run_dir: Path, *, allow_partial: bool = False) -> RecordedRun:
             raise RunLogError(summary_path, None, str(err)) from None
 
     n = len(lines)
+    if truncated is not None and status != "running" and _ending_count(summary) == n:
+        # 기록기는 events를 닫은 뒤 summary·manifest를 쓴다. 끝난 실행의 줄 수가 이미 summary와
+        # 맞는데 뒤에 조각이 있으면 쓰다 멈춘 줄이 아니라 나중에 붙은 손상이다.
+        raise RunLogError(
+            events_path,
+            truncated,
+            f"끝난 실행(status {status})의 마지막 Tick 뒤에 줄바꿈 없는 조각이 붙어 있다",
+        )
     if truncated is not None or status == "running":
         if not allow_partial:
             why = "마지막 줄이 잘렸다" if truncated is not None else "status가 running이다"
@@ -504,6 +552,14 @@ def load_run(run_dir: Path, *, allow_partial: bool = False) -> RecordedRun:
         summary=summary,
         partial=partial,
     )
+
+
+def _ending_count(summary: Mapping[str, object] | None) -> object:
+    """summary가 말하는 events 줄 수(`ticks_run` 또는 `last_tick`). 없으면 `None`."""
+    if summary is None:
+        return None
+    key = "last_tick" if summary.get("status") == "failed" else "ticks_run"
+    return summary.get(key)
 
 
 def _check_ending(
@@ -567,6 +623,12 @@ def _show(value: object) -> str:
     return "<없음>" if value is _MISSING else _short(value)
 
 
+def _key(key: str) -> str:
+    """비교 경로에 넣을 키. 기록에서 온 키는 무엇이든 될 수 있어(짝 없는 서로게이트 등) 평범한
+    ASCII가 아니면 repr로 쓴다. 그래야 메시지를 터미널에 출력할 수 있다."""
+    return key if key.isascii() and key.isprintable() else _short(key)
+
+
 def _difference(expected: object, recorded: object, path: str) -> tuple[str, object, object] | None:
     """처음 다른 위치와 (재실행 값, 기록 값). 같으면 `None`.
 
@@ -575,12 +637,12 @@ def _difference(expected: object, recorded: object, path: str) -> tuple[str, obj
     """
     if isinstance(expected, dict) and isinstance(recorded, dict):
         for key, value in expected.items():
-            found = _difference(value, recorded.get(key, _MISSING), f"{path}.{key}")
+            found = _difference(value, recorded.get(key, _MISSING), f"{path}.{_key(key)}")
             if found is not None:
                 return found
         for key in recorded:
             if key not in expected:
-                return f"{path}.{key}", _MISSING, recorded[key]
+                return f"{path}.{_key(key)}", _MISSING, recorded[key]
         return None
     if isinstance(expected, list) and isinstance(recorded, list):
         for i, (e, r) in enumerate(zip(expected, recorded, strict=False)):
@@ -595,25 +657,40 @@ def _difference(expected: object, recorded: object, path: str) -> tuple[str, obj
     return path, expected, recorded
 
 
-def _compare(
-    tick: int, expected: Mapping[str, object], recorded: Mapping[str, object]
-) -> VerifyReport | None:
-    """`expected`의 키 순서대로 비교해 다르면 불일치 보고를, 같으면 `None`을 돌려준다."""
-    differences = [
-        (key, found)
+def _differences(
+    expected: Mapping[str, object], recorded: Mapping[str, object], prefix: str = ""
+) -> list[tuple[str, tuple[str, object, object]]]:
+    """`expected`의 키 순서대로 다른 최상위 필드와 그 필드에서 처음 다른 위치."""
+    return [
+        (f"{prefix}{key}", found)
         for key, value in expected.items()
-        if (found := _difference(value, recorded.get(key, _MISSING), key)) is not None
+        if (found := _difference(value, recorded.get(key, _MISSING), f"{prefix}{key}")) is not None
     ]
-    if not differences:
-        return None
+
+
+def _mismatch(
+    tick: int | None,
+    ticks_checked: int,
+    differences: Sequence[tuple[str, tuple[str, object, object]]],
+) -> VerifyReport:
     path, want, got = differences[0][1]
-    place = "초기 상태" if tick == 0 else f"tick {tick}"
+    place = "초기 상태" if tick == 0 else "summary" if tick is None else f"tick {tick}"
     return VerifyReport(
         ok=False,
-        ticks_checked=max(tick - 1, 0),
+        ticks_checked=ticks_checked,
         first_mismatch=tick,
         detail=f"{place} {path}: 기록 {_show(got)}, 재실행 {_show(want)}",
-        fields=tuple(key for key, _ in differences),
+        fields=tuple(field for field, _ in differences),
+    )
+
+
+def _engine_error(tick: int, field: str, what: str, err: Exception) -> VerifyReport:
+    return VerifyReport(
+        ok=False,
+        ticks_checked=tick - 1,
+        first_mismatch=tick,
+        detail=f"tick {tick} {field}: {what}: {type(err).__name__}: {err}",
+        fields=(field,),
     )
 
 
@@ -646,9 +723,14 @@ def verify_run(run: RecordedRun) -> VerifyReport:
     1. 초기 상태(첫 불일치 0): spec으로 계산한 `static_hash`, 초기 상태의 정규화 dict와 체크섬.
     2. Tick k(첫 불일치 k): 직전 상태와 k번째 줄의 `submitted_action`으로 `engine.step()`을 부르고,
        결과를 그 줄의 `state`, `checksum`, `priority`, `agents`(엔진이 정하는 키만),
-       `resource_changes`, `terminated`, `termination_reason`과 이 순서로 비교한다. 엔진이 기록된
-       행동을 받지 않으면(비활성 Agent의 행동, ACTIVE Agent의 행동 누락 등) 그 Tick의 `agents`
-       불일치다.
+       `resource_changes`, `terminated`, `termination_reason`과 이 순서로 비교한다. 관측이
+       기록되어 있으면 직전 상태로 다시 만든 관측(DD-10)과 `observations`도 비교한다. 엔진이
+       기록된 행동을 받지 않으면(비활성 Agent의 행동, ACTIVE Agent의 행동 누락 등 DD-08 위반) 그
+       Tick의 `agents` 불일치다.
+    3. summary(첫 불일치 `None`): 끝까지 기록된 `completed` 실행이면 다시 돌린 최종 상태로
+       `summary.json`의 Agent 결과(status, inventory, score, survival_ticks)와 종료 이유·Tick 수·
+       최종 체크섬을 만들고, `metrics`가 있으면 events로 다시 계산한 지표(F09)와 비교한다.
+       다른 필드 이름은 `summary.` 접두어가 붙는다. 실패·중단된 실행은 이 단계가 없다.
 
     `applied_action`이 아니라 `submitted_action`으로 돌리므로 충돌 해소도 함께 검증된다(F08).
     첫 불일치에서 멈춘다.
@@ -659,22 +741,16 @@ def verify_run(run: RecordedRun) -> VerifyReport:
         "state": state_to_canonical(spec_hash, run.initial_state),
         "checksum": state_checksum(spec_hash, run.initial_state),
     }
-    if (report := _compare(0, initial_expected, run.initial)) is not None:
-        return report
+    if differences := _differences(initial_expected, run.initial):
+        return _mismatch(0, 0, differences)
 
     state = run.initial_state
+    survival = dict.fromkeys(run.spec.agent_ids, 0)
     for tick, line in enumerate(run.ticks, 1):
         try:
             result = engine.step(run.spec, state, _actions(line))
-        except Exception as err:  # 기록된 행동이 그 상태에서 엔진 입력 계약(DD-08)을 어긴다.
-            return VerifyReport(
-                ok=False,
-                ticks_checked=tick - 1,
-                first_mismatch=tick,
-                detail=f"tick {tick} agents: 엔진이 기록된 행동을 받지 않았다: "
-                f"{type(err).__name__}: {err}",
-                fields=("agents",),
-            )
+        except (ValueError, TypeError) as err:  # 엔진 입력 계약(DD-08) 위반
+            return _engine_error(tick, "agents", "엔진이 기록된 행동을 받지 않았다", err)
         expected: dict[str, object] = {
             "state": state_to_canonical(spec_hash, result.state),
             "checksum": result.checksum,
@@ -684,11 +760,98 @@ def verify_run(run: RecordedRun) -> VerifyReport:
             "terminated": result.terminated,
             "termination_reason": result.termination_reason,
         }
+        if "observations" in line:
+            # 관측은 Tick 시작 상태의 순수 함수다(DD-10). 기록된 관측이 재생(F11)에 그대로
+            # 쓰이므로 검증을 통과한 기록이면 관측도 맞아야 한다.
+            try:
+                observations = build_all(run.spec, state, run.public_rules)
+            except ValueError as err:  # 예: vision_radius < 1(DD-09)
+                return _engine_error(tick, "observations", "관측을 다시 만들 수 없다", err)
+            expected["observations"] = {
+                agent_id: observation.to_dict() for agent_id, observation in observations.items()
+            }
         recorded = {**line, "agents": _engine_agents(line)}
-        if (report := _compare(tick, expected, recorded)) is not None:
-            return report
+        if differences := _differences(expected, recorded):
+            return _mismatch(tick, tick - 1, differences)
+        for record in result.records:
+            survival[record.agent_id] += 1
         state = result.state
-    return VerifyReport(ok=True, ticks_checked=len(run.ticks), first_mismatch=None, detail=None)
+
+    checked = len(run.ticks)
+    summary = run.summary
+    if run.partial or summary is None or summary["status"] != "completed":
+        return VerifyReport(ok=True, ticks_checked=checked, first_mismatch=None, detail=None)
+    return _verify_summary(run, summary, state, survival) or VerifyReport(
+        ok=True, ticks_checked=checked, first_mismatch=None, detail=None
+    )
+
+
+def _verify_summary(
+    run: RecordedRun,
+    summary: Mapping[str, object],
+    final: WorldState,
+    survival: Mapping[str, int],
+) -> VerifyReport | None:
+    """끝난 실행의 summary를 다시 계산한 값과 비교한다. 다르면 불일치 보고, 같으면 `None`.
+
+    점수 가중치는 `initial_state.json`의 `public_rules`(Runner가 같은 시나리오 값으로 만든다)를
+    쓰고, 점수 식은 Runner와 같은 `resource_race.score()`다. `policy_id`는 엔진이 정하지 않으므로
+    기록된 summary의 값을 지표 계산에만 넘긴다.
+    """
+    weights = ScoreWeights(
+        loot=run.public_rules.score_loot, extraction=run.public_rules.score_extraction
+    )
+    recorded_agents = summary.get("agents")
+    policies: dict[str, object] = {}
+    if isinstance(recorded_agents, list):
+        for entry in recorded_agents:
+            if isinstance(entry, dict) and isinstance(entry.get("agent_id"), str):
+                policies[entry["agent_id"]] = entry.get("policy_id")
+    agents = [
+        {
+            "agent_id": agent.agent_id,
+            "status": agent.status.name,
+            "inventory": agent.inventory,
+            "score": score(agent, weights),
+            "survival_ticks": survival[agent.agent_id],
+        }
+        for agent in final.agents
+    ]
+    last = run.ticks[-1]
+    expected: dict[str, object] = {
+        "termination_reason": last["termination_reason"],
+        "ticks_run": len(run.ticks),
+        "final_checksum": last["checksum"],
+        "agents": agents,
+    }
+    # 기록된 Agent 항목에서 다시 계산할 수 있는 키만 비교한다(policy_id는 엔진 밖의 값이다).
+    keys = ("agent_id", "status", "inventory", "score", "survival_ticks")
+    recorded: dict[str, object] = {**summary}
+    if isinstance(recorded_agents, list):
+        recorded["agents"] = [
+            {key: entry.get(key, _MISSING) for key in keys} if isinstance(entry, dict) else entry
+            for entry in recorded_agents
+        ]
+    if differences := _differences(expected, recorded, "summary."):
+        return _mismatch(None, len(run.ticks), differences)
+    if "metrics" not in summary:  # F09 전 기록
+        return None
+    full = [{**agent, "policy_id": policies.get(str(agent["agent_id"]))} for agent in agents]
+    rebuilt = {**expected, "agents": full}
+    try:
+        metrics = compute_metrics(run.ticks, rebuilt, weights)
+    except (ValueError, TypeError, KeyError) as err:  # 정책 쪽 필드(latency_ns 등)가 깨짐
+        return VerifyReport(
+            ok=False,
+            ticks_checked=len(run.ticks),
+            first_mismatch=None,
+            detail=f"summary summary.metrics: 지표를 다시 계산할 수 없다: "
+            f"{type(err).__name__}: {err}",
+            fields=("summary.metrics",),
+        )
+    if differences := _differences({"metrics": metrics}, summary, "summary."):
+        return _mismatch(None, len(run.ticks), differences)
+    return None
 
 
 # ---- 재생 ----

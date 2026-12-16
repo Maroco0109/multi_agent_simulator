@@ -4,8 +4,10 @@
 """
 
 import json
+import os
 import shutil
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -18,12 +20,12 @@ import mas_sandbox.policies as policies_module
 import mas_sandbox.runner.episode as episode_module
 from mas_sandbox.cli import main
 from mas_sandbox.core.actions import Action
-from mas_sandbox.core.canonical import state_to_canonical
+from mas_sandbox.core.canonical import state_checksum, state_to_canonical, static_hash
 from mas_sandbox.core.engine import TickResult
 from mas_sandbox.core.models import AgentStatus, Direction, WorldSpec, WorldState
 from mas_sandbox.core.observation import Observation, build_observation
 from mas_sandbox.policies import GreedyPolicy, PolicyDecision, RandomPolicy
-from mas_sandbox.runner import EpisodeRunner
+from mas_sandbox.runner import EpisodeResult, EpisodeRunner, TickFrame
 from mas_sandbox.scenarios.config import load_scenario_config
 from mas_sandbox.telemetry import RunRecorder
 from mas_sandbox.telemetry.replay import (
@@ -128,8 +130,9 @@ def test_recorded_run_verifies_without_calling_policies(
 
 
 def test_policy_fields_are_not_verified(run_dir: Path) -> None:
-    """정책·Runner가 정하는 필드(판단 근거, 시간, 요청 행동, 관측)는 엔진으로 다시 만들 수 없어
-    비교하지 않는다. 바꿔도 검증은 통과한다."""
+    """정책·Runner가 정하는 필드(판단 근거, 시간, 요청 행동, fallback)는 엔진으로 다시 만들 수
+    없어 Tick 비교에 넣지 않는다. 바꿔도 검증은 통과한다(지표에 쓰이는 `latency_ns`·`fallback`은
+    summary 지표와 어긋나므로 지표가 없는 기록으로 본다)."""
 
     def change(line: Doc) -> None:
         for entry in line["agents"]:
@@ -139,9 +142,9 @@ def test_policy_fields_are_not_verified(run_dir: Path) -> None:
             entry["reason_summary"] = "바뀐 근거"
             entry["metadata"] = {"k": 1}
             entry["latency_ns"] = 1
-        line["observations"] = {}
 
     edit_line(run_dir, 5, change)
+    edit_doc(run_dir, "summary.json", lambda doc: doc.pop("metrics"))
     assert verify_run(load_run(run_dir)).ok
 
 
@@ -305,6 +308,131 @@ def test_tampered_spec_is_mismatch_zero(run_dir: Path) -> None:
     assert report.fields == ("static_hash", "state", "checksum")
 
 
+def test_tampered_observation_is_detected(run_dir: Path) -> None:
+    """기록된 관측은 재생(F11)에 그대로 쓰이므로 검증한다. 직전 상태로 다시 만든 관측과 다르면
+    그 Tick의 `observations` 불일치다(DD-10)."""
+
+    def change(line: Doc) -> None:
+        first = next(iter(line["observations"].values()))
+        first["self_state"]["energy"] += 1
+
+    edit_line(run_dir, 9, change)
+    report = verify_run(load_run(run_dir))
+    assert (report.first_mismatch, report.fields) == (9, ("observations",))
+    assert report.detail is not None and ".self_state.energy:" in report.detail
+
+    edit_line(run_dir, 9, lambda line: line.update(observations={"ghost": 5}))
+    report = verify_run(load_run(run_dir))
+    assert (report.first_mismatch, report.fields) == (9, ("observations",))
+
+
+@pytest.mark.parametrize(
+    ("change", "field"),
+    [
+        (lambda doc: doc["agents"][1].update(score=999), "summary.agents"),
+        (lambda doc: doc["agents"][0].update(status="EXTRACTED"), "summary.agents"),
+        (lambda doc: doc["agents"][2].update(survival_ticks=1), "summary.agents"),
+        (lambda doc: doc["agents"].pop(), "summary.agents"),
+        (lambda doc: doc.update(metrics={"x": 1}), "summary.metrics"),
+        (lambda doc: doc["metrics"]["episode"].update(team_score=50), "summary.metrics"),
+    ],
+    ids=["score", "status", "survival_ticks", "missing-agent", "metrics", "team_score"],
+)
+def test_tampered_summary_is_detected(
+    run_dir: Path, change: Callable[[Doc], object], field: str
+) -> None:
+    """끝난 실행의 summary(Agent 결과와 F09 지표)는 다시 돌린 최종 상태와 events로 다시 계산해
+    비교한다. 모든 Tick이 맞으므로 `first_mismatch`는 `None`이다."""
+    edit_doc(run_dir, "summary.json", change)
+    report = verify_run(load_run(run_dir))
+    assert (report.ok, report.first_mismatch, report.ticks_checked) == (False, None, TICKS_RUN)
+    assert report.fields == (field,)
+    assert report.detail is not None and report.detail.startswith(f"summary {field}")
+
+
+def test_summary_policy_id_is_only_compared_through_metrics(run_dir: Path) -> None:
+    """summary의 `policy_id`는 엔진이 정하지 않는다. 지표가 없으면 비교하지 않고, 있으면 지표의
+    `policy_id`와 어긋나 지표 불일치가 된다."""
+    edit_doc(run_dir, "summary.json", lambda doc: doc["agents"][0].update(policy_id="x"))
+    assert verify_run(load_run(run_dir)).fields == ("summary.metrics",)
+    edit_doc(run_dir, "summary.json", lambda doc: doc.pop("metrics"))
+    assert verify_run(load_run(run_dir)).ok
+
+
+def test_unrecomputable_metrics_are_reported(run_dir: Path) -> None:
+    """지표 계산에 쓰는 정책 쪽 필드(`latency_ns`)가 깨져 지표를 다시 계산할 수 없어도 예외 없이
+    summary 지표 불일치로 보고한다."""
+    edit_line(run_dir, 5, lambda line: line["agents"][0].update(latency_ns="slow"))
+    report = verify_run(load_run(run_dir))
+    assert (report.first_mismatch, report.fields) == (None, ("summary.metrics",))
+    assert report.detail is not None and "지표를 다시 계산할 수 없다" in report.detail
+
+
+def test_fallback_decisions_verify(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """정책 예외로 fallback(WAIT)이 들어간 기록도 검증을 통과한다(`requested_action`은 null,
+    `submitted_action`은 WAIT). 지표의 fallback 비율도 다시 계산한 값과 같다."""
+
+    def broken(self: RandomPolicy, observation: Observation) -> PolicyDecision:
+        raise RuntimeError("정책 오류")
+
+    monkeypatch.setattr(RandomPolicy, "decide", broken)
+    run_dir = record(tmp_path / "run")
+    monkeypatch.undo()
+    lines = read_lines(run_dir)
+    assert lines[0]["agents"][0]["fallback"]["reason"] == "POLICY_ERROR"
+    assert verify_run(load_run(run_dir)).ok
+
+
+def test_record_failed_by_a_later_listener_verifies(tmp_path: Path) -> None:
+    """기록기 뒤의 리스너가 Tick 6에서 실패한 기록(기록기는 줄을 5개로 자른다)도 검증된다."""
+
+    class FailsOnTick:
+        def on_start(self, runner: EpisodeRunner) -> None:
+            pass
+
+        def on_tick(self, frame: TickFrame) -> None:
+            if frame.result.tick == 6:
+                raise RuntimeError("listener")
+
+        def on_end(self, result: EpisodeResult) -> None:
+            pass
+
+        def on_error(self, error: BaseException, last_tick: int) -> None:
+            pass
+
+    config = load_scenario_config(ROOT / "configs" / "resource_race.toml")
+    recorder = RunRecorder(tmp_path / "run", record_observations=True, created_at=NOW)
+    runner = EpisodeRunner(config, 42, RGG, listeners=[recorder, FailsOnTick()])
+    with pytest.raises(RuntimeError, match="listener"):
+        runner.run()
+    run = load_run(tmp_path / "run")
+    assert run.summary is not None and run.summary["last_tick"] == 5
+    assert verify_run(run) == VerifyReport(True, 5, None, None)
+
+
+def test_unbuildable_observation_is_reported(run_dir: Path) -> None:
+    """관측을 다시 만들 수 없는 기록(시야 반경 0, DD-09)도 예외 없이 그 Tick의 `observations`
+    불일치로 보고한다. 초기 상태 검사를 지나도록 spec과 초기 상태 기록을 일관되게 고친다."""
+    run = load_run(run_dir)
+    spec = replace(run.spec, rules=replace(run.spec.rules, vision_radius=0))
+    spec_hash = static_hash(spec)
+    initial = {
+        **run.initial,
+        "static_hash": spec_hash,
+        "state": state_to_canonical(spec_hash, run.initial_state),
+        "checksum": state_checksum(spec_hash, run.initial_state),
+    }
+    broken = replace(
+        run,
+        spec=spec,
+        public_rules=replace(run.public_rules, vision_radius=0),
+        initial=initial,
+    )
+    report = verify_run(broken)
+    assert (report.first_mismatch, report.fields) == (1, ("observations",))
+    assert report.detail is not None and "관측을 다시 만들 수 없다" in report.detail
+
+
 def test_rule_change_fails_verification_but_frames_still_play(
     run_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -384,6 +512,16 @@ def test_truncated_last_line(run_dir: Path) -> None:
     assert len(run.ticks) == len(run.states) == TICKS_RUN - 1
     assert run.summary is not None and run.summary["ticks_run"] == TICKS_RUN  # 읽은 그대로
     assert verify_run(run) == VerifyReport(True, TICKS_RUN - 1, None, None)
+
+
+def test_fragment_after_a_finished_run_is_corruption(run_dir: Path) -> None:
+    """끝난 실행은 events를 닫은 뒤 summary를 쓴다. 줄 수가 이미 summary와 맞는데 뒤에 줄바꿈 없는
+    조각이 붙어 있으면 쓰다 멈춘 줄이 아니라 손상이다(`allow_partial`로도 넘어가지 않는다)."""
+    with (run_dir / "events.jsonl").open("ab") as handle:
+        handle.write(b'{"schema_version":1,"ti')
+    error = load_error(run_dir, allow_partial=True)
+    assert (error.path, error.line) == (run_dir / "events.jsonl", TICKS_RUN + 1)
+    assert "끝난 실행(status completed)의 마지막 Tick 뒤에" in error.reason
 
 
 def test_truncated_first_line_leaves_only_the_initial_state(run_dir: Path) -> None:
@@ -527,6 +665,72 @@ def test_missing_or_non_directory_run_dir(tmp_path: Path) -> None:
     assert load_error(tmp_path / "file").reason == "디렉터리가 아니다"
 
 
+def test_unreachable_run_dir_is_a_read_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """ "없음" 말고 다른 OS 오류(너무 긴 이름 등)도 traceback 없이 읽기 오류(종료 코드 2)다."""
+    too_long = tmp_path / ("x" * 300)
+    assert load_error(too_long).reason.startswith("확인할 수 없다")
+    assert main(["replay", str(too_long)]) == 2
+    assert "기록을 읽을 수 없다" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root는 권한 검사를 받지 않는다")
+def test_permission_denied_is_a_read_error(run_dir: Path) -> None:
+    os.chmod(run_dir, 0)
+    try:
+        error = load_error(run_dir / "x")
+        assert error.reason.startswith("확인할 수 없다")
+    finally:
+        os.chmod(run_dir, 0o755)
+
+
+def test_non_regular_files_are_rejected(run_dir: Path) -> None:
+    """디렉터리나 FIFO는 열기 전에 거절한다. FIFO를 열면 쓰는 쪽이 생길 때까지 멈춘다."""
+    events = run_dir / "events.jsonl"
+    saved = events.read_bytes()
+    events.unlink()
+    os.mkfifo(events)
+    error = load_error(run_dir)
+    assert (error.path, error.reason) == (events, "일반 파일이 아니다")
+
+    events.unlink()
+    events.write_bytes(saved)
+    (run_dir / "summary.json").unlink()
+    (run_dir / "summary.json").mkdir()
+    error = load_error(run_dir)
+    assert (error.path, error.reason) == (run_dir / "summary.json", "일반 파일이 아니다")
+
+
+def test_positions_outside_the_grid_are_rejected(run_dir: Path) -> None:
+    """칸 범위는 격자로 정해지는 불변식이라 읽을 때 본다. 재생이 격자 밖 좌표를 받지 않는다."""
+    edit_line(run_dir, 5, lambda line: line["state"]["agents"][0].__setitem__(1, -3))
+    error = load_error(run_dir)
+    assert error.line == 5
+    assert error.reason.startswith("state: 'agent_01'의 위치가 격자 밖이다: [-3, ")
+
+
+def test_surrogate_key_does_not_break_the_report(
+    run_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """기록에서 온 키에 짝 없는 서로게이트가 있어도 보고와 CLI 출력은 UTF-8로 쓸 수 있다."""
+    edit_line(run_dir, 5, lambda line: line["agents"][0]["applied_action"].update({"\udcff": 1}))
+    report = verify_run(load_run(run_dir))
+    assert report.detail is not None
+    report.detail.encode("utf-8")  # UnicodeEncodeError가 나지 않는다
+    assert main(["replay", str(run_dir)]) == 1
+    capsys.readouterr().out.encode("utf-8")
+
+
+def test_surrogate_in_manifest_does_not_break_the_cli(
+    run_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """CLI가 출력하는 기록의 문자열(엔진 버전 경고 등)도 서로게이트를 이스케이프한다."""
+    edit_doc(run_dir, "manifest.json", lambda doc: doc.update(engine_version="0.1.0\udcff"))
+    assert main(["replay", str(run_dir)]) == 0
+    assert "0.1.0\\udcff" in capsys.readouterr().err
+
+
 def test_summary_may_be_missing_only_for_interrupted_runs(run_dir: Path) -> None:
     """DD-23: summary는 중단된 실행이면 없을 수 있다. `completed`인데 없으면 오류다."""
     (run_dir / "summary.json").unlink()
@@ -590,10 +794,10 @@ LINE_ERRORS: list[tuple[Callable[[Doc], object], str]] = [
     (lambda d: d.pop("agents"), "줄에 agents 키가 없다"),
     (lambda d: d.update(tick="5"), "tick: 정수여야 한다, 실제 '5'"),
     (lambda d: d["priority"].__setitem__(0, 1), "priority의 값: 문자열이어야 한다, 실제 1"),
-    (lambda d: d["agents"].append(dict(d["agents"][0])), "agent_id가 두 번 있다: agent_01"),
+    (lambda d: d["agents"].append(dict(d["agents"][0])), "agent_id가 두 번 있다: 'agent_01'"),
     (
         lambda d: d["agents"][0].update(submitted_action={"type": "FLY"}),
-        "agent_01의 submitted_action: 알 수 없는 행동 타입",
+        "agents[0].submitted_action: 알 수 없는 행동 타입",
     ),
     (lambda d: d["agents"][0].pop("submitted_action"), "agents[0]에 submitted_action 키가"),
     (lambda d: d["state"].update(tick=4), "state.tick이 줄의 tick과 다르다: 줄 5, state 4"),
@@ -738,6 +942,18 @@ def test_cli_replay_tampered(run_dir: Path, capsys: pytest.CaptureFixture[str]) 
     out = capsys.readouterr().out.splitlines()
     assert out[1] == "검증 실패 · 첫 불일치 tick 7 · 다른 필드 state · 일치한 Tick 6개"
     assert out[2].startswith("tick 7 state.agents[0][3]: 기록 0, 재실행 ")
+
+
+def test_cli_replay_summary_mismatch(run_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """summary만 다르면 종료 코드 1이고, Tick이 아니라 summary가 다르다고 알린다."""
+    edit_doc(run_dir, "summary.json", lambda doc: doc["agents"][1].update(score=999))
+    assert main(["replay", str(run_dir)]) == 1
+    out = capsys.readouterr().out.splitlines()
+    assert out[1] == (
+        "검증 실패 · summary가 다시 계산한 결과와 다르다 · 다른 필드 summary.agents · "
+        f"일치한 Tick {TICKS_RUN}개"
+    )
+    assert out[2] == "summary summary.agents[1].score: 기록 999, 재실행 0"
 
 
 def test_cli_replay_missing_directory(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

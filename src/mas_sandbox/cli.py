@@ -430,37 +430,51 @@ def _experiment(args: argparse.Namespace) -> int:
     return 0
 
 
+def _safe(text: object) -> str:
+    """출력할 수 있는 문자열. 기록에서 온 문자열에 짝 없는 서로게이트가 있어도 출력에서 죽지 않게
+    이스케이프한다(`\\udcff`)."""
+    return str(text).encode("utf-8", "backslashreplace").decode("utf-8")
+
+
 def _replay(args: argparse.Namespace) -> int:
     prog = f"{PROG} replay"
     try:
         run = load_run(args.run_dir, allow_partial=args.allow_partial)
     except RunLogError as err:
-        print(f"{prog}: 기록을 읽을 수 없다: {err}", file=sys.stderr)
+        print(_safe(f"{prog}: 기록을 읽을 수 없다: {err}"), file=sys.stderr)
         return 2
     engine_version = run.manifest["engine_version"]
     if engine_version != __version__:
         print(
-            f"{prog}: 경고: 기록의 engine_version이 현재 버전과 다르다: "
-            f"기록 {engine_version}, 현재 {__version__}. 규칙이 바뀌었으면 검증이 실패할 수 있다",
+            _safe(
+                f"{prog}: 경고: 기록의 engine_version이 현재 버전과 다르다: "
+                f"기록 {engine_version}, 현재 {__version__}. "
+                "규칙이 바뀌었으면 검증이 실패할 수 있다"
+            ),
             file=sys.stderr,
         )
     status = run.manifest["status"]
     ticks = len(run.ticks)
     print(
-        f"기록 {args.run_dir} · status {status} · Tick {ticks}"
+        _safe(f"기록 {args.run_dir} · status {status} · Tick {ticks}")
         + (f" (중단된 실행, tick {ticks}까지)" if run.partial else "")
     )
     report = verify_run(run)
     if report.ok:
         final = run.ticks[-1]["checksum"] if run.ticks else run.initial["checksum"]
         print(f"검증 통과 · 초기 상태와 Tick {report.ticks_checked}개 모두 기록과 같다")
-        print(f"최종 체크섬 {final}")
+        print(_safe(f"최종 체크섬 {final}"))
         return 0
+    where = (
+        "summary가 다시 계산한 결과와 다르다"
+        if report.first_mismatch is None
+        else f"첫 불일치 tick {report.first_mismatch}"
+    )
     print(
-        f"검증 실패 · 첫 불일치 tick {report.first_mismatch} · "
+        f"검증 실패 · {where} · "
         f"다른 필드 {', '.join(report.fields)} · 일치한 Tick {report.ticks_checked}개"
     )
-    print(report.detail)
+    print(_safe(report.detail))
     return 1
 
 
