@@ -1,6 +1,6 @@
 # Multi-Agent Simulation Sandbox
 
-제한된 자원·부분 관측·시간 제약이 있는 2D 격자에서 여러 자율 Agent가 독립적으로 판단하게 하고, 그 결과를 재현 가능하게 기록·비교하는 AI 의사결정 실험용 샌드박스. **현재 Phase 3(시각화와 리플레이)을 진행 중이다(F11 관찰 Viewer까지). 명령 하나로 정책 3개가 맞붙는 에피소드를 끝까지 돌려 `runs/<run_id>/`에 기록하고, `experiment` 명령으로 시드 × 정책 배치 × 좌석 회전 반복 실험을 돌려 CSV로 집계한다. `replay` 명령은 저장된 기록만으로 엔진을 다시 돌려 모든 Tick의 상태·체크섬·행동 결과가 기록과 같은지 검증한다(정책은 부르지 않는다). `--view`를 붙이면 실행 중인 에피소드나 저장된 기록을 Pygame 창에서 Tick 단위로 재생·정지·한 Tick 진행하며 Agent의 관측 범위를 볼 수 있다. E01 기준선 실험 보고(F12)는 다음 단계다.**
+제한된 자원·부분 관측·시간 제약이 있는 2D 격자에서 여러 자율 Agent가 독립적으로 판단하게 하고, 그 결과를 재현 가능하게 기록·비교하는 AI 의사결정 실험용 샌드박스. **MVP(Phase 0~3, F00~F12)를 구현했다. 명령 하나로 정책 3개가 맞붙는 에피소드를 끝까지 돌려 `runs/<run_id>/`에 기록하고, `experiment` 명령으로 시드 × 정책 배치 × 좌석 회전 반복 실험을 돌려 CSV로 집계한다. `replay` 명령은 저장된 기록만으로 엔진을 다시 돌려 모든 Tick의 상태·체크섬·행동 결과가 기록과 같은지 검증한다(정책은 부르지 않는다). `--view`를 붙이면 실행 중인 에피소드나 저장된 기록을 Pygame 창에서 Tick 단위로 재생·정지·한 Tick 진행하며 Agent의 관측 범위를 볼 수 있다. 첫 실험 E01(Random 대 Greedy, 30개 시드)의 결과는 [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md)에 있다.**
 
 ## 문제
 
@@ -17,6 +17,16 @@
 설계 문서: [docs/PLAN.md](docs/PLAN.md)(명세와 기능 목록), [docs/design/](docs/design/)(기능별 설계, 세부 결정, 계획 검토 결과).
 
 ## 결과
+
+### E01: Random 대 Greedy
+
+30개 시드에서 team_score 평균 Greedy 13.33 대 Random 0.67, 탈출률 8.9% 대 1.1%로 Greedy가 높았다(같은 시드끼리 8승 21무 1패, 부호 검정 p = 0.039). 다만 Greedy도 91%가 탈출하지 못했다. 수집품은 평균 2.8개 모으지만, 시야 3칸 안에서 탈출구를 찾지 못한 채 에너지가 떨어진다. 표, 관찰, 한계는 [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md)에 있다.
+
+```bash
+uv run python -m mas_sandbox experiment --config configs/experiments/e01_baseline.toml
+```
+
+### 구현한 기능
 
 지금 있는 것:
 
@@ -192,7 +202,7 @@ RGG           90        9.67            0.063          0.59
 기록 runs/exp_baseline_20261216-034349
 ```
 
-설정 형식(`[experiment]`의 이름·시나리오·시드·좌석 회전·덮어쓰기, `[[lineups]]`, `[[comparisons]]`)은 `configs/experiments/baseline.toml`의 주석과 [F09 설계](docs/design/F09-metrics-experiment.md)에 있다. 위 수치는 기능 확인용 실행이다. Random과 Greedy의 정식 비교와 해석은 F12(E01 기준선 실험)에서 한다.
+설정 형식(`[experiment]`의 이름·시나리오·시드·좌석 회전·덮어쓰기, `[[lineups]]`, `[[comparisons]]`)은 `configs/experiments/baseline.toml`의 주석과 [F09 설계](docs/design/F09-metrics-experiment.md)에 있다. `baseline.toml`은 기능 확인용이고, Random과 Greedy의 정식 비교는 설정이 같은 `e01_baseline.toml`과 [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md)에 있다.
 
 ```text
 runs/exp_baseline_20261216-034349/
