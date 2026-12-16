@@ -22,7 +22,12 @@ from mas_sandbox.policies.base import (
     PolicyNotResetError,
     check_metadata,
 )
-from mas_sandbox.policies.greedy import GreedyPolicy
+from mas_sandbox.policies.greedy import (
+    FrontierGreedy,
+    FrontierMemoryGreedy,
+    GreedyPolicy,
+    MemoryGreedy,
+)
 from mas_sandbox.policies.pathfinding import BfsTree, bfs_path, bfs_tree
 from mas_sandbox.policies.random_policy import RandomPolicy
 
@@ -45,7 +50,13 @@ __all__ = [
 ]
 
 _FACTORIES: Mapping[str, Callable[..., AgentPolicy]] = MappingProxyType(
-    {"random": RandomPolicy, "greedy": GreedyPolicy}
+    {
+        "random": RandomPolicy,
+        "greedy": GreedyPolicy,
+        "memory_greedy": MemoryGreedy,
+        "frontier_greedy": FrontierGreedy,
+        "frontier_memory_greedy": FrontierMemoryGreedy,
+    }
 )
 
 

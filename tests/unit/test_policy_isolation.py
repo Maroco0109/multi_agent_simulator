@@ -384,6 +384,12 @@ def observation_stream(seed: int, count: int) -> list[Observation]:
     return views
 
 
+def random_moves() -> list[Observation]:
+    # 경계가 없는 방에서 모든 정책의 무작위 이동 분기를 실행한다.
+    room = ["#######"] * 3 + ["##...##"] + ["#######"] * 3
+    return [observe(50, 0, {}, room)] * 10
+
+
 def actions_of(policy: AgentPolicy, views: list[Observation]) -> list[Action]:
     return [policy.decide(v).action for v in views]
 
@@ -396,18 +402,20 @@ def test_instances_do_not_share_state(policy_id: str) -> None:
         policy.reset(agent_id="agent_01", seed=2026)
     warmup, probe = observation_stream(1, 50), observation_stream(2, 50)
 
+    warmup.extend(random_moves())
+    probe.extend(random_moves())
     actions_of(a, warmup)
     b_actions = actions_of(b, probe)
 
     assert b_actions == actions_of(fresh, probe)
-    # 빈 통과가 아니도록: A의 다음 행동열은 (난수를 50번 쓴 뒤라) B와 다르다.
+    # 빈 통과가 아니도록: A의 다음 행동열은 (난수 상태가 달라) B와 다르다.
     assert actions_of(a, probe) != b_actions
 
 
 @pytest.mark.parametrize("policy_id", available_policies())
 def test_interleaved_calls_equal_separate_runs(policy_id: str) -> None:
     """두 Agent의 decide()를 번갈아 불러도 각자 따로 돌린 결과와 같다(호출 순서 무관)."""
-    views = observation_stream(3, 60)
+    views = observation_stream(3, 60) + random_moves()
     alone = []
     for seed in (5, 6):
         policy = make_policy(policy_id)
