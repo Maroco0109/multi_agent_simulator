@@ -38,7 +38,7 @@ def test_core_modules_import_only_stdlib_and_core() -> None:
     """T-F01-07: src/mas_sandbox/core/*.py의 import가 표준 라이브러리와 mas_sandbox.core뿐이다."""
     files = sorted(CORE_DIR.rglob("*.py"))
     names = {f.stem for f in files}
-    assert {"__init__", "models", "rng", "canonical", "actions", "resolver"} <= names
+    assert {"__init__", "models", "rng", "canonical", "actions", "resolver", "observation"} <= names
 
     violations: dict[str, list[str]] = {}
     for f in files:

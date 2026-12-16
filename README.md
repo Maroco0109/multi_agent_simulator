@@ -1,6 +1,6 @@
 # Multi-Agent Simulation Sandbox
 
-제한된 자원·부분 관측·시간 제약이 있는 2D 격자에서 여러 자율 Agent가 독립적으로 판단하게 하고, 그 결과를 재현 가능하게 기록·비교하는 AI 의사결정 실험용 샌드박스. **현재 F03(행동 검증과 충돌 해소)까지 구현했다. 관측·Tick 엔진은 F04·F05에서 들어간다.**
+제한된 자원·부분 관측·시간 제약이 있는 2D 격자에서 여러 자율 Agent가 독립적으로 판단하게 하고, 그 결과를 재현 가능하게 기록·비교하는 AI 의사결정 실험용 샌드박스. **현재 F04(관측과 정보 격리)까지 구현했다. Tick 엔진은 F05, 정책은 F06에서 들어간다.**
 
 ## 문제
 
@@ -34,6 +34,11 @@
 - F03 행동 검증과 동시 이동 충돌 해소(`src/mas_sandbox/core/`):
   - `actions.py`: 행동(`MOVE`·`COLLECT`·`WAIT`·`EXTRACT`)과 결과 분류(`Outcome` 8가지). `Action.from_dict()`는 알 수 없는 키·타입·방향, 대소문자 차이까지 모두 거절한다(이후 LLM 응답 파싱에 다시 쓴다). 전제조건 판정 `precondition_failure()`는 "한 Agent가 본 스냅샷" 인터페이스(`LocalView`)만 받아서, 엔진과 관측(F04)이 같은 함수로 판정한다.
   - `resolver.py`: Tick 시작 상태 하나를 기준으로 모든 행동을 판정한다. 벽·맵 밖·점유 칸 이동은 실패하고, 같은 빈 칸을 여럿이 노리면 Tick별 우선순위에서 가장 앞선 Agent만 성공한다. Tick 시작 시 점유된 칸으로는 못 들어가므로 위치 교환·연쇄 이동은 별도 코드 없이 막힌다. 행동 맵의 삽입 순서는 결과에 닿지 않는다.
+
+- F04 관측과 정보 격리(`src/mas_sandbox/core/observation.py`):
+  - 각 Agent에게 Tick 시작 상태에서 자기 시야(맨해튼 거리 3 이내, 맵 안)만 담은 불변 `Observation`을 만든다. 자기 상태, 보이는 칸·자원, 보이는 다른 ACTIVE Agent의 id·위치, 할 수 있는 행동 목록(`legal_actions`), 공개 규칙(맵 크기, 최대 Tick, 에너지 규칙, 점수 가중치)만 들어간다. 시드, 다른 Agent의 에너지·인벤토리·상태, 시야 밖 탈출구는 넣지 않는다.
+  - `Observation`이 F03의 `LocalView`를 직접 구현해서, `legal_actions`는 정책이 받는 바로 그 관측으로 판정한다. 무작위 상태 200개에서 관측 기준 판정과 월드 전체 기준 판정이 모든 Agent·행동에서 같고, 시야 반경 1에서도 같다.
+  - 관측에서 닿는 객체는 전부 불변(frozen dataclass, tuple, Enum, 정수·문자열)이라 정책이 관측을 고쳐 월드에 영향을 줄 길이 없다. `to_dict()`는 기록과 이후 LLM 입력용 JSON 구조다.
 
 CLI의 `run`·`replay`·`experiment` 명령은 실제 동작과 함께 F07·F10·F09에서 추가한다. 기능별 진행 상황은 [docs/PROGRESS.md](docs/PROGRESS.md)에 기록한다.
 
@@ -93,6 +98,22 @@ print(state_checksum(static_hash(spec), state))
 6945efaca3a7d2956260252bbd24f7292da2865b24137cae9a4fc2d18f27c833
 ```
 
+같은 월드에서 Agent가 받는 관측(F04):
+
+```python
+from mas_sandbox.core.observation import build_all, public_rules_from
+
+rules = public_rules_from(spec, config.score.loot, config.score.extraction)
+obs = build_all(spec, state, rules)["agent_01"]
+print(obs.tick, obs.self_state.position, len(obs.visible_tiles), len(obs.visible_resources))
+print([a.to_dict() for a in obs.legal_actions])
+```
+
+```text
+1 Position(x=2, y=2) 23 3
+[{'type': 'MOVE', 'direction': 'N'}, {'type': 'MOVE', 'direction': 'E'}, {'type': 'MOVE', 'direction': 'S'}, {'type': 'MOVE', 'direction': 'W'}, {'type': 'WAIT'}]
+```
+
 잘못된 설정은 `ConfigError`로 알려 준다. 예: `{"vision.radius": 0}`을 덮어쓰면 `vision.radius = 0: 허용 범위 1~20`.
 
 ### 테스트와 정적 분석
@@ -104,7 +125,7 @@ uv run ruff format --check .
 uv run mypy src
 ```
 
-확인한 결과(2026-12-16, macOS, Python 3.12.14, uv 0.13.15): pytest 255 passed, Ruff·mypy(strict) 오류 없음. 같은 lock을 Python 3.14.7 임시 환경에 설치해도 255 passed였다. 시드 파생·난수·체크섬과 시드 42 초기 월드의 골든 값이 두 버전에서 같다는 뜻이다. F00 시점에 저장소를 새 폴더에 clone해 위 설치 명령과 `uv run pytest`만으로 통과하는 것도 확인했다.
+확인한 결과(2026-12-16, macOS, Python 3.12.14, uv 0.13.15): pytest 293 passed, Ruff·mypy(strict) 오류 없음. 같은 lock을 Python 3.14.7 임시 환경에 설치해도 293 passed였다. 시드 파생·난수·체크섬과 시드 42 초기 월드의 골든 값이 두 버전에서 같다는 뜻이다. F00 시점에 저장소를 새 폴더에 clone해 위 설치 명령과 `uv run pytest`만으로 통과하는 것도 확인했다.
 
 ## 배운 점·한계
 
@@ -115,6 +136,8 @@ F01에서 배운 점: "다른 `PYTHONHASHSEED`에서 결과가 같은가"를 확
 F02에서 배운 점: 검증과 사용이 서로 다른 파일 읽기를 거치면 "검증된 설정"이라는 말이 성립하지 않는다. 처음에는 설정 로드에서 맵을 읽어 검증한 뒤 버리고 월드 생성 때 다시 읽었는데, 그 사이에 파일이 바뀌면 다른 격자로 실험하면서 기록에는 같은 설정이 남는다. 지금은 로드할 때 한 번 읽은 맵과 그 바이트의 해시를 설정이 들고 다닌다. 또 `str.splitlines()`는 `\n` 말고도 `\f`·`\v`·`\u2028` 등에서 줄을 나눠서, 맵 파서가 허용하지 않는 문자를 조용히 받아들이고 있었다.
 
 F03에서 배운 점: 무작위 성질 테스트는 "검사하려는 상황이 실제로 몇 번 나왔는가"를 세어 봐야 한다. 행동을 후보 7개에서 고르게 뽑았더니 무작위 상태 500개 중 충돌 패배가 6건뿐이어서, 충돌 규칙을 검사한다는 테스트가 사실상 몇 사례에 기대고 있었다. 이동 비율을 높이고 모든 결과 종류가 나왔는지를 테스트 안에서 단언하게 했다. 또 성질 테스트의 기대값을 구현이 쓰는 판정 함수로 계산하면 "그 함수를 연결했는가"만 확인하게 되므로, 상태에서 직접 계산한 독립 기준과 비교한다.
+
+F04에서 배운 점: "숨은 정보가 없다"를 테스트로 보이려면 출력 키 목록만으로는 부족하다. 키를 평평한 집합으로 비교하면 다른 Agent 항목에 `energy`가 끼어도 자기 상태의 `energy` 때문에 통과한다. 그래서 키를 경로째(`visible_agents[].agent_id`) 고정하고, 정책이 속성으로 읽을 수 있는 dataclass 필드 이름도 고정하고, 관측에서 닿는 모든 객체가 불변이며 월드 객체를 참조하지 않는지 따라가며 확인한다. 또 처음에는 `legal_actions`를 생성자 인자로 받아서, 손으로 만든 관측은 벽 쪽 이동을 legal로 적어도 만들어졌다. 지금은 관측이 생성될 때 자기 정보로 직접 계산하는 파생 필드라 그런 관측을 만들 수 없다.
 
 ## 관련 기술
 
