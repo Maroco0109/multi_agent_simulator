@@ -173,3 +173,53 @@ UV_PROJECT_ENVIRONMENT=<임시 폴더>/venv uv run --frozen --python "$(command 
 ### 다음 후보
 
 - F03 행동 검증과 충돌 해소 (#4). F01에만 의존하므로 지금 시작할 수 있다. F07은 F02·F05·F06이 모두 머지된 뒤다.
+
+## 2026-12-16 F03 행동 검증과 충돌 해소
+
+이슈 #4 · PR #26 · 브랜치 `feature/06_action-resolution` · 설계 `docs/design/F03-action-resolution.md`, DD-04·05·06·07·08·09
+
+### 바뀐 구조
+
+- `src/mas_sandbox/core/actions.py`: `ActionType`, `Action`(`move()`·`collect()`·`wait()`·`extract()`, `to_dict()`/`from_dict()`), `ActionParseError`(`ValueError` 하위), `CANDIDATE_ACTIONS`(후보 7개, DD-09 순서), `Outcome`(DD-06), `LocalView` Protocol, `precondition_failure()`
+- `src/mas_sandbox/core/resolver.py`: `WorldView`(월드 상태용 `LocalView`), `Resolution`, `resolve()`
+- 테스트: `tests/unit/test_actions.py`(T-F03-01, 판정 순서·읽는 칸 검사), `tests/unit/test_resolver.py`(T-F03-02~07, 입력 검사). `test_core_imports.py`가 새 모듈 두 개도 검사 대상에 있는지 확인한다.
+- PLAN §14.1 "좌표 경계 및 벽 이동 검증", "동일 목적지 충돌의 단일 승자 보장", "시작 시 점유된 셀 진입, 위치 교환, 연쇄 이동 불허"를 체크했다. "잘못된 행동과 정책 예외의 안전한 fallback"은 F07과 함께 체크한다.
+
+### 결정과 이유
+
+- `Action.to_dict()`는 타입과 방향 모두 Enum 이름(`"MOVE"`, `"E"`)으로 쓴다(DD-13 "Enum은 이름"). `Direction`의 값은 `(dx, dy)` tuple이라 값으로 쓰면 `[1, 0]`이 되어 읽기 어렵고, PLAN §8.2 예시도 `"E"`다. `Action`은 `@final`이다. 하위 클래스 인스턴스는 같은 행동이어도 dataclass `==`가 False라 legal_actions 비교가 어긋난다.
+- `from_dict()`는 대소문자를 구분하고(`"move"` 거절), MOVE가 아닌 행동에 `"direction": null`이 와도 거절한다. 키는 `type`·`direction`만 받는다. 매핑이 아닌 값과 str이 아닌 키도 `ActionParseError`다. Phase 5에서 LLM 응답을 관대하게 받고 싶으면 파싱 앞단에서 정규화하고, 이 함수는 엄격하게 둔다. 오류 메시지의 값은 `reprlib.repr`로 줄인다(10만 자짜리 타입 문자열도 메시지는 200자 미만).
+- `CANDIDATE_ACTIONS`를 `actions.py`에 두었다. F04 legal_actions(DD-09 순서), F05 T-F05-12, F06 RandomPolicy가 같은 7개를 같은 순서로 써야 해서 한곳에 둔다. 설계 문서 인터페이스와 F04 4단계에 이름을 적었다.
+- `precondition_failure()`는 현재 칸과 인접 4칸만 읽는다(테스트로 확인). 맵 밖 목적지는 `tile_at()`을 부르기 전에 `OUT_OF_BOUNDS`로 끝난다. 그래서 `vision_radius >= 1`인 관측 뷰로도 같은 판정이 나온다(DD-09 보장 조건). SUPPLY 만충은 `energy >= max_energy`로 본다.
+- `resolve()`의 입력 검사: `actions`의 키가 ACTIVE Agent가 아니면 `ValueError`, 값이 `Action`이 아니면 `TypeError`, `priority`가 문자열 하나면 `TypeError`(글자 단위 id가 되므로, `WorldSpec.agent_ids`와 같은 규칙), `priority`에 중복이 있거나 행동한 Agent가 빠져 있으면 `ValueError`다. `priority`에 다른 id(비활성 Agent 등)가 더 있는 것은 허용한다. F05 `collision_priority()`는 전체 agent_id를 돌려주기 때문이다. ACTIVE Agent 일부만 행동을 내는 것도 허용하고(행동을 안 낸 Agent도 제자리를 점유), "ACTIVE 전원이 정확히 한 번"(DD-08)은 F05 `step()`이 검사한다. 테스트에서 막는 역할만 하는 Agent에 일일이 WAIT을 주지 않아도 되고, 엔진 계약은 엔진 한곳에서 검사한다.
+- 결과 dict는 agent_id 순이다. 전제조건 판정도 정렬된 id 순으로 돈다. 다만 판정은 Tick 시작 상태만 보고 승자는 `priority`로 정하므로, 순회 순서를 바꿔도 결과는 같다(변형 테스트로 확인: 순회만 삽입 순서로 바꾼 코드는 모든 테스트를 통과하고, 승자를 "먼저 들어온 경쟁자"로 바꾸면 T-F03-06이 실패한다).
+- T-F03-07 무작위 상태: 칸은 벽 20%·탈출구 10%, Agent 2~6명(ACTIVE 75%), 에너지 1·50·99·100 중 하나, 자원은 열린 칸의 1/3. 처음에는 행동을 후보 7개에서 고르게 뽑았는데 500개 중 `COLLISION_LOST`가 6건뿐이었다. 행동의 2/3를 MOVE에서 뽑게 바꿔 21건이 되었고, 테스트가 모든 Outcome이 한 번 이상 나왔는지와 `COLLISION_LOST` 10건 이상을 단언한다. 실패 이유는 `precondition_failure`가 아니라 상태에서 직접 계산한 기준(`expected_failure`)과 비교하고, 성공한 COLLECT·EXTRACT가 자원·탈출구 위였는지도 확인한다. 같은 함수를 기준으로 삼으면 `resolve`가 그 함수를 연결했는지만 보게 되기 때문이다.
+- 변형 테스트(코드를 일부러 틀리게 바꿔 테스트가 실패하는지 확인): 우선순위 역전, 경쟁자 전원 성공, 점유 판정 제거, 비활성 Agent를 점유로 봄, 벽 판정 제거, SUPPLY 만충을 `>`로 바꿈, 탈출구 판정 제거, 자원 없는 칸 COLLECT 허용 — 모두 하나 이상의 테스트가 실패했다(뒤의 세 가지는 T-F03-07 하나만으로도 실패).
+- 독립 코드 리뷰(code-reviewer 에이전트, 승인, 차단 0·중간 1·낮음 11)를 반영했다. 중간: PROGRESS 자리표시자. 반영한 낮음: 문자열 priority 거절, 오류 메시지 길이 제한, T-F03-07 독립 기준, 후보 7개 JSON 왕복, `Action` `@final`, `to_dict` 타입 이름을 `.name`으로, `LocalView.tile_at`을 맵 밖으로 부르지 않는다는 계약 명시. 반영하지 않은 지적은 아래 "알려진 문제"와 "다음 후보"에 적었다. 리뷰어는 무작위 상태 2000개를 행동 맵 삽입 순서를 뒤집어 `PYTHONHASHSEED` 0·1·999·random으로 돌려 결과 해시가 같음도 확인했다.
+
+### 실행 명령과 결과 (이 Mac, `UV_PYTHON_DOWNLOADS=never`, `.venv` = Python 3.12.14)
+
+```text
+uv run pytest                    → 255 passed (F03 테스트 파일 2개만 돌리면 92 passed)
+uv run ruff check .              → All checks passed!
+uv run ruff format --check .     → 26 files already formatted
+uv run mypy src                  → Success: no issues found in 13 source files
+uv run mypy --strict tests       → Success: no issues found in 13 source files
+
+# Python 버전 간 재현 확인(DD-11): 임시 venv에 PATH의 3.14.7로 같은 lock을 설치
+UV_PROJECT_ENVIRONMENT=<임시 폴더>/venv uv run --frozen --python "$(command -v python3)" pytest -q
+                                 → Python 3.14.7, 255 passed, uv.lock 변경 없음
+```
+
+### 알려진 문제
+
+- `WorldView`는 비활성 Agent로도 만들 수 있다. 엔진은 ACTIVE Agent만 판정하므로 문제가 없지만, 비활성 Agent의 전제조건 결과에는 뜻이 없다.
+- `Outcome`의 지표 분류(Invalid/Conflict, DD-06 표)는 코드에 넣지 않았다. F09에서 지표를 만들 때 `Outcome` 옆에 `INVALID_OUTCOMES` 같은 상수로 두는 것을 검토한다.
+- `resolve()`는 Agent마다 `WorldView`를 새로 만들어 점유 집합을 다시 계산한다(O(n²)). Agent 3명에서는 무시할 수준이고, 인원을 늘리는 Phase에서 측정 후 한 번만 계산하게 바꾼다.
+- `AgentState.position`에 `Position`이 아닌 tuple·list가 들어오면 `resolve()`에서 `AttributeError`·`TypeError`가 난다(F01부터 있던 성질). F10이 `initial_state.json`에서 상태를 다시 만들 때 반드시 `Position(...)`으로 감싸야 한다.
+- Phase 5 LLM 파서 메모: `{"type": "WAIT", "direction": null}`처럼 LLM이 자주 내는 형태는 `from_dict` 앞에서 정규화한다. `json.loads`는 중복 키를 마지막 값으로 덮어써서 `{"type":"WAIT","type":"MOVE",...}`가 조용히 MOVE가 되므로 `object_pairs_hook`으로 중복 키를 거절한다.
+
+### 다음 후보
+
+- F04 관측과 정보 격리 (#5)와 F05 Tick 엔진과 종료 규칙 (#6)은 둘 다 F03에만 의존한다. F03이 develop에 머지되면 번호가 앞선 F04부터 시작할 수 있다.
+- F04 구현 때 `legal_actions(view: LocalView) -> tuple[Action, ...]`(후보 7개를 `precondition_failure`로 거르는 함수)를 `core.actions`에 두면 F04 관측, T-F04-07, F06 정책이 같은 필터를 각자 쓰지 않아도 된다(리뷰 제안).
