@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import argparse
-import re
+import reprlib
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -22,14 +22,34 @@ PROG = "mas_sandbox"
 CONFIG_DIR = Path("configs")
 """`--scenario ID`가 가리키는 `configs/<ID>.toml`의 디렉터리. 현재 디렉터리 기준이다."""
 
-_SCENARIO_ID = re.compile(r"[A-Za-z0-9_-]+")
+_MAX_DIGITS = len(str(SEED_LIMIT - 1))
+"""받는 정수의 최대 자릿수(19). `int()`의 자릿수 제한(4300)에 닿기 전에 거절한다."""
+
+
+def _digits(text: str) -> int | None:
+    """ASCII 십진 숫자(19자리 이하)면 그 값, 아니면 `None`.
+
+    `int()`가 받는 `+1`·`1_0`·앞뒤 공백·전각 숫자는 받지 않는다.
+    """
+    if text.isascii() and text.isdigit() and len(text) <= _MAX_DIGITS:
+        return int(text)
+    return None
 
 
 def _seed(text: str) -> int:
-    """0 이상 2^63 미만 십진 정수(DD-12). `int()`가 받는 `+1`·`1_0`·공백·전각 숫자는 거절한다."""
-    if not (text.isascii() and text.isdigit()) or int(text) >= SEED_LIMIT:
-        raise argparse.ArgumentTypeError(f"0 이상 2^63 미만의 정수여야 한다: {text!r}")
-    return int(text)
+    """0 이상 2^63 미만 십진 정수(DD-12)."""
+    value = _digits(text)
+    if value is None or value >= SEED_LIMIT:
+        raise argparse.ArgumentTypeError(f"0 이상 2^63 미만의 정수여야 한다: {reprlib.repr(text)}")
+    return value
+
+
+def _count(text: str) -> int:
+    """0 이상 십진 정수. 허용 범위는 설정 검증(F02)이 키·값과 함께 알려 준다."""
+    value = _digits(text)
+    if value is None:
+        raise argparse.ArgumentTypeError(f"0 이상의 정수여야 한다: {reprlib.repr(text)}")
+    return value
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -75,7 +95,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="정책 난수의 루트 시드 (생략하면 --seed와 같다)",
     )
     run.add_argument(
-        "--max-ticks", type=int, metavar="N", help="설정의 scenario.max_ticks를 덮어쓴다"
+        "--max-ticks", type=_count, metavar="N", help="설정의 scenario.max_ticks를 덮어쓴다"
     )
     run.add_argument(
         "--headless",
@@ -90,14 +110,15 @@ def _config_path(scenario: str | None, config: Path | None) -> Path:
         return config
     if scenario is None:
         raise ConfigError("--scenario 또는 --config 중 하나가 필요하다")
-    path = CONFIG_DIR / f"{scenario}.toml"
-    if not _SCENARIO_ID.fullmatch(scenario) or not path.is_file():
-        known = sorted(p.stem for p in CONFIG_DIR.glob("*.toml"))
+    # 디렉터리 목록의 실제 이름과 정확히 같아야 한다. `path.is_file()`로 보면 macOS에서는
+    # `RESOURCE_RACE`도 통과하고(대소문자 무시 파일 시스템), `../x` 같은 경로도 풀린다.
+    known = sorted(p.stem for p in CONFIG_DIR.glob("*.toml") if p.is_file())
+    if scenario not in known:
         raise ConfigError(
-            f"알 수 없는 시나리오: {scenario!r} ({path} 없음, "
+            f"알 수 없는 시나리오: {scenario!r} ({CONFIG_DIR / f'{scenario}.toml'} 없음, "
             f"사용 가능: {', '.join(known) or f'{CONFIG_DIR}에 설정 없음'})"
         )
-    return path
+    return CONFIG_DIR / f"{scenario}.toml"
 
 
 def _lineup(text: str) -> tuple[str, ...]:
@@ -148,12 +169,16 @@ def _summary(config: ScenarioConfig, runner: EpisodeRunner, result: EpisodeResul
 def _run(args: argparse.Namespace) -> int:
     try:
         config, runner = _load(args)
-    except (ValueError, TypeError) as err:  # ConfigError·PolicyConfigError·MapError 포함
+    except ValueError as err:  # ConfigError·PolicyConfigError·MapError, 정책 수·시드 범위
         print(f"{PROG} run: 오류: {err}", file=sys.stderr)
         return 2
+    except Exception as err:  # 입력이 아니라 준비 코드(정책 생성자·reset 등)의 실패
+        print(f"{PROG} run: 준비 중 오류: {type(err).__name__}: {err}", file=sys.stderr)
+        return 1
     try:
         result = runner.run()
-    except Exception as err:
+    except (Exception, SystemExit) as err:
+        # 정책이 SystemExit(0)을 던져도 성공(0)으로 끝나지 않게 실행 실패(1)로 바꾼다.
         print(
             f"{PROG} run: 실행 중 오류 (tick {runner.state.tick}): {type(err).__name__}: {err}",
             file=sys.stderr,

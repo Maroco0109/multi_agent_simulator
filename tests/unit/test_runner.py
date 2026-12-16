@@ -4,6 +4,7 @@
 `make_policy`를 바꿔 끼워 넣는다(정책 등록표는 읽기 전용이다).
 """
 
+import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import cast
@@ -13,7 +14,7 @@ import pytest
 import mas_sandbox.core.engine as engine_module
 import mas_sandbox.core.observation as observation_module
 import mas_sandbox.runner.episode as episode_module
-from mas_sandbox.core.actions import Action, Outcome
+from mas_sandbox.core.actions import Action, ActionType, Outcome
 from mas_sandbox.core.engine import TickResult
 from mas_sandbox.core.models import (
     AgentStatus,
@@ -228,9 +229,14 @@ def test_all_observations_are_built_from_tick_start_before_any_decide(
     tiny: ScenarioConfig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """T-F07-01: 첫 decide() 전에 그 Tick의 관측 3개가 모두 만들어져 있고, 관측 속 다른 Agent의
-    위치는 모두 Tick 시작 상태와 같다."""
+    위치는 모두 Tick 시작 상태와 같다.
+
+    decide() 안에서 assert하면 AssertionError가 Runner의 POLICY_ERROR fallback에 삼켜진다. 그래서
+    어긋남은 목록에 모으고 run()이 끝난 뒤 단언하며, fallback이 하나도 없었는지도 본다.
+    """
     log: list[tuple[str, str, int]] = []
     holder: dict[str, EpisodeRunner] = {}
+    mismatches: list[tuple[int, str, str]] = []
     compared = 0
 
     original_build = observation_module.build_observation
@@ -248,19 +254,25 @@ def test_all_observations_are_built_from_tick_start_before_any_decide(
         runner = holder["runner"]
         me = observation.self_state.agent_id
         log.append(("decide", me, observation.tick))
-        assert observation.tick == runner.state.tick + 1
+        if observation.tick != runner.state.tick + 1:
+            mismatches.append((observation.tick, me, "tick"))
         for view in observation.visible_agents:
-            assert view.position == runner.state.agent(view.agent_id).position
+            if view.position != runner.state.agent(view.agent_id).position:
+                mismatches.append((observation.tick, me, view.agent_id))
             compared += 1
         # 움직여서 Tick마다 위치가 바뀌게 한다. 이동 가능한 방향을 Tick마다 돌아가며 고른다.
         moves = [a for a in observation.legal_actions if a.direction is not None]
         return PolicyDecision(moves[observation.tick % len(moves)] if moves else Action.wait())
 
     use_scripted(monkeypatch, {"rec": recording})
-    runner = EpisodeRunner(tiny, 3, ["rec"] * 3)
+    listener = RecordingListener()
+    runner = EpisodeRunner(tiny, 3, ["rec"] * 3, listeners=[listener])
     holder["runner"] = runner
     positions = {a.position for a in runner.state.agents}
     runner.run()
+
+    assert mismatches == []
+    assert all(d.fallback is None for f in listener.frames for d in f.decisions)
 
     by_tick: dict[int, list[tuple[str, str]]] = {}
     for kind, agent_id, tick in log:
@@ -395,6 +407,118 @@ def test_keyboard_interrupt_is_not_swallowed(
     with pytest.raises(KeyboardInterrupt):
         runner.step()
     assert listener.events == [("start", 0), ("error", "KeyboardInterrupt", 0)]
+
+
+@pytest.mark.parametrize(
+    ("mutate", "detail"),
+    [
+        (lambda m: m.update(ratio=0.5), "metadata['ratio']는 str·int·bool"),
+        (lambda m: m.update(big=10**5000), "metadata['big']는 -2^63 이상"),
+        (lambda m: m.update({1: "a"}), "metadata 키는 str"),
+    ],
+    ids=["float", "huge-int", "int-key"],
+)
+def test_metadata_changed_after_construction_is_bad_return(
+    tiny: ScenarioConfig,
+    monkeypatch: pytest.MonkeyPatch,
+    mutate: Callable[[dict[object, object]], None],
+    detail: str,
+) -> None:
+    """PolicyDecision은 만들 때 metadata를 검사하지만, 정책이 그 뒤에 dict를 고칠 수 있다. Runner가
+    기록할 때 다시 검사해 F08 기록 단계(float·큰 int를 거절)에서 에피소드가 멈추지 않게 한다."""
+
+    def sneaky(observation: Observation) -> PolicyDecision:
+        decision = PolicyDecision(Action.wait(), "ok", {"rule": 1})
+        mutate(cast(dict[object, object], decision.metadata))
+        return decision
+
+    use_scripted(monkeypatch, {"s": sneaky, "wait": wait})
+    frame = EpisodeRunner(tiny, 1, ["s", "wait", "wait"]).step()
+
+    decision = frame.decisions[0]
+    assert decision.fallback is not None and decision.fallback.reason == "BAD_RETURN"
+    assert detail in decision.fallback.detail
+    assert decision.metadata == {} and decision.requested is None
+
+
+def _bypassed_action(kind: str) -> Action:
+    """생성자 검사를 건너뛰어 만든 망가진 Action."""
+    action = Action.wait()
+    if kind == "move-without-direction":
+        object.__setattr__(action, "type", ActionType.MOVE)
+    elif kind == "string-type":
+        object.__setattr__(action, "type", "MOVE")
+    else:  # 필드가 하나도 없는 인스턴스
+        action = object.__new__(Action)
+    return action
+
+
+class _RaisingDecision(PolicyDecision):
+    @property
+    def action(self) -> Action:
+        raise LookupError("no action")
+
+
+@pytest.mark.parametrize(
+    ("make", "detail"),
+    [
+        (lambda: PolicyDecision(_bypassed_action("move-without-direction")), "MOVE에는 direction"),
+        (lambda: PolicyDecision(_bypassed_action("string-type")), "type은 ActionType"),
+        (lambda: PolicyDecision(_bypassed_action("empty")), "AttributeError"),
+        (lambda: object.__new__(_RaisingDecision), "LookupError: no action"),
+    ],
+    ids=["move-without-direction", "string-type", "empty-action", "raising-property"],
+)
+def test_hand_crafted_broken_returns_are_bad_return(
+    tiny: ScenarioConfig, monkeypatch: pytest.MonkeyPatch, make: Callable[[], object], detail: str
+) -> None:
+    """생성자 검사를 우회한 Action·결정도 엔진에 닿지 않고 BAD_RETURN이 된다(엔진 assert로
+    에피소드가 실패하지 않는다)."""
+    use_scripted(monkeypatch, {"b": lambda observation: make(), "wait": wait})
+    runner = EpisodeRunner(tiny, 1, ["b", "wait", "wait"])
+    frame = runner.step()
+
+    decision = frame.decisions[0]
+    assert decision.fallback is not None and decision.fallback.reason == "BAD_RETURN"
+    assert detail in decision.fallback.detail
+    assert frame.result.records[0].submitted == Action.wait()
+    runner.run()
+
+
+def test_fallback_detail_has_no_memory_address(
+    tiny: ScenarioConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """기본 repr의 `at 0x...`는 실행마다 달라 기록(F08 T-F08-05)이 재현되지 않으므로 지운다."""
+
+    class Thing:
+        pass
+
+    def details() -> list[str]:
+        use_scripted(monkeypatch, {"t": lambda observation: Thing(), "wait": wait})
+        frame = EpisodeRunner(tiny, 1, ["t", "wait", "wait"]).step()
+        assert frame.decisions[0].fallback is not None
+        return [frame.decisions[0].fallback.detail]
+
+    first, second = details(), details()
+    assert first == second
+    assert " at 0x" not in first[0] and "Thing object" in first[0]
+
+
+def test_latency_measures_only_decide(
+    tiny: ScenarioConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DD-26: 판단 시간에 반환값 검사·오류 설명(느린 __repr__ 등) 시간을 넣지 않는다."""
+
+    class SlowRepr:
+        def __repr__(self) -> str:
+            time.sleep(0.2)
+            return "slow"
+
+    use_scripted(monkeypatch, {"s": lambda observation: SlowRepr(), "wait": wait})
+    frame = EpisodeRunner(tiny, 1, ["s", "wait", "wait"]).step()
+
+    assert frame.decisions[0].fallback is not None
+    assert frame.decisions[0].latency_ns < 100_000_000
 
 
 # T-F07-03 기록 내용 -------------------------------------------------------------
@@ -606,6 +730,59 @@ def test_on_start_error_is_not_reported_as_episode_error(tiny: ScenarioConfig) -
     assert listener.events == []
     with pytest.raises(RuntimeError, match="실패한 에피소드"):
         runner.step()
+
+
+def test_failed_on_start_is_reported_only_to_listeners_already_started(
+    tiny: ScenarioConfig,
+) -> None:
+    """앞서 시작한 기록기는 실패로 닫히고, 시작하지 못한 리스너는 아무 알림도 받지 않는다."""
+
+    class RefusesStart(RecordingListener):
+        def on_start(self, runner: EpisodeRunner) -> None:
+            raise FileExistsError("runs/x")
+
+    started, refusing, never = RecordingListener(), RefusesStart(), RecordingListener()
+    runner = EpisodeRunner(tiny, 1, RRR, listeners=[started, refusing, never])
+
+    with pytest.raises(FileExistsError):
+        runner.step()
+    assert started.events == [("start", 0), ("error", "FileExistsError", 0)]
+    assert refusing.events == [] and never.events == []
+
+
+def test_failed_on_end_still_ends_every_listener(tiny: ScenarioConfig) -> None:
+    class FailsAtEnd(RecordingListener):
+        def on_end(self, result: EpisodeResult) -> None:
+            raise OSError("summary")
+
+    first, failing, last = RecordingListener(), FailsAtEnd(), RecordingListener()
+    runner = EpisodeRunner(tiny, 1, RRR, listeners=[first, failing, last])
+
+    with pytest.raises(OSError, match="summary"):
+        runner.run()
+    for listener in (first, last):
+        assert listener.events[-1] == ("end", 20)
+        assert "error" not in [e[0] for e in listener.events]
+    assert runner.done  # 에피소드 자체는 끝났다
+
+
+def test_step_inside_listener_is_refused(tiny: ScenarioConfig) -> None:
+    """리스너 안에서 step()을 다시 부르면 Tick이 겹쳐 체크섬 열이 어긋나므로 RuntimeError다."""
+
+    class Reenters(RecordingListener):
+        def on_tick(self, frame: TickFrame) -> None:
+            super().on_tick(frame)
+            if frame.result.tick == 2:
+                assert self.runner is not None
+                self.runner.step()
+
+    listener = Reenters()
+    runner = EpisodeRunner(tiny, 1, RRR, listeners=[listener])
+
+    with pytest.raises(RuntimeError, match="다시 부를 수 없다"):
+        runner.run()
+    assert listener.events[-1] == ("error", "RuntimeError", 1)
+    assert runner.state.tick == 1
 
 
 def test_policies_never_share_rng_through_runner(tiny: ScenarioConfig) -> None:

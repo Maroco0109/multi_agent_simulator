@@ -13,6 +13,7 @@ from mas_sandbox.cli import main
 from mas_sandbox.core.actions import Action
 from mas_sandbox.core.engine import TickResult
 from mas_sandbox.core.models import WorldSpec, WorldState
+from mas_sandbox.policies import PolicyDecision, RandomPolicy
 from mas_sandbox.runner import EpisodeRunner
 from mas_sandbox.scenarios.config import load_scenario_config
 
@@ -143,7 +144,12 @@ def test_run_options_reach_the_runner(in_repo: None, capsys: pytest.CaptureFixtu
         ({"--policy-seed": "x"}, "argument --policy-seed"),
         ({"--policies": "random,,greedy"}, "빈 정책 id"),
         ({"--max-ticks": "0"}, "scenario.max_ticks = 0: 허용 범위 1~10000"),
-        ({"--max-ticks": "many"}, "argument --max-ticks"),
+        ({"--max-ticks": "many"}, "argument --max-ticks: 0 이상의 정수여야 한다: 'many'"),
+        ({"--max-ticks": "1_0"}, "argument --max-ticks: 0 이상의 정수여야 한다"),
+        ({"--max-ticks": " 5"}, "argument --max-ticks: 0 이상의 정수여야 한다"),
+        ({"--max-ticks": "-5"}, "argument --max-ticks: 0 이상의 정수여야 한다"),
+        ({"--seed": "9" * 5000}, "argument --seed: 0 이상 2^63 미만의 정수여야 한다: '999"),
+        ({"--scenario": "RESOURCE_RACE"}, "알 수 없는 시나리오: 'RESOURCE_RACE'"),
         ({"--scenario": "../configs/resource_race"}, "알 수 없는 시나리오"),
         ({"--config": "nope.toml"}, "설정 파일이 없다: nope.toml"),
         (
@@ -190,3 +196,34 @@ def test_run_failure_during_episode_exits_one(
     captured = capsys.readouterr()
     assert "실행 중 오류 (tick 4): RuntimeError: boom" in captured.err
     assert captured.out == ""
+
+
+def test_policy_system_exit_is_a_runtime_failure(
+    in_repo: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """정책이 SystemExit(0)을 던지면 BaseException이라 fallback 대상이 아니다(DD-24). 그래도 CLI가
+    종료 코드 0(성공)으로 끝나지 않고 실행 실패(1)를 알린다."""
+
+    def exiting(self: object, observation: object) -> PolicyDecision:
+        raise SystemExit(0)
+
+    monkeypatch.setattr(RandomPolicy, "decide", exiting)
+
+    assert main(RUN) == 1
+    captured = capsys.readouterr()
+    assert "실행 중 오류 (tick 0): SystemExit" in captured.err
+    assert captured.out == ""
+
+
+def test_setup_failure_that_is_not_an_input_error_exits_one(
+    in_repo: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """정책 reset() 같은 준비 코드의 버그는 입력 오류(2)가 아니라 실행 실패(1)다."""
+
+    def broken_reset(self: object, *, agent_id: str, seed: int) -> None:
+        raise RuntimeError("reset bug")
+
+    monkeypatch.setattr(RandomPolicy, "reset", broken_reset)
+
+    assert main(RUN) == 1
+    assert "준비 중 오류: RuntimeError: reset bug" in capsys.readouterr().err

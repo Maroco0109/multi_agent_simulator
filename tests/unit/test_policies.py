@@ -27,6 +27,7 @@ from mas_sandbox.core.rng import DeterministicRng
 from mas_sandbox.policies import (
     AgentPolicy,
     GreedyPolicy,
+    MetadataValue,
     PolicyConfigError,
     PolicyDecision,
     PolicyNotResetError,
@@ -179,6 +180,15 @@ def test_decision_metadata_types_are_checked(metadata: dict[object, object], mes
     """기록(F08) 단계가 아니라 decide() 안에서 오류가 나야 Runner가 POLICY_ERROR로 처리한다."""
     with pytest.raises(TypeError, match=message):
         PolicyDecision(Action.wait(), metadata=metadata)  # type: ignore[arg-type]
+
+
+def test_decision_metadata_ints_must_fit_in_64_bits() -> None:
+    """아주 큰 int는 json.dumps가 거절하므로(4300자리 제한) 생성할 때 막는다."""
+    edge: dict[str, MetadataValue] = {"lo": -(1 << 63), "hi": (1 << 63) - 1, "flag": True}
+    assert PolicyDecision(Action.wait(), metadata=edge).metadata == edge
+    for value in (1 << 63, -(1 << 63) - 1, 10**5000):
+        with pytest.raises(ValueError, match=r"metadata\['n'\]는 -2\^63 이상"):
+            PolicyDecision(Action.wait(), metadata={"n": value})
 
 
 # T-F06-02 RandomPolicy ----------------------------------------------------------

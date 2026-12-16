@@ -15,17 +15,23 @@
 
 리스너 호출 시점:
 - `on_start(runner)`: 첫 `step()`이 Tick을 처리하기 전에 한 번. `run()` 없이 `step()`만 부르는
-  Viewer(F11)에서도 같다. 여기서 난 예외는 `on_error`로 알리지 않는다. 시작하지 못한 기록기가
-  이미 있던 디렉터리에 실패 기록을 쓰면 안 되기 때문이다(F08 T-F08-03).
+  Viewer(F11)에서도 같다. 한 리스너의 `on_start`가 실패하면 앞서 시작한 리스너에만
+  `on_error(error, 0)`로 알리고 다시 던진다. 실패한 리스너 자신에게는 알리지 않는다. 시작하지 못한
+  기록기가 이미 있던 디렉터리에 실패 기록을 쓰면 안 되기 때문이다(F08 T-F08-03).
 - `on_tick(frame)`: Tick마다. 상태 갱신 전이라 `runner.state`는 아직 Tick 시작 상태다.
-- `on_end(result)`: 마지막 Tick의 `on_tick` 뒤에 한 번.
+- `on_end(result)`: 마지막 Tick의 `on_tick` 뒤에 한 번. 한 리스너가 실패해도 나머지를 모두 부르고
+  첫 예외를 낸다. `on_error`는 부르지 않는다(이미 `on_end`를 받은 리스너가 실패 알림을 또 받지
+  않게).
 - `on_error(error, last_tick)`: 관측 생성·엔진·`on_tick`에서 예외가 나면 모든 리스너에 알리고
   예외를 다시 던진다. `last_tick`은 마지막으로 끝난 Tick 번호(= `runner.state.tick`)다.
-  `KeyboardInterrupt`도 알린 뒤 다시 던진다. 실패한 Runner는 더 진행할 수 없다.
+  `on_tick`이 리스너 B에서 실패하면 앞선 리스너 A는 이미 그 Tick의 `on_tick`을 받았으므로, A가
+  받은 마지막 Tick은 `last_tick + 1`일 수 있다. `KeyboardInterrupt`도 알린 뒤 다시 던진다.
+  실패한 Runner는 더 진행할 수 없고, 리스너 안에서 `step()`을 다시 부르면 `RuntimeError`다.
 """
 
 from __future__ import annotations
 
+import re
 import reprlib
 import time
 from collections.abc import Mapping, Sequence
@@ -44,6 +50,7 @@ from mas_sandbox.policies import (
     PolicyConfigError,
     PolicyDecision,
     available_policies,
+    check_metadata,
     make_policy,
 )
 from mas_sandbox.scenarios.config import ScenarioConfig
@@ -56,6 +63,9 @@ FallbackReason = Literal["POLICY_ERROR", "BAD_RETURN"]
 
 _short = reprlib.Repr(maxstring=60, maxother=60).repr
 """잘못된 반환값을 설명할 때 쓰는 repr. 객체의 `__repr__`가 예외를 내도 멈추지 않는다."""
+
+_ADDRESS = re.compile(r" at 0x[0-9A-Fa-f]+")
+"""기본 repr의 메모리 주소. 실행마다 달라 기록이 재현되지 않으므로 detail에서 지운다."""
 
 
 @dataclass(frozen=True)
@@ -135,16 +145,35 @@ class TickListener(Protocol):
     def on_error(self, error: BaseException, last_tick: int) -> None: ...
 
 
-def _bad_return(decision: object) -> str | None:
-    """`decide()`의 반환이 잘못됐으면 그 설명, 맞으면 `None`."""
+class _BadReturn(Exception):
+    """`decide()`의 반환이 DD-24의 형식에 맞지 않는다. 메시지가 `Fallback.detail`이 된다."""
+
+
+def _check_return(decision: object) -> tuple[Action, str | None, dict[str, MetadataValue]]:
+    """`decide()`의 반환에서 제출할 행동, 자른 reason, metadata 사본을 꺼낸다.
+
+    형식이 틀리면 `_BadReturn`이다. 정책 코드가 만든 객체를 다루므로 그 밖의 예외(속성 접근이 예외를
+    내는 객체 등)도 날 수 있고, 부르는 쪽이 모두 BAD_RETURN으로 처리한다.
+    """
     if not isinstance(decision, PolicyDecision):
-        return f"PolicyDecision이 아닌 {type(decision).__name__} 반환: {_short(decision)}"
-    if not isinstance(decision.action, Action):
-        action = decision.action
-        return f"action이 Action이 아닌 {type(action).__name__}: {_short(action)}"
-    if decision.reason_summary is not None and not isinstance(decision.reason_summary, str):
-        return f"reason_summary가 str이 아닌 {type(decision.reason_summary).__name__}"
-    return None
+        raise _BadReturn(
+            f"PolicyDecision이 아닌 {type(decision).__name__} 반환: {_short(decision)}"
+        )
+    action = decision.action
+    if not isinstance(action, Action):
+        raise _BadReturn(f"action이 Action이 아닌 {type(action).__name__}: {_short(action)}")
+    # `object.__setattr__`로 생성자 검사를 건너뛴 Action(direction 없는 MOVE 등)이 엔진에 닿지
+    # 않도록 다시 만들어 검사한다.
+    action = Action(action.type, action.direction)
+    reason = decision.reason_summary
+    if reason is not None and not isinstance(reason, str):
+        raise _BadReturn(f"reason_summary가 str이 아닌 {type(reason).__name__}")
+    try:
+        # PolicyDecision이 만들 때 검사했지만, 정책이 그 뒤에 dict를 고쳤을 수 있다.
+        metadata = check_metadata(decision.metadata)
+    except (TypeError, ValueError) as error:
+        raise _BadReturn(str(error)) from error
+    return action, None if reason is None else reason[:TEXT_LIMIT], metadata
 
 
 def _error_detail(error: Exception) -> str:
@@ -152,7 +181,11 @@ def _error_detail(error: Exception) -> str:
         message = str(error)
     except Exception:  # 메시지를 만드는 코드도 정책 코드다. 여기서 멈추지 않는다.
         message = "<메시지를 읽을 수 없음>"
-    return f"{type(error).__name__}: {message}"[:TEXT_LIMIT]
+    return f"{type(error).__name__}: {message}"
+
+
+def _detail(text: str) -> str:
+    return _ADDRESS.sub("", text)[:TEXT_LIMIT]
 
 
 class EpisodeRunner:
@@ -183,7 +216,7 @@ class EpisodeRunner:
         lineup = tuple(lineup)
         if len(lineup) != scenario.agents:
             raise ValueError(
-                f"정책 {len(lineup)}개({', '.join(lineup)})가 "
+                f"정책 {len(lineup)}개({', '.join(map(str, lineup))})가 "
                 f"scenario.agents({scenario.agents})와 다르다"
             )
         params = {policy_id: dict(p) for policy_id, p in (policy_params or {}).items()}
@@ -213,6 +246,7 @@ class EpisodeRunner:
         self._listeners = tuple(listeners)
         self._started = False
         self._failed = False
+        self._in_step = False
         self._checksums: list[str] = []
         self._decisions = dict.fromkeys(self.spec.agent_ids, 0)
         self._result: EpisodeResult | None = None
@@ -233,19 +267,26 @@ class EpisodeRunner:
         return self._result
 
     def step(self) -> TickFrame:
-        """Tick 하나를 진행한다. 끝났거나 실패한 Runner에서 부르면 `RuntimeError`."""
+        """Tick 하나를 진행한다.
+
+        끝났거나 실패한 Runner에서 부르거나, 리스너 안에서 다시 부르면 `RuntimeError`.
+        """
+        if self._in_step:
+            raise RuntimeError("step() 진행 중에 step()을 다시 부를 수 없다(리스너 안에서 부름)")
         if self._failed:
             raise RuntimeError("앞선 Tick에서 실패한 에피소드는 더 진행할 수 없다")
         if self._result is not None:
             raise RuntimeError(f"에피소드가 이미 끝났다 (tick {self._state.tick})")
+        self._in_step = True
+        try:
+            return self._step()
+        finally:
+            self._in_step = False
+
+    def _step(self) -> TickFrame:
         if not self._started:
             self._started = True
-            try:
-                for listener in self._listeners:
-                    listener.on_start(self)
-            except BaseException:
-                self._failed = True
-                raise
+            self._start_listeners()
 
         try:
             observations = build_all(self.spec, self._state, self.public_rules)
@@ -261,7 +302,7 @@ class EpisodeRunner:
                 listener.on_tick(frame)
         except BaseException as error:
             self._failed = True
-            self._notify_error(error)
+            self._notify_error(error, self._listeners)
             raise
 
         self._state = result.state
@@ -270,8 +311,7 @@ class EpisodeRunner:
             self._decisions[agent_id] += 1
         if result.terminated:
             self._result = self._summarize(result)
-            for listener in self._listeners:
-                listener.on_end(self._result)
+            self._end_listeners(self._result)
         return frame
 
     def run(self) -> EpisodeResult:
@@ -284,39 +324,64 @@ class EpisodeRunner:
     def _decide(
         self, agent_id: str, observation: Observation
     ) -> tuple[AgentDecisionRecord, Action]:
-        policy = self.policies[agent_id]
         policy_id = self.assignments[agent_id]
-        fallback: Fallback | None
+        # 판단 시간은 decide() 호출만 잰다(DD-26). 반환 검사와 오류 설명은 넣지 않는다.
         start = time.perf_counter_ns()
         try:
-            decision: object = policy.decide(observation)
+            decision: object = self.policies[agent_id].decide(observation)
         except Exception as error:  # BaseException(KeyboardInterrupt 등)은 잡지 않는다(DD-24).
-            fallback = Fallback("POLICY_ERROR", _error_detail(error))
+            latency_ns = time.perf_counter_ns() - start
+            fallback = Fallback("POLICY_ERROR", _detail(_error_detail(error)))
         else:
-            detail = _bad_return(decision)
-            fallback = None if detail is None else Fallback("BAD_RETURN", detail[:TEXT_LIMIT])
-        latency_ns = time.perf_counter_ns() - start
+            latency_ns = time.perf_counter_ns() - start
+            try:
+                action, reason, metadata = _check_return(decision)
+            except _BadReturn as bad:
+                fallback = Fallback("BAD_RETURN", _detail(str(bad)))
+            except Exception as error:
+                fallback = Fallback("BAD_RETURN", _detail(f"반환값 검사 중 {_error_detail(error)}"))
+            else:
+                record = AgentDecisionRecord(
+                    agent_id, policy_id, action.to_dict(), reason, metadata, None, latency_ns
+                )
+                return record, action
+        record = AgentDecisionRecord(agent_id, policy_id, None, None, {}, fallback, latency_ns)
+        return record, Action.wait()
 
-        if fallback is not None:
-            record = AgentDecisionRecord(agent_id, policy_id, None, None, {}, fallback, latency_ns)
-            return record, Action.wait()
-        assert isinstance(decision, PolicyDecision)  # _bad_return이 확인했다.
-        reason = decision.reason_summary
-        record = AgentDecisionRecord(
-            agent_id=agent_id,
-            policy_id=policy_id,
-            requested=decision.action.to_dict(),
-            reason_summary=None if reason is None else reason[:TEXT_LIMIT],
-            # 정책이 돌려준 뒤에 metadata dict를 고쳐도 기록이 바뀌지 않게 복사한다.
-            metadata=dict(decision.metadata),
-            fallback=None,
-            latency_ns=latency_ns,
-        )
-        return record, decision.action
+    def _start_listeners(self) -> None:
+        """`on_start`를 차례로 부른다. 하나가 실패하면 이미 시작한 리스너에만 `on_error`로 알린다.
 
-    def _notify_error(self, error: BaseException) -> None:
-        # 한 리스너의 on_error가 실패해도 나머지에 알리고, 원래 예외를 낸다.
+        실패한 리스너 자신에게는 알리지 않는다(시작하지 못한 기록기가 실패 기록을 쓰지 않게).
+        """
+        started: list[TickListener] = []
         for listener in self._listeners:
+            try:
+                listener.on_start(self)
+            except BaseException as error:
+                self._failed = True
+                self._notify_error(error, started)
+                raise
+            started.append(listener)
+
+    def _end_listeners(self, result: EpisodeResult) -> None:
+        """모든 리스너에 `on_end`를 부른다. 실패가 있어도 나머지를 부르고 첫 예외를 낸다.
+
+        `on_end`를 받은 리스너가 실패 알림을 또 받지 않도록 `on_error`는 부르지 않는다.
+        """
+        errors: list[Exception] = []
+        for listener in self._listeners:
+            try:
+                listener.on_end(result)
+            except Exception as error:
+                errors.append(error)
+        if errors:
+            for other in errors[1:]:
+                errors[0].add_note(f"다른 리스너의 on_end도 실패: {other!r}")
+            raise errors[0]
+
+    def _notify_error(self, error: BaseException, listeners: Sequence[TickListener]) -> None:
+        # 한 리스너의 on_error가 실패해도 나머지에 알리고, 원래 예외를 낸다.
+        for listener in listeners:
             try:
                 listener.on_error(error, self._state.tick)
             except Exception as hook_error:
