@@ -549,6 +549,7 @@ def test_greedy_is_deterministic_per_seed_and_reset_replays() -> None:
 
 def test_registry_lists_policies() -> None:
     assert available_policies() == (
+        "adaptive_fm",
         "frontier_greedy",
         "frontier_memory_greedy",
         "greedy",
