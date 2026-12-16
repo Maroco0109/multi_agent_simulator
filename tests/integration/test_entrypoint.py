@@ -34,11 +34,11 @@ def test_module_usage_error_exit_code_is_two() -> None:
     assert "--no-such-flag" in result.stderr
 
 
-def test_module_run_command_exits_zero_with_checksum() -> None:
+def test_module_run_command_exits_zero_with_checksum(tmp_path: Path) -> None:
     """T-F07-06: python -m mas_sandbox run ...이 종료 코드 0과 64자리 hex 체크섬을 낸다."""
     result = subprocess.run(
         [sys.executable, "-m", "mas_sandbox", "run", "--scenario", "resource_race"]
-        + ["--seed", "42", "--policies", "random,greedy,greedy"],
+        + ["--seed", "42", "--policies", "random,greedy,greedy", "--out", str(tmp_path)],
         capture_output=True,
         text=True,
         check=False,

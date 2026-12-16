@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 import mas_sandbox
+import mas_sandbox.cli as cli_module
 import mas_sandbox.core.engine as engine_module
 from mas_sandbox.cli import main
 from mas_sandbox.core.actions import Action
@@ -66,9 +67,13 @@ RUN = ["run", "--scenario", "resource_race", "--seed", "42", "--policies", "rand
 
 
 @pytest.fixture
-def in_repo(monkeypatch: pytest.MonkeyPatch) -> None:
-    """`--scenario ID`는 현재 디렉터리의 `configs/<ID>.toml`이다."""
+def in_repo(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """`--scenario ID`는 현재 디렉터리의 `configs/<ID>.toml`이다.
+
+    실행 기록(F08)의 기본 위치는 `tmp_path/runs`로 바꿔 저장소에 `runs/`를 남기지 않는다.
+    """
     monkeypatch.chdir(ROOT)
+    monkeypatch.setattr(cli_module, "DEFAULT_OUT", tmp_path / "runs")
 
 
 def exit_code(argv: list[str]) -> int:
@@ -81,7 +86,7 @@ def exit_code(argv: list[str]) -> int:
 
 
 def test_run_prints_summary_with_checksum(
-    in_repo: None, capsys: pytest.CaptureFixture[str]
+    in_repo: None, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """T-F07-06: 종료 코드 0, 출력에 64자리 hex 체크섬과 Agent별 행이 있다."""
     assert main(RUN) == 0
@@ -101,6 +106,8 @@ def test_run_prints_summary_with_checksum(
             re.MULTILINE,
         ), out
     assert f"종료 이유 {result.termination_reason} · Tick {result.ticks_run}/200" in out
+    (run_dir,) = (tmp_path / "runs").iterdir()  # 기본으로 기록한다(F08)
+    assert out.endswith(f"최종 체크섬 {result.final_checksum}\n기록 {run_dir}\n")
 
 
 def test_run_options_reach_the_runner(in_repo: None, capsys: pytest.CaptureFixture[str]) -> None:

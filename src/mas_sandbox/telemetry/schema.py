@@ -1,0 +1,194 @@
+"""기록 파일의 형식(F08, PLAN §8.1, DD-13·20).
+
+여기 함수는 Runner·엔진의 결과를 JSON으로 쓸 수 있는 dict로 바꿀 뿐 파일을 다루지 않는다. 좌표는
+`[x, y]`, Enum은 `.name`이고, 상태는 체크섬과 같은 정규화 dict(`state_to_canonical`, DD-13)를 쓴다.
+그래서 기록된 `state`의 `canonical_json` SHA-256이 그 줄의 `checksum`과 같다.
+
+파일은 `dumps_*`로 쓴다. `ensure_ascii=True`라서 정책이 낸 문자열에 짝 없는 서로게이트가 있어도
+`\\ud800`처럼 이스케이프되어 UTF-8 쓰기에서 깨지지 않고, 파일은 항상 ASCII다.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import fields
+from typing import cast
+
+from mas_sandbox.core.canonical import JsonValue, state_checksum, state_to_canonical
+from mas_sandbox.core.engine import AgentTickRecord, ResourceChange
+from mas_sandbox.core.models import Position, TileType, WorldSpec, WorldState
+from mas_sandbox.core.observation import PublicRules
+from mas_sandbox.runner import AgentDecisionRecord, EpisodeResult, Fallback, TickFrame
+
+SCHEMA_VERSION = 1
+"""기록 파일 형식의 버전. 필드의 뜻이나 구조가 바뀌면 올린다(읽는 쪽은 F10 DD-23)."""
+
+_TILE_CHARS = {TileType.WALL: "#", TileType.EMPTY: ".", TileType.EXIT: "E"}
+"""`initial_state.json`의 격자 문자. 맵 파일(DD-16)과 같지만 시작점 숫자와 고르지 않은 탈출구
+후보는 이미 EMPTY라 없다."""
+
+
+def _xy(p: Position) -> list[JsonValue]:
+    return [p.x, p.y]
+
+
+def spec_to_dict(spec: WorldSpec) -> dict[str, JsonValue]:
+    """`WorldSpec`을 다시 만들 수 있는 정보. 격자는 행 문자열 목록(`#` 벽, `.` 빈 칸, `E` 탈출구).
+
+    F10이 이 dict로 spec을 다시 만들어 `static_hash`를 맞춰 본다(DD-21).
+    """
+    return {
+        "grid": ["".join(_TILE_CHARS[tile] for tile in row) for row in spec.grid.tiles],
+        "rules": {f.name: getattr(spec.rules, f.name) for f in fields(spec.rules)},
+        "agent_ids": list(spec.agent_ids),
+        "collision_seed": spec.collision_seed,
+    }
+
+
+def initial_state_to_dict(
+    spec: WorldSpec, spec_hash: str, state: WorldState, public_rules: PublicRules
+) -> dict[str, JsonValue]:
+    """`initial_state.json`. `state`는 tick 0 정규화 dict, `checksum`은 그 체크섬이다."""
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "spec": spec_to_dict(spec),
+        "public_rules": dict(public_rules.to_dict()),
+        "static_hash": spec_hash,
+        "state": state_to_canonical(spec_hash, state),
+        "checksum": state_checksum(spec_hash, state),
+    }
+
+
+def _fallback(fallback: Fallback | None) -> JsonValue:
+    if fallback is None:
+        return None
+    return {"reason": fallback.reason, "detail": fallback.detail}
+
+
+def agent_to_dict(record: AgentTickRecord, decision: AgentDecisionRecord) -> dict[str, JsonValue]:
+    """Agent 하나의 한 Tick 기록. 엔진 기록(`record`)과 Runner의 결정 기록(`decision`)을 합친다.
+
+    `requested_action`은 정책이 낸 행동(fallback이면 `None`), `submitted_action`은 엔진에 넣은 행동
+    (fallback이면 WAIT), `applied_action`은 실제로 적용된 행동(실패하면 WAIT, DD-06)이다.
+    `metadata`는 키 순으로 쓴다(정책이 dict를 만든 순서가 기록 바이트에 닿지 않게).
+    """
+    if record.agent_id != decision.agent_id:
+        raise ValueError(f"엔진 기록 {record.agent_id}와 결정 기록 {decision.agent_id}가 다르다")
+    return {
+        "agent_id": record.agent_id,
+        "policy_id": decision.policy_id,
+        "requested_action": None if decision.requested is None else dict(decision.requested),
+        "submitted_action": dict(record.submitted.to_dict()),
+        "fallback": _fallback(decision.fallback),
+        "applied_action": dict(record.applied.to_dict()),
+        "outcome": record.outcome.name,
+        "position_before": _xy(record.position_before),
+        "position_after": _xy(record.position_after),
+        "energy_before": record.energy_before,
+        "energy_after": record.energy_after,
+        "inventory_before": record.inventory_before,
+        "inventory_after": record.inventory_after,
+        "status_after": record.status_after.name,
+        "collected": None if record.collected is None else record.collected.name,
+        "reason_summary": decision.reason_summary,
+        "metadata": dict(sorted(decision.metadata.items())),
+        "latency_ns": decision.latency_ns,
+    }
+
+
+def _resource_change(change: ResourceChange) -> dict[str, JsonValue]:
+    return {
+        "position": _xy(change.position),
+        "type": change.type.name,
+        "amount_before": change.amount_before,
+        "amount_after": change.amount_after,
+    }
+
+
+def event_to_dict(
+    frame: TickFrame, spec_hash: str, *, record_observations: bool
+) -> dict[str, JsonValue]:
+    """`events.jsonl`의 한 줄(DD-20). Tick 하나의 모든 Agent 기록과 그 Tick 뒤 상태를 담는다.
+
+    `reason_summary`·`metadata`·`latency_ns`·`observations`는 체크섬 대상(`state`)이 아니다.
+    `observations`(그 Tick을 ACTIVE로 시작한 Agent의 관측, agent_id 순)는 `record_observations`가
+    참일 때만 키가 생긴다.
+    """
+    result = frame.result
+    if len(result.records) != len(frame.decisions):
+        raise ValueError(
+            f"tick {result.tick}: 엔진 기록 {len(result.records)}개와 "
+            f"결정 기록 {len(frame.decisions)}개의 수가 다르다"
+        )
+    event: dict[str, JsonValue] = {
+        "schema_version": SCHEMA_VERSION,
+        "tick": result.tick,
+        "priority": list(result.priority),
+        "agents": [
+            agent_to_dict(record, decision)
+            for record, decision in zip(result.records, frame.decisions, strict=True)
+        ],
+        "resource_changes": [_resource_change(c) for c in result.resource_changes],
+        "state": state_to_canonical(spec_hash, result.state),
+        "checksum": result.checksum,
+        "terminated": result.terminated,
+        "termination_reason": result.termination_reason,
+    }
+    if record_observations:
+        event["observations"] = {
+            # `to_dict()`는 값 타입을 `object`로 선언했지만 내용은 JSON 값뿐이다(F04).
+            agent_id: cast(JsonValue, observation.to_dict())
+            for agent_id, observation in frame.observations.items()
+        }
+    return event
+
+
+def completed_summary(result: EpisodeResult) -> dict[str, JsonValue]:
+    """정상 종료한 실행의 `summary.json`."""
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "status": "completed",
+        "termination_reason": result.termination_reason,
+        "ticks_run": result.ticks_run,
+        "final_checksum": result.final_checksum,
+        "agents": [
+            {
+                "agent_id": agent.agent_id,
+                "policy_id": agent.policy_id,
+                "status": agent.status.name,
+                "inventory": agent.inventory,
+                "score": agent.score,
+                "survival_ticks": agent.survival_ticks,
+            }
+            for agent in result.agents
+        ],
+    }
+
+
+def error_to_dict(error: BaseException) -> dict[str, JsonValue]:
+    """`{"type", "message"}`. 메시지를 만드는 코드가 예외를 내도 기록은 남긴다."""
+    try:
+        message = str(error)
+    except Exception:
+        message = "<메시지를 읽을 수 없음>"
+    return {"type": type(error).__name__, "message": message}
+
+
+def failed_summary(error: BaseException, last_tick: int) -> dict[str, JsonValue]:
+    """실패한 실행의 `summary.json`. `last_tick`은 마지막으로 끝난(기록된) Tick이다."""
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "status": "failed",
+        "error": error_to_dict(error),
+        "last_tick": last_tick,
+    }
+
+
+def dumps_line(obj: JsonValue) -> str:
+    """`events.jsonl` 한 줄(줄바꿈 제외). 공백 없는 ASCII JSON이고 키는 넣은 순서 그대로다."""
+    return json.dumps(obj, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
+
+
+def dumps_document(obj: JsonValue) -> str:
+    """manifest·초기 상태·요약 파일 내용. 사람이 읽기 쉽게 들여 쓴 ASCII JSON과 끝 줄바꿈."""
+    return json.dumps(obj, ensure_ascii=True, allow_nan=False, indent=2) + "\n"
