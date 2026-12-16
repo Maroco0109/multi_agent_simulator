@@ -1,6 +1,6 @@
 # Multi-Agent Simulation Sandbox
 
-제한된 자원·부분 관측·시간 제약이 있는 2D 격자에서 여러 자율 Agent가 독립적으로 판단하게 하고, 그 결과를 재현 가능하게 기록·비교하는 AI 의사결정 실험용 샌드박스. **현재 F05(Tick 엔진과 종료 규칙)까지 구현해 Phase 1(결정론적 시뮬레이션 코어)을 마쳤다. 정책은 F06, `run` 명령은 F07에서 들어간다.**
+제한된 자원·부분 관측·시간 제약이 있는 2D 격자에서 여러 자율 Agent가 독립적으로 판단하게 하고, 그 결과를 재현 가능하게 기록·비교하는 AI 의사결정 실험용 샌드박스. **현재 Phase 1(결정론적 시뮬레이션 코어)을 마치고 F06(정책 인터페이스, Random·Greedy, BFS)까지 구현했다. `run` 명령은 F07에서 들어간다.**
 
 ## 문제
 
@@ -45,6 +45,14 @@
   - 충돌 우선순위는 `(collision_seed, Tick, agent_id)`에서 해시로 정하는 Tick별 순열이다. 과거 충돌 이력에 묶이지 않아 아무 Tick이나 따로 다시 계산할 수 있다.
   - 결과(`TickResult`)에는 Agent별 전후 기록(제출·적용 행동, 결과, 위치·에너지·인벤토리), 자원 변화, 우선순위, 새 상태와 체크섬, 종료 여부(`ALL_INACTIVE`·`MAX_TICKS`)가 들어간다. 이후 실행 기록(F08)과 리플레이 검증(F10)이 이 구조를 그대로 쓴다.
   - 행동 맵에 ACTIVE Agent가 빠지거나 비활성 Agent가 들어 있으면 `ValueError`다. 끝난 에피소드, Agent가 벽 위에 있거나 겹친 상태도 거절한다.
+
+- F06 정책 인터페이스와 기준선 정책(`src/mas_sandbox/policies/`):
+  - `AgentPolicy`(Protocol)는 `reset(agent_id, seed)`와 `decide(observation) -> PolicyDecision` 두 메서드와 `policy_id`·`version`·`params`(기록용)만 가진다. 정책은 관측만 받고, 엔진·리졸버·시나리오를 import하지 않는다. 이 경계는 import를 AST로 검사하는 테스트와, 새 프로세스에서 정책 패키지만 import했을 때 엔진 모듈이 올라오지 않는지 보는 테스트로 지킨다.
+  - `RandomPolicy`: 관측의 `legal_actions` 중 하나를 Agent별 `DeterministicRng`로 고른다.
+  - `GreedyPolicy`: 보이는 칸 중 지나갈 수 있는 칸(벽이 아니고 다른 Agent가 없는 칸)에서 BFS를 한 번 돌려, 에너지가 낮으면 보급품, 수집품이 3개 이상이거나 에너지가 아주 낮으면 탈출구, 그 외에는 수집품을 노린다. 목표가 없으면 무작위로 이동한다. 결정마다 `"rule3 LOOT (18,3) d=2"`처럼 고른 규칙과 목표를 남긴다. 임계값(30, 3, 20)은 파라미터다.
+  - BFS는 N·E·S·W 순으로 확장하고 먼저 찾은 부모를 유지하며, 같은 거리 목표는 `(y, x)`가 작은 쪽을 고른다. 그래서 같은 관측이면 항상 같은 경로가 나온다.
+  - `make_policy("greedy", {"low_energy": 25})` 등록표가 Runner와 실험이 정책을 만드는 입구다. 알 수 없는 정책이나 파라미터는 사용 가능한 목록을 담은 오류다.
+  - 초안 맵 30개 시드 × 배치 3가지(90 에피소드)를 엔진에 붙여 돌린 결과, 예외와 불법 행동은 0건이었다. Greedy는 150명 중 32명(21%)이 탈출했고 평균 점수 11.9, Random은 120명 중 2명이 탈출했고 평균 점수 0.3이었다.
 
 CLI의 `run`·`replay`·`experiment` 명령은 실제 동작과 함께 F07·F10·F09에서 추가한다. 기능별 진행 상황은 [docs/PROGRESS.md](docs/PROGRESS.md)에 기록한다.
 
@@ -149,6 +157,46 @@ agent_03 NO_RESOURCE Position(x=2, y=17) 99
 100 ALL_INACTIVE ['EXHAUSTED', 'EXHAUSTED', 'EXHAUSTED']
 ```
 
+정책을 붙여 에피소드를 끝까지 돌릴 수 있다(F06). F07의 Runner가 이 반복문을 대신하게 된다.
+
+```python
+from mas_sandbox.core.rng import derive_seed
+from mas_sandbox.policies import make_policy
+from mas_sandbox.scenarios.resource_race import score
+
+spec, state = generate_world(config, root_seed=42)
+lineup = dict(zip(spec.agent_ids, ["random", "greedy", "greedy"]))
+policies = {a: make_policy(p) for a, p in lineup.items()}
+for agent_id, policy in policies.items():
+    policy.reset(agent_id=agent_id, seed=derive_seed(42, "policy", agent_id))
+
+while True:
+    observations = build_all(spec, state, rules)
+    decisions = {a: policies[a].decide(o) for a, o in observations.items()}
+    if state.tick == 0:
+        for agent_id, d in decisions.items():
+            print(agent_id, d.action.to_dict(), d.reason_summary)
+    result = step(spec, state, {a: d.action for a, d in decisions.items()})
+    state = result.state
+    if result.terminated:
+        break
+print(result.tick, result.termination_reason)
+for a in state.agents:
+    print(a.agent_id, lineup[a.agent_id], a.status.name, a.inventory, score(a, config.score))
+```
+
+```text
+agent_01 {'type': 'MOVE', 'direction': 'W'} None
+agent_02 {'type': 'MOVE', 'direction': 'E'} rule3 LOOT (18,3) d=2
+agent_03 {'type': 'MOVE', 'direction': 'W'} rule5 MOVE W (no target)
+140 ALL_INACTIVE
+agent_01 random EXHAUSTED 0 0
+agent_02 greedy EXHAUSTED 5 0
+agent_03 greedy EXHAUSTED 4 0
+```
+
+시드 42에서는 Greedy 두 명이 수집품을 5개, 4개 모았지만 탈출구가 한 번도 시야(반경 3)에 들어오지 않아 소진되었다. Greedy는 기억이 없어서 지나온 탈출구도 모른다(지속 기억은 F13 Planner).
+
 잘못된 설정은 `ConfigError`로 알려 준다. 예: `{"vision.radius": 0}`을 덮어쓰면 `vision.radius = 0: 허용 범위 1~20`.
 
 ### 테스트와 정적 분석
@@ -160,7 +208,7 @@ uv run ruff format --check .
 uv run mypy src
 ```
 
-확인한 결과(2026-12-16, macOS, Python 3.12.14, uv 0.13.15): pytest 344 passed, Ruff·mypy(strict) 오류 없음. 같은 lock을 Python 3.14.7 임시 환경에 설치해도 344 passed였다. 시드 파생·난수·체크섬과 시드 42 초기 월드의 골든 값이 두 버전에서 같다는 뜻이다. F00 시점에 저장소를 새 폴더에 clone해 위 설치 명령과 `uv run pytest`만으로 통과하는 것도 확인했다.
+확인한 결과(2026-12-16, macOS, Python 3.12.14, uv 0.13.15): pytest 415 passed, Ruff·mypy(strict) 오류 없음. 같은 lock을 Python 3.14.7 임시 환경에 설치해도 415 passed였다. 시드 파생·난수·체크섬과 시드 42 초기 월드의 골든 값이 두 버전에서 같다는 뜻이다. 정책을 붙인 30개 에피소드의 행동·체크섬 다이제스트도 두 버전과 `PYTHONHASHSEED` 0·1·999·random에서 같았다. F00 시점에 저장소를 새 폴더에 clone해 위 설치 명령과 `uv run pytest`만으로 통과하는 것도 확인했다.
 
 ## 배운 점·한계
 
@@ -176,6 +224,8 @@ F04에서 배운 점: "숨은 정보가 없다"를 테스트로 보이려면 출
 
 F05에서 배운 점: 결정론 테스트는 "순서가 결과를 바꿀 수 있는 상황"이 실제로 나와야 의미가 있다. 행동 맵 삽입 순서를 뒤집어 비교하는 테스트를 처음에는 초안 맵에서만 돌렸는데, 시작점이 서로 멀어 같은 칸 경쟁이 거의 없었다. 그래서 엔진이 충돌 승자를 "먼저 들어온 Agent"로 정하게 일부러 망가뜨려도 통과했다. Agent 5명을 5×5 맵에 몰아넣은 사례를 더해 충돌이 20번 이상 나오는지까지 단언하자 같은 변형이 실패했다. 엔진 코드를 일부러 틀리게 바꾼 변형 24가지(탈출 Tick 에너지 소모, 상한을 소모 뒤에 적용, 소진·시간 초과 순서 뒤집기, 종료 이유 순서, 우선순위를 직전 Tick으로 등)는 모두 하나 이상의 테스트가 잡았다. 또 정적 해시를 spec "값"으로 캐시했더니, `True == 1`처럼 Python에서는 같다고 판정되지만 정규화 JSON은 다른 spec이 앞서 계산된 해시를 받을 수 있었다(독립 리뷰가 재현). 체크섬이 그 프로세스에서 먼저 무엇을 계산했는지에 따라 달라지는 셈이라, 같은 객체일 때만 다시 쓰는 캐시로 바꿨다.
 
+F06에서 배운 점: 정책 격리를 "정책이 무엇을 import하는가"로만 검사하면 간접 경로를 놓친다. 허용된 모듈이 금지된 모듈을 import하면 직접 import 검사는 통과한다. 그래서 새 프로세스에서 정책 패키지만 import한 뒤 실제로 올라온 모듈 목록에 엔진·리졸버·시나리오가 없는지도 본다. 또 "같은 거리면 `(y, x)`가 작은 목표" 규칙은 BFS 발견 순서와 대부분 일치해서, 둘이 갈리는 입력(발견은 `(3,1)`이 먼저인데 `(y, x)`는 `(1,1)`이 작은 경우)을 일부러 골라야 테스트가 규칙을 실제로 검사한다. 정책 코드를 31가지로 일부러 틀리게 바꿔 보고 모두 테스트가 실패하는 것을 확인했다.
+
 ## 관련 기술
 
-Python 3.12, 멀티 에이전트 시뮬레이션, 결정론적 시뮬레이션·재현성, 이산 시간(Tick) 상태 전이·동시 행동 해소, 부분 관측(POMDP), 이벤트 소싱·리플레이, 실험 설계(쌍 비교), pytest·mypy·Ruff, uv, Pygame(예정), LLM Agent·강화학습(예정)
+Python 3.12, 멀티 에이전트 시뮬레이션, 결정론적 시뮬레이션·재현성, BFS 경로 탐색·규칙 기반 Agent, Protocol 기반 플러그인 인터페이스, 이산 시간(Tick) 상태 전이·동시 행동 해소, 부분 관측(POMDP), 이벤트 소싱·리플레이, 실험 설계(쌍 비교), pytest·mypy·Ruff, uv, Pygame(예정), LLM Agent·강화학습(예정)
