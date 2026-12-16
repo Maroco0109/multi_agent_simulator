@@ -501,17 +501,19 @@ def test_replay_of_partial_record_ends_without_done(recorded: Path, tmp_path: Pa
 
 
 def test_replay_info_tolerates_odd_manifest(recorded: Path, tmp_path: Path) -> None:
+    """정보 표시용 manifest 값(seed, run_id)은 형식이 틀려도 재생한다. 정책 배치는 `load_run()`이
+    검사한 manifest `lineup`(`RecordedRun.policies`)을 쓴다. lineup 형식 오류는 읽기 오류다(#43,
+    F10 테스트)."""
     run_dir = Path(shutil.copytree(recorded, tmp_path / "odd"))
     manifest = json.loads((run_dir / "manifest.json").read_text(encoding="ascii"))
     manifest["seed"] = True
-    manifest["lineup"] = [{"agent_id": "agent_01", "policy_id": 3}, "x", {"agent_id": "agent_02"}]
     manifest["run_id"] = 7
     (run_dir / "manifest.json").write_text(json.dumps(manifest), encoding="ascii")
 
     info = ReplaySource(load_run(run_dir)).info
 
     assert info.seed is None
-    assert dict(info.policies) == {"agent_01": "?", "agent_02": "?", "agent_03": "?"}
+    assert dict(info.policies) == {"agent_01": "random", "agent_02": "greedy", "agent_03": "greedy"}
     assert info.name == "odd"  # run_id가 문자열이 아니면 디렉터리 이름
 
 

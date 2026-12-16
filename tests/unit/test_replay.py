@@ -26,8 +26,9 @@ from mas_sandbox.core.models import AgentStatus, Direction, WorldSpec, WorldStat
 from mas_sandbox.core.observation import Observation, build_observation
 from mas_sandbox.policies import GreedyPolicy, PolicyDecision, RandomPolicy
 from mas_sandbox.runner import EpisodeResult, EpisodeRunner, TickFrame
-from mas_sandbox.scenarios.config import load_scenario_config
+from mas_sandbox.scenarios.config import ScoreWeights, load_scenario_config
 from mas_sandbox.telemetry import RunRecorder
+from mas_sandbox.telemetry.metrics import compute_metrics
 from mas_sandbox.telemetry.replay import (
     RunLogError,
     VerifyReport,
@@ -132,11 +133,11 @@ def test_recorded_run_verifies_without_calling_policies(
 def test_policy_fields_are_not_verified(run_dir: Path) -> None:
     """정책·Runner가 정하는 필드(판단 근거, 시간, 요청 행동, fallback)는 엔진으로 다시 만들 수
     없어 Tick 비교에 넣지 않는다. 바꿔도 검증은 통과한다(지표에 쓰이는 `latency_ns`·`fallback`은
-    summary 지표와 어긋나므로 지표가 없는 기록으로 본다)."""
+    summary 지표와 어긋나므로 지표가 없는 기록으로 본다). `policy_id`는 manifest `lineup`과
+    비교한다(아래 #43 테스트)."""
 
     def change(line: Doc) -> None:
         for entry in line["agents"]:
-            entry["policy_id"] = "other"
             entry["requested_action"] = {"type": "EXTRACT"}
             entry["fallback"] = {"reason": "POLICY_ERROR", "detail": "x"}
             entry["reason_summary"] = "바뀐 근거"
@@ -350,13 +351,208 @@ def test_tampered_summary_is_detected(
     assert report.detail is not None and report.detail.startswith(f"summary {field}")
 
 
-def test_summary_policy_id_is_only_compared_through_metrics(run_dir: Path) -> None:
-    """summary의 `policy_id`는 엔진이 정하지 않는다. 지표가 없으면 비교하지 않고, 있으면 지표의
-    `policy_id`와 어긋나 지표 불일치가 된다."""
-    edit_doc(run_dir, "summary.json", lambda doc: doc["agents"][0].update(policy_id="x"))
-    assert verify_run(load_run(run_dir)).fields == ("summary.metrics",)
+# --- #43 policy_id는 manifest lineup과 비교 -------------------------------------------------------
+
+
+def recompute_metrics(run_dir: Path) -> None:
+    """summary의 `metrics`를 지금 summary·events로 다시 계산해 넣는다(일관되게 고친 위조)."""
+    run = load_run(run_dir)
+    weights = ScoreWeights(run.public_rules.score_loot, run.public_rules.score_extraction)
+    edit_doc(
+        run_dir,
+        "summary.json",
+        lambda doc: doc.update(metrics=compute_metrics(run.ticks, doc, weights)),
+    )
+
+
+def relabel_summary(doc: Doc) -> None:
+    doc["agents"][0]["policy_id"] = "greedy"
+
+
+def relabel_events(run_dir: Path) -> None:
+    lines = read_lines(run_dir)
+    for line in lines:
+        for entry in line["agents"]:
+            if entry["agent_id"] == "agent_01":
+                entry["policy_id"] = "greedy"
+    write_lines(run_dir, lines)
+
+
+def test_recorded_policies_come_from_the_manifest_lineup(run_dir: Path) -> None:
+    assert load_run(run_dir).policies == {
+        "agent_01": "random",
+        "agent_02": "greedy",
+        "agent_03": "greedy",
+    }
+
+
+def test_summary_policy_id_relabelled_with_its_metrics_fails(
+    run_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """#43 재현: summary에서 agent_01(random)의 `policy_id`를 greedy로 바꾸고 지표까지 다시
+    계산해 넣으면, 예전에는 검증을 통과했다. manifest `lineup`과 events에는 random이 남아 있으므로
+    summary Agent 결과 불일치다."""
+    edit_doc(run_dir, "summary.json", relabel_summary)
+    recompute_metrics(run_dir)
+    assert read_doc(run_dir, "summary.json")["metrics"]["agents"][0]["policy_id"] == "greedy"
+
+    report = verify_run(load_run(run_dir))
+    assert (report.ok, report.first_mismatch, report.ticks_checked) == (False, None, TICKS_RUN)
+    assert report.fields == ("summary.agents",)
+    assert report.detail == "summary summary.agents[0].policy_id: 기록 'greedy', 재실행 'random'"
+
+    assert main(["replay", str(run_dir)]) == 1
+    out = capsys.readouterr().out.splitlines()
+    assert out[1] == (
+        "검증 실패 · summary가 다시 계산한 결과와 다르다 · 다른 필드 summary.agents · "
+        f"일치한 Tick {TICKS_RUN}개"
+    )
+
+
+def test_summary_policy_id_is_compared_without_metrics(run_dir: Path) -> None:
+    """지표가 없는 기록(F09 전)도 summary의 `policy_id`를 manifest `lineup`과 비교한다."""
     edit_doc(run_dir, "summary.json", lambda doc: doc.pop("metrics"))
     assert verify_run(load_run(run_dir)).ok
+    edit_doc(run_dir, "summary.json", relabel_summary)
+    assert verify_run(load_run(run_dir)).fields == ("summary.agents",)
+    edit_doc(run_dir, "summary.json", lambda doc: doc["agents"][0].pop("policy_id"))
+    report = verify_run(load_run(run_dir))
+    assert report.detail == "summary summary.agents[0].policy_id: 기록 <없음>, 재실행 'random'"
+
+
+def test_events_policy_id_is_compared_at_that_tick(run_dir: Path) -> None:
+    """events Agent 항목의 `policy_id`가 manifest `lineup`과 다르면 그 Tick의 `agents` 불일치다."""
+    edit_line(run_dir, 5, lambda line: line["agents"][1].update(policy_id="random"))
+    report = verify_run(load_run(run_dir))
+    assert (report.ok, report.first_mismatch, report.ticks_checked) == (False, 5, 4)
+    assert report.fields == ("agents",)
+    assert report.detail == "tick 5 agents[1].policy_id: 기록 'random', 재실행 'greedy'"
+
+    edit_line(run_dir, 5, lambda line: line["agents"][1].pop("policy_id"))
+    report = verify_run(load_run(run_dir))
+    assert report.detail == "tick 5 agents[1].policy_id: 기록 <없음>, 재실행 'greedy'"
+
+
+def test_events_and_summary_relabelled_together_fail_at_the_first_tick(run_dir: Path) -> None:
+    """events·summary·지표를 모두 greedy로 바꿔도 manifest `lineup`과 다르므로 Tick 1부터 다르다."""
+    relabel_events(run_dir)
+    edit_doc(run_dir, "summary.json", relabel_summary)
+    recompute_metrics(run_dir)
+    report = verify_run(load_run(run_dir))
+    assert (report.first_mismatch, report.fields) == (1, ("agents",))
+    assert report.detail == "tick 1 agents[0].policy_id: 기록 'greedy', 재실행 'random'"
+
+
+def test_manifest_lineup_relabelled_alone_fails(run_dir: Path) -> None:
+    """manifest `lineup`만 바꿔도 events·summary와 어긋난다(정책 배치 기록 셋이 서로 맞아야
+    한다)."""
+    edit_doc(run_dir, "manifest.json", lambda doc: doc["lineup"][0].update(policy_id="greedy"))
+    report = verify_run(load_run(run_dir))
+    assert (report.first_mismatch, report.fields) == (1, ("agents",))
+
+
+def test_metrics_policy_id_is_recomputed_from_the_lineup(run_dir: Path) -> None:
+    """지표는 manifest `lineup`의 `policy_id`로 다시 계산한다. 지표의 `policy_id`만 바꾸면 지표
+    불일치다."""
+    edit_doc(
+        run_dir,
+        "summary.json",
+        lambda doc: doc["metrics"]["agents"][0].update(policy_id="greedy"),
+    )
+    report = verify_run(load_run(run_dir))
+    assert report.fields == ("summary.metrics",)
+    assert report.detail == (
+        "summary summary.metrics.agents[0].policy_id: 기록 'greedy', 재실행 'random'"
+    )
+
+
+def test_partial_and_failed_runs_compare_events_policy_id(run_dir: Path) -> None:
+    """summary 단계가 없는 중단된 실행도 events의 `policy_id`는 Tick마다 비교한다."""
+    edit_line(run_dir, 3, lambda line: line["agents"][0].update(policy_id="greedy"))
+    truncate_last_line(run_dir)
+    report = verify_run(load_run(run_dir, allow_partial=True))
+    assert (report.first_mismatch, report.fields) == (3, ("agents",))
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        (lambda doc: doc.pop("lineup"), "manifest에 lineup 키가 없다"),
+        (lambda doc: doc.update(lineup={"agent_01": "random"}), "manifest.lineup: 배열이어야"),
+        (lambda doc: doc["lineup"].__setitem__(1, "greedy"), "manifest.lineup[1]: 객체여야"),
+        (lambda doc: doc["lineup"][0].pop("agent_id"), "manifest.lineup[0]에 agent_id 키가"),
+        (lambda doc: doc["lineup"][2].pop("policy_id"), "manifest.lineup[2]에 policy_id 키가"),
+        (
+            lambda doc: doc["lineup"][0].update(policy_id=3),
+            "manifest.lineup[0].policy_id: 문자열이어야",
+        ),
+        (
+            lambda doc: doc["lineup"][1].update(agent_id=None),
+            "manifest.lineup[1].agent_id: 문자열이어야",
+        ),
+        (
+            lambda doc: doc["lineup"][1].update(agent_id="agent_01"),
+            "manifest.lineup에 같은 agent_id가 두 번 있다",
+        ),
+        (lambda doc: doc["lineup"].pop(), "manifest.lineup의 Agent 목록이 spec.agent_ids와 다르다"),
+        (lambda doc: doc["lineup"].reverse(), "manifest.lineup의 Agent 목록이 spec.agent_ids와"),
+        (
+            lambda doc: doc["lineup"].append({"agent_id": "agent_04", "policy_id": "random"}),
+            "manifest.lineup의 Agent 목록이 spec.agent_ids와 다르다",
+        ),
+        (
+            lambda doc: doc["lineup"][2].update(agent_id="agent_09"),
+            "manifest.lineup의 Agent 목록이 spec.agent_ids와 다르다",
+        ),
+    ],
+    ids=[
+        "missing",
+        "not-a-list",
+        "entry-not-object",
+        "missing-agent_id",
+        "missing-policy_id",
+        "policy_id-int",
+        "agent_id-null",
+        "duplicate-agent",
+        "missing-agent",
+        "order",
+        "extra-agent",
+        "unknown-agent",
+    ],
+)
+def test_malformed_manifest_lineup_is_a_read_error(
+    run_dir: Path, change: Callable[[Doc], object], reason: str
+) -> None:
+    """manifest `lineup`의 형식이 틀리면 검증 기준이 없으므로 읽기 오류(manifest.json)다."""
+    edit_doc(run_dir, "manifest.json", change)
+    err = load_error(run_dir)
+    assert (err.path, err.line) == (run_dir / "manifest.json", None)
+    assert reason in err.reason
+
+
+def test_lineup_entries_may_have_other_keys(run_dir: Path) -> None:
+    """lineup 항목은 `agent_id`·`policy_id`만 본다. 다른 키(`policy_version`, `params`)는 없거나
+    더 있어도 받는다(파일 최상위의 허용 규칙과 같다)."""
+
+    def change(doc: Doc) -> None:
+        del doc["lineup"][0]["policy_version"]
+        doc["lineup"][1]["note"] = "extra"
+
+    edit_doc(run_dir, "manifest.json", change)
+    assert verify_run(load_run(run_dir)).ok
+
+
+def test_cli_replay_malformed_lineup(run_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """lineup 형식 오류는 읽기 오류라 `replay`(보기 포함)가 종료 코드 2로 끝난다."""
+    edit_doc(run_dir, "manifest.json", lambda doc: doc["lineup"].pop())
+    assert main(["replay", str(run_dir)]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith(f"mas_sandbox replay: 기록을 읽을 수 없다: {run_dir}")
+    assert "manifest.lineup" in captured.err
+
+
+# --- 지표 재계산 실패 ---------------------------------------------------------------------------
 
 
 def test_unrecomputable_metrics_are_reported(run_dir: Path) -> None:
@@ -366,6 +562,47 @@ def test_unrecomputable_metrics_are_reported(run_dir: Path) -> None:
     report = verify_run(load_run(run_dir))
     assert (report.first_mismatch, report.fields) == (None, ("summary.metrics",))
     assert report.detail is not None and "지표를 다시 계산할 수 없다" in report.detail
+
+
+@pytest.mark.parametrize("latency", [10**400, -(10**400)], ids=["huge", "huge-negative"])
+def test_latency_too_large_for_a_float_is_reported(
+    run_dir: Path, capsys: pytest.CaptureFixture[str], latency: int
+) -> None:
+    """#44 재현: `latency_ns`가 float으로 평균 낼 수 없을 만큼 크면(JSON 정수라 `load_run`은
+    받는다) traceback(OverflowError) 대신 summary 지표 불일치로 끝난다(종료 코드 1)."""
+    edit_line(run_dir, 1, lambda line: line["agents"][0].update(latency_ns=latency))
+    report = verify_run(load_run(run_dir))
+    assert (report.ok, report.first_mismatch, report.ticks_checked) == (False, None, TICKS_RUN)
+    assert report.fields == ("summary.metrics",)
+    assert report.detail is not None
+    assert report.detail.startswith(
+        "summary summary.metrics: 지표를 다시 계산할 수 없다: OverflowError: "
+    )
+
+    assert main(["replay", str(run_dir)]) == 1
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    out = captured.out.splitlines()
+    assert out[1] == (
+        "검증 실패 · summary가 다시 계산한 결과와 다르다 · 다른 필드 summary.metrics · "
+        f"일치한 Tick {TICKS_RUN}개"
+    )
+    assert out[2].startswith("summary summary.metrics: 지표를 다시 계산할 수 없다: OverflowError")
+
+
+@pytest.mark.parametrize("latency", [-1, 0, 10**30], ids=["negative", "zero", "large-float-ok"])
+def test_changed_latency_within_float_range_is_a_metrics_mismatch(
+    run_dir: Path, capsys: pytest.CaptureFixture[str], latency: int
+) -> None:
+    """float으로 나타낼 수 있는 `latency_ns`(음수 포함)는 지표를 다시 계산할 수 있고, 기록된 지표와
+    달라 판단 시간 지표 불일치다."""
+    edit_line(run_dir, 1, lambda line: line["agents"][0].update(latency_ns=latency))
+    report = verify_run(load_run(run_dir))
+    assert report.fields == ("summary.metrics",)
+    assert report.detail is not None
+    assert report.detail.startswith("summary summary.metrics.agents[0].latency_")
+    assert main(["replay", str(run_dir)]) == 1
+    assert capsys.readouterr().err == ""
 
 
 def test_fallback_decisions_verify(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

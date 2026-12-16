@@ -553,6 +553,14 @@ def test_registry_lists_policies() -> None:
     assert policy_param_names("greedy") == ("low_energy", "return_loot", "critical_energy")
 
 
+def test_registered_id_is_the_instance_policy_id() -> None:
+    """등록 id와 인스턴스의 `policy_id`가 같다. events·summary는 요청한 id를, manifest `lineup`은
+    인스턴스의 `policy_id`를 쓰고 F10 검증이 둘을 비교한다(#43). 다르면 정상 기록이 검증에
+    실패한다."""
+    for policy_id in available_policies():
+        assert make_policy(policy_id).policy_id == policy_id
+
+
 def test_make_policy_builds_new_instances() -> None:
     random_policy = make_policy("random")
     greedy_policy = make_policy("greedy", {"low_energy": 25})
