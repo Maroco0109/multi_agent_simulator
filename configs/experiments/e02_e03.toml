@@ -1,0 +1,41 @@
+[experiment]
+name = "e02_e03"
+scenario = "resource_race"
+seeds = { start = 1000, count = 30 }
+rotate_seats = false
+record_observations = false
+
+[[lineups]]
+id = "G"
+policies = ["greedy", "greedy", "greedy"]
+
+[[lineups]]
+id = "U"
+policies = ["utility", "utility", "utility"]
+
+[[lineups]]
+id = "P0"
+policies = ["planner_off", "planner_off", "planner_off"]
+
+[[lineups]]
+id = "P"
+policies = ["planner", "planner", "planner"]
+
+[[lineups]]
+id = "FM"
+policies = ["frontier_memory_greedy", "frontier_memory_greedy", "frontier_memory_greedy"]
+
+[[comparisons]]
+a = "G"
+b = "U"
+metrics = ["team_score", "extraction_rate", "total_secured_loot"]
+
+[[comparisons]]
+a = "P0"
+b = "P"
+metrics = ["team_score", "extraction_rate", "total_secured_loot"]
+
+[[comparisons]]
+a = "FM"
+b = "P"
+metrics = ["team_score", "extraction_rate", "total_secured_loot"]

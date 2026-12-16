@@ -125,8 +125,8 @@ INVALID = [
         id="override-range",
     ),
     pytest.param(
-        ('"random", "greedy", "greedy"', '"random", "greedy", "planner"'),
-        "lineups[1].policies[2] = 'planner'",
+        ('"random", "greedy", "greedy"', '"random", "greedy", "unknown_policy"'),
+        "lineups[1].policies[2] = 'unknown_policy'",
         id="unknown-policy",
     ),
     pytest.param(('id = "RGG"', 'id = "R-G"'), "lineups[1].id", id="bad-lineup-id"),

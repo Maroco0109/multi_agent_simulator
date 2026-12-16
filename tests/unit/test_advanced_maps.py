@@ -14,7 +14,7 @@ from mas_sandbox.scenarios.resource_race import generate_world
 ROOT = Path(__file__).resolve().parents[2]
 
 
-@pytest.mark.parametrize("name", ["open", "maze", "bottleneck"])
+@pytest.mark.parametrize("name", ["open", "maze", "bottleneck", "rooms"])
 def test_advanced_map_contract(name: str) -> None:
     baseline = load_scenario_config(ROOT / "configs/resource_race.toml")
     config = load_scenario_config(ROOT / f"configs/resource_race_{name}.toml")
@@ -37,7 +37,7 @@ def test_advanced_map_contract(name: str) -> None:
         assert generate_world(config, seed) == generate_world(config, seed)
 
 
-@pytest.mark.parametrize("name", ["open", "maze", "bottleneck"])
+@pytest.mark.parametrize("name", ["open", "maze", "bottleneck", "rooms"])
 def test_cli_loads_advanced_map(name: str, tmp_path: Path) -> None:
     result = subprocess.run(
         [

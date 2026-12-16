@@ -1,4 +1,4 @@
-"""Verify recorded experiments and emit seed-level E01b metrics as JSON."""
+"""Verify recorded experiments and emit seed-level E01b and F13 metrics as JSON."""
 
 from __future__ import annotations
 
@@ -83,6 +83,8 @@ def evaluate(directory: Path) -> dict:
         ]
         if len(members) != len(initial["spec"]["agent_ids"]):
             raise ValueError(f"Agent CSV mismatch in {folder}")
+        row["exhaustion_rate"] = statistics.fmean(a["final_status"] == "EXHAUSTED" for a in members)
+        row["revisit_rate"] = statistics.fmean(float(a["revisit_rate"]) for a in members)
         for a in members:
             observations[row["lineup"]].append((found.get(a["agent_id"]), int(a["extracted"])))
         latencies[row["lineup"]].extend(
@@ -99,9 +101,16 @@ def evaluate(directory: Path) -> dict:
         "contrasts": {},
     }
     seeds = {}
+    measures = (
+        "team_score",
+        "extraction_rate",
+        "total_secured_loot",
+        "exhaustion_rate",
+        "revisit_rate",
+    )
     for lineup, rows in by_lineup.items():
         metrics = {}
-        for metric in ("team_score", "extraction_rate"):
+        for metric in measures:
             groups = defaultdict(list)
             for row in rows:
                 groups[int(row["seed"])].append(float(row[metric]))
@@ -131,6 +140,9 @@ def evaluate(directory: Path) -> dict:
                 "revisit_rate_agent_mean": statistics.mean(
                     float(a["revisit_rate"]) for a in members
                 ),
+                "invalid_rate_agent_mean": statistics.fmean(
+                    float(a["invalid_rate"]) for a in members
+                ),
                 "fallback_rate_agent_mean": statistics.mean(
                     float(a["fallback_rate"]) for a in members
                 ),
@@ -138,10 +150,18 @@ def evaluate(directory: Path) -> dict:
             }
         )
         result["conditions"][lineup] = metrics
-    for a, b in (("G", "M"), ("F", "FM"), ("G", "F"), ("M", "FM")):
+    for a, b in (
+        ("G", "M"),
+        ("F", "FM"),
+        ("G", "F"),
+        ("M", "FM"),
+        ("G", "U"),
+        ("P0", "P"),
+        ("FM", "P"),
+    ):
         if a in by_lineup and b in by_lineup:
             result["contrasts"][f"{b}-{a}"] = {
-                m: paired(seeds[a, m], seeds[b, m]) for m in ("team_score", "extraction_rate")
+                m: paired(seeds[a, m], seeds[b, m]) for m in measures
             }
     return result
 
