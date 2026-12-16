@@ -495,7 +495,7 @@ Random 120명: EXTRACTED 1 · EXHAUSTED 119, 평균 점수 0.2(최대 20)
 
 ## 2026-12-16 F08 실행 기록
 
-이슈 #9 · PR #(작성 후 기입) · 브랜치 `feature/11_run-recorder` · 설계 `docs/design/F08-run-recorder.md`, DD-13·20·22
+이슈 #9 · PR #36 · 브랜치 `feature/11_run-recorder` · 설계 `docs/design/F08-run-recorder.md`, DD-13·20·22
 
 ### 바뀐 구조
 
