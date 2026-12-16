@@ -20,7 +20,14 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from mas_sandbox.core.canonical import state_checksum, static_hash
-from mas_sandbox.core.models import Position, Resource, ResourceType, WorldSpec, WorldState
+from mas_sandbox.core.models import (
+    GridMap,
+    Position,
+    Resource,
+    ResourceType,
+    WorldSpec,
+    WorldState,
+)
 from mas_sandbox.core.observation import Observation, build_all, build_observation
 from mas_sandbox.runner import EpisodeRunner
 from mas_sandbox.scenarios.config import ScenarioConfig
@@ -89,19 +96,27 @@ def _items(value: object) -> list[object]:
     return value
 
 
-def _position(value: object) -> Position:
+def _position(value: object, grid: GridMap) -> Position:
+    """격자 안 좌표 `[x, y]`. 격자 밖이면 화면 밖(패널 위)에 그려지거나 Pygame이 받지 않는 큰
+    정수가 되므로 형식 오류로 본다."""
     items = _items(value)
     if len(items) != 2:
         raise ValueError(f"좌표는 [x, y]여야 한다: {value!r}")
-    return Position(_int(items[0]), _int(items[1]))
+    position = Position(_int(items[0]), _int(items[1]))
+    if not grid.in_bounds(position):
+        raise ValueError(f"격자 {grid.width}x{grid.height} 밖의 좌표: {value!r}")
+    return position
 
 
-def vision_from_dict(agent_id: str, doc: object) -> Vision:
-    """기록된 관측(`Observation.to_dict()` 형식, F08)을 읽는다. 형식이 틀리면 `ValueError`.
+def vision_from_dict(agent_id: str, doc: object, *, grid: GridMap, tick: int) -> Vision:
+    """Tick `tick`에 기록된 `agent_id`의 관측(`Observation.to_dict()` 형식, F08)을 읽는다.
 
-    `load_run()`은 관측이 객체인지까지만 보므로 안쪽은 여기서 확인한다. 부르는 쪽은 실패하면
-    상태로 다시 계산한다.
+    `load_run()`은 관측이 객체인지까지만 보므로 안쪽은 여기서 확인한다. 형식이 틀리거나, 좌표가
+    `grid` 밖이거나, 관측의 tick·agent_id가 기대와 다르면 `ValueError`이고 부르는 쪽은 상태로 다시
+    계산한다. 값이 엔진의 관측과 같은지는 보지 않는다(그것은 `verify_run()`의 일이다).
     """
+    if _int(_field(doc, "tick")) != tick:
+        raise ValueError(f"관측의 tick이 {tick}이 아니다")
     me = _field(doc, "self_state")
     if _field(me, "agent_id") != agent_id:
         raise ValueError(f"관측의 self_state.agent_id가 {agent_id}가 아니다")
@@ -110,7 +125,7 @@ def vision_from_dict(agent_id: str, doc: object) -> Vision:
         kind = _field(item, "type")
         if not isinstance(kind, str) or kind not in ResourceType.__members__:
             raise ValueError(f"알 수 없는 자원 종류: {kind!r}")
-        resources[_position(_field(item, "position"))] = Resource(
+        resources[_position(_field(item, "position"), grid)] = Resource(
             ResourceType[kind], _int(_field(item, "amount"))
         )
     agents: dict[str, Position] = {}
@@ -118,15 +133,16 @@ def vision_from_dict(agent_id: str, doc: object) -> Vision:
         other = _field(item, "agent_id")
         if not isinstance(other, str):
             raise ValueError(f"agent_id가 문자열이 아니다: {other!r}")
-        agents[other] = _position(_field(item, "position"))
+        agents[other] = _position(_field(item, "position"), grid)
     return Vision(
         agent_id=agent_id,
-        tick=_int(_field(doc, "tick")),
-        position=_position(_field(me, "position")),
+        tick=tick,
+        position=_position(_field(me, "position"), grid),
         energy=_int(_field(me, "energy")),
         inventory=_int(_field(me, "inventory")),
         cells=frozenset(
-            _position(_field(item, "position")) for item in _items(_field(doc, "visible_tiles"))
+            _position(_field(item, "position"), grid)
+            for item in _items(_field(doc, "visible_tiles"))
         ),
         resources=resources,
         agents=agents,
@@ -297,9 +313,11 @@ class ReplaySource:
     def __init__(self, run: RecordedRun) -> None:
         self.run = run
         seed = run.manifest.get("seed")
+        run_id = run.manifest.get("run_id")
         self._info = SourceInfo(
             mode="replay",
-            name=run.run_dir.name,
+            # `replay . --view`면 `Path(".").name`이 빈 문자열이다.
+            name=run_id if isinstance(run_id, str) and run_id else run.run_dir.resolve().name,
             seed=seed if isinstance(seed, int) and not isinstance(seed, bool) else None,
             policies=_replay_policies(run),
         )
@@ -318,7 +336,9 @@ class ReplaySource:
         for agent_id in before.active_ids():
             if isinstance(recorded, Mapping) and agent_id in recorded:
                 try:
-                    visions[agent_id] = vision_from_dict(agent_id, recorded[agent_id])
+                    visions[agent_id] = vision_from_dict(
+                        agent_id, recorded[agent_id], grid=run.spec.grid, tick=tick
+                    )
                     continue
                 except ValueError:
                     pass  # 형식이 틀린 기록은 다시 계산한다.

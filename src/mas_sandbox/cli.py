@@ -144,7 +144,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--out",
         type=Path,
-        default=DEFAULT_OUT,
+        default=None,  # 기본값은 DEFAULT_OUT. --view와 함께 준 것을 알아보려고 None으로 둔다.
         metavar="DIR",
         help=f"실행 기록을 DIR/<run_id>/에 남긴다 (기본 {DEFAULT_OUT}, 이미 있으면 종료 코드 2)",
     )
@@ -152,7 +152,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--record-observations",
         action=argparse.BooleanOptionalAction,
-        default=True,
+        default=None,  # 주지 않으면 켜짐. --out과 같은 이유로 None으로 둔다.
         help="Tick마다 Agent가 받은 관측을 events.jsonl에 넣는다 (기본 켜짐)",
     )
 
@@ -244,9 +244,11 @@ def _load(args: argparse.Namespace) -> tuple[ScenarioConfig, EpisodeRunner, Path
     listeners: list[RunRecorder] = []
     if not args.no_record:
         now = _now()
-        run_dir = args.out / make_run_id(config.name, args.seed, now)
+        out = DEFAULT_OUT if args.out is None else args.out
+        run_dir = out / make_run_id(config.name, args.seed, now)
+        record_observations = args.record_observations is not False
         listeners.append(
-            RunRecorder(run_dir, record_observations=args.record_observations, created_at=now)
+            RunRecorder(run_dir, record_observations=record_observations, created_at=now)
         )
     runner = EpisodeRunner(
         config,
@@ -318,6 +320,13 @@ def _show(
 def _run_view(args: argparse.Namespace) -> int:
     """`run --view`: 같은 설정·시드의 에피소드를 창에서 진행한다(기록하지 않는다, DD-28)."""
     prog = f"{PROG} run"
+    if args.out is not None or args.record_observations is not None:
+        print(
+            f"{prog}: 오류: --view는 실행 기록을 남기지 않으므로 --out·--record-observations와 "
+            "함께 쓸 수 없다. 기록하면서 보려면 --view 없이 run한 뒤 replay RUN_DIR --view",
+            file=sys.stderr,
+        )
+        return 2
     viewer = _load_viewer(prog)
     if viewer is None:
         return 2

@@ -15,7 +15,7 @@ import pytest
 import mas_sandbox.core.engine as engine_module
 import mas_sandbox.viewer.controller as controller_module
 from mas_sandbox.core.canonical import state_checksum, state_to_canonical, static_hash
-from mas_sandbox.core.models import AgentStatus, Position, Resource, ResourceType
+from mas_sandbox.core.models import AgentStatus, GridMap, Position, Resource, ResourceType, TileType
 from mas_sandbox.core.observation import build_all, build_observation
 from mas_sandbox.runner import EpisodeResult, EpisodeRunner
 from mas_sandbox.scenarios.config import ScenarioConfig, load_scenario_config
@@ -144,6 +144,7 @@ def test_live_controller_matches_headless_run(
     checksums = step_to_end(controller)
 
     assert headless.ticks_run == TICKS_RUN
+    assert len(checksums) == TICKS_RUN
     assert checksums == list(headless.checksums)
     assert controller.frame.tick == TICKS_RUN
     assert controller.frame.done
@@ -152,6 +153,23 @@ def test_live_controller_matches_headless_run(
     # 끝난 뒤의 step은 아무것도 바꾸지 않는다.
     controller.step()
     assert controller.frame.tick == TICKS_RUN
+
+
+def test_ended_is_set_by_the_step_that_reaches_the_last_tick(config: ScenarioConfig) -> None:
+    """done 프레임을 받은 그 step에서 끝난다(소스에 한 번 더 물어 None을 받기 전에)."""
+    clock = FakeClock()
+    controller = live(config, clock)
+    for _ in range(TICKS_RUN - 1):
+        controller.step()
+    assert not controller.ended
+    controller.play()
+    clock.advance(0.2)  # 속도 5에서 정확히 한 Tick
+
+    assert controller.update() == 1
+    assert controller.frame.done and controller.ended
+    assert not controller.playing
+    controller.play()
+    assert not controller.playing
 
 
 def test_live_frames_carry_the_same_records_and_states_as_the_recorder(
@@ -254,6 +272,25 @@ def test_long_stall_catches_up_at_most_one_second(config: ScenarioConfig) -> Non
     assert controller.update() == 5
     clock.advance(0.1)
     assert controller.update() == 0  # 버린 시간이 남아 있지 않다
+    clock.advance(2.9)  # 3초 → 15 Tick 분량도 5 Tick까지만
+    assert controller.update() == 5
+    assert controller.frame.tick == 10
+
+
+def test_speed_change_drops_time_accumulated_at_the_old_speed(config: ScenarioConfig) -> None:
+    """속도 1에서 0.9초 쌓인 뒤 30으로 바꾸면, 쌓인 시간이 새 속도로 27 Tick이 되지 않는다."""
+    clock = FakeClock()
+    controller = live(config, clock)
+    controller.set_speed(1)
+    controller.play()
+    clock.advance(0.9)
+    assert controller.update() == 0
+
+    controller.set_speed(30)
+
+    assert controller.update() == 0
+    clock.advance(0.1)
+    assert controller.update() == 3
 
 
 def test_speed_controls(config: ScenarioConfig) -> None:
@@ -390,6 +427,27 @@ def test_replay_controls_do_not_touch_the_record(recorded: Path, tmp_path: Path)
     assert file_bytes(run_dir) == before
 
 
+def test_replay_does_not_reopen_files_after_loading(
+    recorded: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ReplaySource는 만들 때 받은 RecordedRun만 쓴다. 재생 중 파일을 열면 예외가 나게 바꾼다."""
+    source = ReplaySource(load_run(recorded))
+
+    def no_io(*args: object, **kwargs: object) -> None:
+        raise AssertionError("재생 중 파일을 열었다")
+
+    monkeypatch.setattr("builtins.open", no_io)
+    monkeypatch.setattr(Path, "open", no_io)
+    monkeypatch.setattr(Path, "read_bytes", no_io)
+    monkeypatch.setattr(Path, "read_text", no_io)
+    controller = ViewerController(source)
+    step_to_end(controller)
+    controller.reset()
+    step_to_end(controller)
+
+    assert controller.frame.tick == TICKS_RUN
+
+
 def test_replay_never_calls_the_engine_or_policies(
     recorded: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -447,12 +505,28 @@ def test_replay_info_tolerates_odd_manifest(recorded: Path, tmp_path: Path) -> N
     manifest = json.loads((run_dir / "manifest.json").read_text(encoding="ascii"))
     manifest["seed"] = True
     manifest["lineup"] = [{"agent_id": "agent_01", "policy_id": 3}, "x", {"agent_id": "agent_02"}]
+    manifest["run_id"] = 7
     (run_dir / "manifest.json").write_text(json.dumps(manifest), encoding="ascii")
 
     info = ReplaySource(load_run(run_dir)).info
 
     assert info.seed is None
     assert dict(info.policies) == {"agent_01": "?", "agent_02": "?", "agent_03": "?"}
+    assert info.name == "odd"  # run_id가 문자열이 아니면 디렉터리 이름
+
+
+def test_replay_name_uses_run_id_even_for_dot_path(
+    recorded: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`replay . --view`처럼 `Path(".")`로 읽어도 이름이 비지 않는다."""
+    run_dir = Path(shutil.copytree(recorded, tmp_path / "somewhere"))
+    monkeypatch.chdir(run_dir)
+
+    assert ReplaySource(load_run(Path("."))).info.name == "run"  # 기록할 때의 run_id
+    manifest = json.loads(Path("manifest.json").read_text(encoding="ascii"))
+    del manifest["run_id"]
+    Path("manifest.json").write_text(json.dumps(manifest), encoding="ascii")
+    assert ReplaySource(load_run(Path("."))).info.name == "somewhere"
 
 
 # ---- 관측(Vision) ----
@@ -518,17 +592,51 @@ def test_malformed_recorded_observation_falls_back_to_recomputation(
     lines = read_lines(run_dir)
     lines[9]["observations"]["agent_01"]["visible_tiles"] = "broken"  # Tick 10
     del lines[9]["observations"]["agent_02"]
+    # 격자 밖 좌표(Pygame Rect가 받지 못하는 큰 정수 포함)와 다른 Tick의 관측
+    lines[10]["observations"]["agent_01"]["visible_tiles"][0]["position"] = [10**20, 0]  # Tick 11
+    lines[10]["observations"]["agent_02"]["visible_agents"] = [
+        {"agent_id": "agent_09", "position": [20, 3]}
+    ]
+    lines[10]["observations"]["agent_03"]["tick"] = 12
     (run_dir / "events.jsonl").write_text(
         "".join(json.dumps(line, separators=(",", ":")) + "\n" for line in lines), encoding="ascii"
     )
     run = load_run(run_dir)
 
-    frame = ReplaySource(run).frames[10]
+    frames = ReplaySource(run).frames
 
     for agent_id in ("agent_01", "agent_02"):
-        assert frame.visions[agent_id] == vision_from_observation(observation_at(run, 10, agent_id))
-        assert not frame.visions[agent_id].recorded
-    assert frame.visions["agent_03"].recorded
+        assert frames[10].visions[agent_id] == vision_from_observation(
+            observation_at(run, 10, agent_id)
+        )
+        assert not frames[10].visions[agent_id].recorded
+    assert frames[10].visions["agent_03"].recorded
+    for agent_id in ("agent_01", "agent_02", "agent_03"):
+        assert frames[11].visions[agent_id] == vision_from_observation(
+            observation_at(run, 11, agent_id)
+        )
+    assert frames[12].visions["agent_01"].recorded
+
+
+def test_recorded_observation_of_an_inactive_agent_is_ignored(
+    recorded: Path, tmp_path: Path
+) -> None:
+    """Tick을 ACTIVE로 시작하지 않은 Agent의 관측이 기록에 끼어 있어도 쓰지 않는다."""
+    run_dir = Path(shutil.copytree(recorded, tmp_path / "run"))
+    lines = read_lines(run_dir)
+    last = max(i for i, line in enumerate(lines) if "agent_02" in line["observations"])
+    later = last + 5  # agent_02가 이미 비활성인 Tick
+    forged = json.loads(json.dumps(lines[last]["observations"]["agent_02"]))
+    forged["tick"] = later + 1
+    lines[later]["observations"]["agent_02"] = forged
+    (run_dir / "events.jsonl").write_text(
+        "".join(json.dumps(line, separators=(",", ":")) + "\n" for line in lines), encoding="ascii"
+    )
+
+    frames = ReplaySource(load_run(run_dir)).frames
+
+    assert frames[later + 1].visions["agent_02"] == frames[last + 1].visions["agent_02"]
+    assert frames[later + 1].visions["agent_02"].tick == last + 1
 
 
 def test_unrecomputable_observation_is_left_out(
@@ -581,8 +689,11 @@ def observation_doc() -> dict[str, Any]:
     }
 
 
+GRID = GridMap(3, 3, ((TileType.EMPTY,) * 3,) * 3)
+
+
 def test_vision_from_dict_reads_recorded_observation() -> None:
-    vision = vision_from_dict("agent_01", observation_doc())
+    vision = vision_from_dict("agent_01", observation_doc(), grid=GRID, tick=3)
 
     assert vision == Vision(
         agent_id="agent_01",
@@ -613,6 +724,12 @@ def test_vision_from_dict_reads_recorded_observation() -> None:
         (("visible_resources", 0, "amount"), None),
         (("visible_agents", 0, "agent_id"), 2),
         (("visible_agents", 0, "position"), "1,1"),
+        (("self_state", "position"), [3, 0]),
+        (("self_state", "position"), [0, -1]),
+        (("visible_tiles", 0, "position"), [10**20, 0]),
+        (("visible_resources", 0, "position"), [0, 3]),
+        (("visible_agents", 0, "position"), [-1, 1]),
+        (("tick",), 4),
     ],
 )
 def test_vision_from_dict_rejects_malformed_values(
@@ -625,7 +742,7 @@ def test_vision_from_dict_rejects_malformed_values(
     target[path[-1]] = value
 
     with pytest.raises(ValueError):
-        vision_from_dict("agent_01", doc)
+        vision_from_dict("agent_01", doc, grid=GRID, tick=3)
 
 
 @pytest.mark.parametrize("key", ["tick", "self_state", "visible_tiles", "visible_resources"])
@@ -634,9 +751,9 @@ def test_vision_from_dict_rejects_missing_keys(key: str) -> None:
     del doc[key]
 
     with pytest.raises(ValueError, match=key):
-        vision_from_dict("agent_01", doc)
+        vision_from_dict("agent_01", doc, grid=GRID, tick=3)
     with pytest.raises(ValueError):
-        vision_from_dict("agent_01", ["not", "a", "dict"])
+        vision_from_dict("agent_01", ["not", "a", "dict"], grid=GRID, tick=3)
 
 
 # ---- 선택·보기·이벤트 ----

@@ -86,13 +86,18 @@ class PygameViewer:
         self.map_height = height * self.cell
         body = max(self.map_height, MIN_HEIGHT)
         pygame.display.init()
-        pygame.font.init()
-        self.screen = pygame.display.set_mode((self.map_width + PANEL_WIDTH, body + BAR_HEIGHT))
-        info = controller.source.info
-        pygame.display.set_caption(f"MAS Sandbox viewer - {info.mode} {ascii_text(info.name)}")
-        self.font = pygame.font.Font(None, 22)
-        self.small = pygame.font.Font(None, 19)
-        self.cell_font = pygame.font.Font(None, max(14, self.cell - 6))
+        try:
+            pygame.font.init()
+            self.screen = pygame.display.set_mode((self.map_width + PANEL_WIDTH, body + BAR_HEIGHT))
+            info = controller.source.info
+            pygame.display.set_caption(f"MAS Sandbox viewer - {info.mode} {ascii_text(info.name)}")
+            self.font = pygame.font.Font(None, 22)
+            self.small = pygame.font.Font(None, 19)
+            self.cell_font = pygame.font.Font(None, max(14, self.cell - 6))
+        except BaseException:
+            # `with`에 들어가기 전에 실패하면 `close()`가 불리지 않으므로 여기서 끝낸다.
+            self.close()
+            raise
         self.body_height = body
         self.clock = pygame.time.Clock()
 
@@ -193,7 +198,9 @@ class PygameViewer:
         for position, resource in resources.items():
             self._draw_resource(position, resource.type, resource.amount)
 
-        if vision is not None:
+        # 전체 보기에서는 지금 ACTIVE인 Agent의 시야만 칠한다. 소진·탈출한 Agent의 마지막 관측은
+        # 관측 모드에서만 보여 준다(낡은 시야가 지도에 계속 남지 않게).
+        if vision is not None and (observing or c.selected in frame.state.active_ids()):
             self._draw_vision(vision, hide_rest=observing)
 
         for agent_id, position in agents.items():
@@ -259,7 +266,7 @@ class PygameViewer:
         font = self.small if small else self.font
         line = ascii_text(text)[:120]
         limit = self.screen.get_width() - x - 10
-        while line and font.size(line)[0] > limit:
+        while len(line) > 1 and font.size(line)[0] > limit:
             line = line[:-2] + "~"
         self.screen.blit(font.render(line, True, color), (x, y))
         return y + font.get_linesize() + 1
@@ -342,7 +349,10 @@ class PygameViewer:
         if vision is None:
             return "View WORLD (no observation)"
         mode = "OBSERVATION" if c.observation_view else "WORLD"
-        text = f"View {mode} | vision = t{vision.tick} obs"
+        # 관측은 Tick 시작 시점이라 위 Pos·Energy(Tick 뒤 상태)와 다를 수 있어 관측 위치를
+        # 같이 쓴다.
+        at = vision.position
+        text = f"View {mode} | t{vision.tick} obs at ({at.x}, {at.y})"
         if c.source.info.mode == "replay":  # Live 관측은 늘 Runner가 만든 것이다.
             text += " (recorded)" if vision.recorded else " (recomputed)"
         return text

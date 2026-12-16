@@ -4,6 +4,7 @@
 끝까지 step하는 함수로 바꿔 끼운다.
 """
 
+import json
 import shutil
 import subprocess
 import sys
@@ -16,7 +17,7 @@ import pytest
 
 import mas_sandbox.viewer.pygame_viewer as viewer_module
 from mas_sandbox.cli import main
-from mas_sandbox.core.models import Position
+from mas_sandbox.core.models import Position, TileType
 from mas_sandbox.runner import EpisodeRunner
 from mas_sandbox.scenarios.config import ScenarioConfig, load_scenario_config
 from mas_sandbox.telemetry import RunRecorder
@@ -25,6 +26,7 @@ from mas_sandbox.viewer.controller import LiveSource, ReplaySource, ViewerContro
 from mas_sandbox.viewer.pygame_viewer import (
     LOOT,
     SUPPLY,
+    TILE_COLORS,
     PygameViewer,
     ascii_text,
 )
@@ -34,6 +36,16 @@ CONFIG = ROOT / "configs" / "resource_race.toml"
 NOW = datetime(2026, 12, 16, 9, 0, 0, tzinfo=UTC)
 SEED = 42
 RGG = ("random", "greedy", "greedy")
+
+
+class FakeClock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
 RUN_ARGS = ["run", "--config", str(CONFIG), "--seed", "42", "--policies", "random,greedy,greedy"]
 
 KEYS = [
@@ -163,25 +175,79 @@ def test_observation_view_hides_what_the_agent_does_not_see(config: ScenarioConf
     seen = [p for p in state.resources if p in vision.cells]
     assert hidden and seen
 
-    def pixel(viewer: PygameViewer, p: Position) -> tuple[int, int, int]:
-        color = viewer.screen.get_at(viewer._rect(p).center)
-        return (color.r, color.g, color.b)
+    grid = controller.frame.spec.grid
+    occupied = set(state.resources) | {a.position for a in state.agents}
+    empty = next(
+        Position(x, y)
+        for y in range(grid.height)
+        for x in range(grid.width)
+        if grid.tiles[y][x] is TileType.EMPTY
+        and Position(x, y) not in vision.cells
+        and Position(x, y) not in occupied
+    )
 
     with PygameViewer(controller) as viewer:
         viewer.draw()
         world = {p: pixel(viewer, p) for p in hidden}
         world_seen = {p: pixel(viewer, p) for p in seen}
         assert all(color in (SUPPLY, LOOT) for color in world.values())
-        empty = Position(19, 19)
         world_empty = pixel(viewer, empty)
+        assert world_empty == TILE_COLORS[TileType.EMPTY]
 
         controller.toggle_view()
         viewer.draw()
-        observed = {p: pixel(viewer, p) for p in hidden}
-        assert not any(color in (SUPPLY, LOOT) for color in observed.values())
-        assert sum(pixel(viewer, empty)) < sum(world_empty)
+        dark_empty = pixel(viewer, empty)
+        assert sum(dark_empty) < sum(world_empty)
+        # 시야 밖 자원·Agent 칸은 아무것도 없는 어두운 빈 칸과 똑같다(그렸다가 덮은 것이 아니다).
+        assert {p: pixel(viewer, p) for p in hidden} == dict.fromkeys(hidden, dark_empty)
+        others = [a.position for a in state.agents if a.position not in vision.cells]
+        assert others
+        assert [pixel(viewer, p) for p in others] == [dark_empty] * len(others)
         # 시야 안 칸은 두 모드에서 똑같이 그린다(전체 보기에도 시야 칠이 얹힌다).
         assert {p: pixel(viewer, p) for p in seen} == world_seen
+
+
+def pixel(viewer: PygameViewer, p: Position) -> tuple[int, int, int]:
+    color = viewer.screen.get_at(viewer._rect(p).center)
+    return (color.r, color.g, color.b)
+
+
+def test_world_view_drops_the_vision_of_an_inactive_agent(recorded: Path) -> None:
+    """소진·탈출한 Agent의 마지막 시야는 관측 모드에서만 칠하고 전체 보기에는 남기지 않는다."""
+    controller = ViewerController(ReplaySource(load_run(recorded)))
+    while not controller.ended:
+        controller.step()
+    state = controller.frame.state
+    assert "agent_01" not in state.active_ids()
+    vision = controller.vision()
+    assert vision is not None
+    grid = controller.frame.spec.grid
+    occupied = set(state.resources) | {a.position for a in state.agents}
+    cell = next(
+        p for p in sorted(vision.cells) if grid.tile_at(p) is TileType.EMPTY and p not in occupied
+    )
+
+    with PygameViewer(controller) as viewer:
+        viewer.draw()
+        assert pixel(viewer, cell) == TILE_COLORS[TileType.EMPTY]
+        assert viewer._view_text().startswith(f"View WORLD | t{vision.tick} obs at ")
+        controller.toggle_view()
+        viewer.draw()
+        assert pixel(viewer, cell) != TILE_COLORS[TileType.EMPTY]
+
+
+def test_failed_window_setup_closes_pygame(
+    config: ScenarioConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_window(*args: object, **kwargs: object) -> None:
+        raise pygame.error("No available video device")
+
+    monkeypatch.setattr(pygame.display, "set_mode", no_window)
+    with pytest.raises(pygame.error):
+        PygameViewer(ViewerController(LiveSource(config, SEED, RGG)))
+
+    assert not pygame.display.get_init()
+    assert not pygame.font.get_init()
 
 
 def test_keys_map_to_controller_commands(config: ScenarioConfig) -> None:
@@ -214,6 +280,19 @@ def test_keys_map_to_controller_commands(config: ScenarioConfig) -> None:
         assert controller.frame.tick == 0
         assert viewer.handle_key(pygame.K_a, "a")  # 모르는 키는 무시
         assert not viewer.handle_key(pygame.K_ESCAPE)
+
+
+def test_frame_once_advances_time_through_the_controller(config: ScenarioConfig) -> None:
+    clock = FakeClock()
+    controller = ViewerController(LiveSource(config, SEED, RGG), clock)
+    with PygameViewer(controller) as viewer:
+        post_key(pygame.K_SPACE, " ")
+        assert viewer.frame_once()
+        assert controller.playing and controller.frame.tick == 0
+        clock.now += 0.5  # 속도 5에서 2 Tick(0.4초)과 남는 0.1초. 이진수로 정확한 값을 쓴다
+        assert viewer.frame_once()
+
+    assert controller.frame.tick == 2
 
 
 @pytest.mark.parametrize("event", ["quit", "escape"])
@@ -297,18 +376,47 @@ def test_run_view_does_not_record_and_says_so(
         self.frame_once()
 
     monkeypatch.setattr(PygameViewer, "run", close_early)
+    monkeypatch.chdir(tmp_path)  # 기본 기록 위치 runs/가 생기는지 본다
 
-    assert main([*RUN_ARGS, "--view", "--out", str(tmp_path / "runs")]) == 0
+    assert main([*RUN_ARGS, "--view"]) == 0
 
     out = capsys.readouterr()
     assert "Viewer 종료 · tick 3/200에서 닫았다 (에피소드가 끝나지 않았다)" in out.out
     assert "--view는 실행 기록을 남기지 않는다" in out.err
-    assert not (tmp_path / "runs").exists()
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "extra", [["--out", "x"], ["--record-observations"], ["--no-record-observations"]]
+)
+def test_run_view_rejects_recording_options(
+    extra: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main([*RUN_ARGS, "--view", *extra]) == 2
+    assert "--out·--record-observations와 함께 쓸 수 없다" in capsys.readouterr().err
+
+
+def test_run_view_uses_policy_seed_and_max_ticks(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    extra = ["--policy-seed", "7", "--max-ticks", "60", "--no-record"]
+    assert main([*RUN_ARGS, *extra]) == 0
+    headless = capsys.readouterr().out
+    assert "정책 시드 7" in headless and "Tick 60/60" in headless
+    monkeypatch.setattr(PygameViewer, "run", step_through)
+
+    assert main([*RUN_ARGS, *extra, "--view"]) == 0
+
+    assert capsys.readouterr().out == headless
 
 
 def test_run_view_errors(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    def unexpected(self: PygameViewer, fps: int = 60) -> None:
+        raise AssertionError("창을 열면 안 되는 명령이 이벤트 루프에 들어갔다")
+
+    monkeypatch.setattr(PygameViewer, "run", unexpected)  # 회귀가 나도 멈추지 않고 실패한다
     with pytest.raises(SystemExit) as exc:
         main([*RUN_ARGS, "--view", "--headless"])
     assert exc.value.code == 2
@@ -343,6 +451,34 @@ def test_replay_view_plays_without_verifying_or_touching_files(
     assert "Viewer 종료" in out and "Tick 140" in out and "검증하지 않았다" in out
     assert "검증 통과" not in out
     assert {p.name: p.read_bytes() for p in run_dir.iterdir()} == before
+
+
+def test_replay_view_plays_records_that_fail_verification(
+    recorded: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """보기(DD-21)는 검증하지 않는다. 검증에 실패하는 기록, 엔진 버전이 다른 기록도 재생한다."""
+    run_dir = Path(shutil.copytree(recorded, tmp_path / "run"))
+    lines = (run_dir / "events.jsonl").read_text(encoding="ascii").splitlines()
+    tampered = json.loads(lines[29])
+    tampered["agents"][0]["outcome"] = "BLOCKED_WALL"  # Tick 30의 판정만 바꾼다
+    tampered["observations"]["agent_01"]["visible_tiles"][0]["position"] = [10**20, 0]
+    lines[29] = json.dumps(tampered, separators=(",", ":"))
+    (run_dir / "events.jsonl").write_text("\n".join(lines) + "\n", encoding="ascii")
+    manifest = json.loads((run_dir / "manifest.json").read_text(encoding="ascii"))
+    manifest["engine_version"] = "0.0.1"
+    (run_dir / "manifest.json").write_text(json.dumps(manifest), encoding="ascii")
+    assert main(["replay", str(run_dir)]) == 1  # 검증은 불일치
+    capsys.readouterr()
+    monkeypatch.setattr(PygameViewer, "run", step_through)
+
+    assert main(["replay", str(run_dir), "--view"]) == 0
+
+    out = capsys.readouterr()
+    assert "Tick 140 · Viewer 종료" in out.out
+    assert out.err == ""
 
 
 def test_replay_view_errors(
