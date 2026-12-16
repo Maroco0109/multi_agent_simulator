@@ -23,6 +23,7 @@ from mas_sandbox.policies.base import (
     check_metadata,
 )
 from mas_sandbox.policies.greedy import (
+    AdaptiveFM,
     FrontierGreedy,
     FrontierMemoryGreedy,
     GreedyPolicy,
@@ -53,6 +54,7 @@ __all__ = [
 
 _FACTORIES: Mapping[str, Callable[..., AgentPolicy]] = MappingProxyType(
     {
+        "adaptive_fm": AdaptiveFM,
         "random": RandomPolicy,
         "planner": PlannerPolicy,
         "planner_off": StatelessPlanner,

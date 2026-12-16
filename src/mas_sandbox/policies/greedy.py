@@ -19,6 +19,7 @@
 
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import Mapping
 from typing import ClassVar, Final
 
@@ -136,26 +137,34 @@ class GreedyPolicy:
 
         if target is None:
             if self.explore:
-                tree = bfs_tree((self._floor - occupied).__contains__, here)
-                frontier = [
-                    p
-                    for p in tree.distance
-                    if p != here
-                    and any(
-                        observation.in_bounds(q := p.moved(d)) and q not in self._seen
-                        for d in Direction
-                    )
-                ]
-                target, rule, kind = tree.nearest(frontier), 5, "FRONTIER"
-            if target is None:
-                return self._wander(observation, self._rng)
+                return self._frontier(observation, occupied, self._rng)
+            return self._wander(observation, self._rng)
 
         reason = f"rule{rule} {kind} ({target.x},{target.y}) d={tree.distance[target]}"
         if target == here:
             action = Action.extract() if kind == "EXIT" else Action.collect()
             return PolicyDecision(action, reason)
         path = tree.path_to(target)
-        assert path is not None  # nearest()가 닿을 수 있는 목표만 돌려준다.
+        assert path is not None
+        return PolicyDecision(Action.move(_direction_to(here, path[1])), reason)
+
+    def _frontier(
+        self, obs: Observation, occupied: set[Position], rng: DeterministicRng
+    ) -> PolicyDecision:
+        here = obs.self_position()
+        tree = bfs_tree((self._floor - occupied).__contains__, here)
+        frontier = [
+            p
+            for p in tree.distance
+            if p != here
+            and any(obs.in_bounds(q := p.moved(d)) and q not in self._seen for d in Direction)
+        ]
+        target = tree.nearest(frontier)
+        if target is None:
+            return self._wander(obs, rng)
+        path = tree.path_to(target)
+        assert path is not None
+        reason = f"rule5 FRONTIER ({target.x},{target.y}) d={tree.distance[target]}"
         return PolicyDecision(Action.move(_direction_to(here, path[1])), reason)
 
     @staticmethod
@@ -181,3 +190,65 @@ class FrontierGreedy(GreedyPolicy):
 class FrontierMemoryGreedy(FrontierGreedy):
     policy_id = "frontier_memory_greedy"
     remember_exits = True
+
+
+class AdaptiveFM(FrontierMemoryGreedy):
+    """Choose a frontier by path length, new neighbors and visible competitors."""
+
+    policy_id = "adaptive_fm"
+
+    def __init__(
+        self,
+        *,
+        low_energy: int = 30,
+        return_loot: int = 3,
+        critical_energy: int = 20,
+        exploration_weight: int = 0,
+        contention_weight: int = 0,
+    ) -> None:
+        super().__init__(
+            low_energy=low_energy, return_loot=return_loot, critical_energy=critical_energy
+        )
+        self.gain = _check_threshold("exploration_weight", exploration_weight)
+        self.cost = _check_threshold("contention_weight", contention_weight)
+        if max(self.gain, self.cost) > 4:
+            raise ValueError("frontier weights must be between 0 and 4")
+
+    @property
+    def params(self) -> Mapping[str, MetadataValue]:
+        return {**super().params, "exploration_weight": self.gain, "contention_weight": self.cost}
+
+    def _frontier(
+        self, obs: Observation, occupied: set[Position], rng: DeterministicRng
+    ) -> PolicyDecision:
+        here = obs.self_position()
+        visited = occupied | {here}
+        queue = deque([(here, 0, here)])
+        best: tuple[int, int, int, int, Position] | None = None
+        while queue:
+            p, distance, first = queue.popleft()
+            # Every reachable frontier has at least one known predecessor.
+            if best is not None and distance - 3 * self.gain > best[0]:
+                break
+            unknown = 0
+            for direction in Direction:
+                q = p.moved(direction)
+                if q in visited:
+                    continue
+                if q in self._floor:
+                    visited.add(q)
+                    queue.append((q, distance + 1, q if p == here else first))
+                elif q not in self._seen and obs.in_bounds(q):
+                    unknown += 1
+            if unknown and distance:
+                rivals = sum(abs(a.x - p.x) + abs(a.y - p.y) <= distance for a in occupied)
+                cost = distance - self.gain * unknown + self.cost * rivals
+                key = (cost, distance, p.y, p.x, first)
+                if best is None or key < best:
+                    best = key
+        if best is None:
+            return self._wander(obs, rng)
+        _, distance, y, x, first = best
+        return PolicyDecision(
+            Action.move(_direction_to(here, first)), f"rule5 FRONTIER ({x},{y}) d={distance}"
+        )
