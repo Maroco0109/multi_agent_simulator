@@ -732,6 +732,41 @@ def test_on_start_error_is_not_reported_as_episode_error(tiny: ScenarioConfig) -
         runner.step()
 
 
+def test_start_calls_on_start_once_before_any_tick(tiny: ScenarioConfig) -> None:
+    """`start()`는 `on_start`만 부르고 Tick을 진행하지 않는다. 다시 불러도, 이어서 `step()`해도
+    `on_start`는 한 번이다(F08 CLI가 기록 시작을 Tick 진행과 따로 한다)."""
+    listener = RecordingListener()
+    runner = EpisodeRunner(tiny, 1, RRR, listeners=[listener])
+
+    runner.start()
+    runner.start()
+    assert listener.events == [("start", 0)]
+    assert runner.state.tick == 0 and not runner.done
+
+    result = runner.run()
+    assert [e for e in listener.events if e[0] == "start"] == [("start", 0)]
+    assert result.checksums == EpisodeRunner(tiny, 1, RRR).run().checksums
+    runner.start()  # 끝난 Runner에서도 아무것도 하지 않는다
+    assert listener.events[-1] == ("end", result.ticks_run)
+
+
+def test_failed_start_leaves_runner_failed(tiny: ScenarioConfig) -> None:
+    class RefusesStart(RecordingListener):
+        def on_start(self, runner: EpisodeRunner) -> None:
+            raise FileExistsError("runs/x")
+
+    listener = RefusesStart()
+    runner = EpisodeRunner(tiny, 1, RRR, listeners=[listener])
+
+    with pytest.raises(FileExistsError):
+        runner.start()
+    assert listener.events == []
+    with pytest.raises(RuntimeError, match="실패한 에피소드"):
+        runner.start()
+    with pytest.raises(RuntimeError, match="실패한 에피소드"):
+        runner.step()
+
+
 def test_failed_on_start_is_reported_only_to_listeners_already_started(
     tiny: ScenarioConfig,
 ) -> None:

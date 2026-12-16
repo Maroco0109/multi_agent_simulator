@@ -15,7 +15,9 @@
 
 리스너 호출 시점:
 - `on_start(runner)`: 첫 `step()`이 Tick을 처리하기 전에 한 번. `run()` 없이 `step()`만 부르는
-  Viewer(F11)에서도 같다. 한 리스너의 `on_start`가 실패하면 앞서 시작한 리스너에만
+  Viewer(F11)에서도 같다. `start()`를 먼저 부르면 그때 부르고 첫 `step()`은 다시 부르지 않는다.
+  CLI는 `start()`를 따로 불러 기록 디렉터리 충돌(종료 코드 2)을 실행 실패(1)와 구분한다(F08).
+  한 리스너의 `on_start`가 실패하면 앞서 시작한 리스너에만
   `on_error(error, 0)`로 알리고 다시 던진다. 실패한 리스너 자신에게는 알리지 않는다. 시작하지 못한
   기록기가 이미 있던 디렉터리에 실패 기록을 쓰면 안 되기 때문이다(F08 T-F08-03).
 - `on_tick(frame)`: Tick마다. 상태 갱신 전이라 `runner.state`는 아직 Tick 시작 상태다.
@@ -266,6 +268,19 @@ class EpisodeRunner:
         """끝난 에피소드의 요약. 끝나기 전에는 `None`."""
         return self._result
 
+    def start(self) -> None:
+        """리스너의 `on_start`를 부른다. 이미 시작했으면 아무것도 하지 않는다.
+
+        첫 `step()`이 알아서 부르므로 보통은 부를 필요가 없다. 시작 실패를 Tick 진행 중 실패와
+        구분해야 할 때(CLI의 기록 디렉터리 충돌) 먼저 부른다. 실패하면 Runner는 실패 상태가 되고,
+        실패한 Runner에서 부르면 `RuntimeError`다.
+        """
+        if self._failed:
+            raise RuntimeError("앞서 실패한 에피소드는 다시 시작할 수 없다")
+        if not self._started:
+            self._started = True
+            self._start_listeners()
+
     def step(self) -> TickFrame:
         """Tick 하나를 진행한다.
 
@@ -284,10 +299,7 @@ class EpisodeRunner:
             self._in_step = False
 
     def _step(self) -> TickFrame:
-        if not self._started:
-            self._started = True
-            self._start_listeners()
-
+        self.start()
         try:
             observations = build_all(self.spec, self._state, self.public_rules)
             decisions: list[AgentDecisionRecord] = []

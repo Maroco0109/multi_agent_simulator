@@ -151,6 +151,7 @@ TOML을 표준 라이브러리 `tomllib`로 읽고, frozen dataclass와 수동 �
 
 **DD-22 run_id와 디렉터리 — 채택**
 단일 실행: `runs/<UTC YYYYMMDD-HHMMSS>_<scenario>_s<seed>/`. 이미 있으면 덮어쓰지 않고 오류(종료 코드 2)를 낸다. 실험: `runs/exp_<name>_<UTC 시각>/episodes/<lineup_id>-r<rotation>-s<seed>/`이고 실험 디렉터리가 이미 있으면 같은 오류다. 시각이 초 단위라서 같은 실행을 연달아 하는 테스트는 `--out`을 서로 다르게 주거나 `make_run_id(now=...)`에 시각을 주입한다.
+F08 구현에서 더한 것: 디렉터리는 Runner의 `on_start`에서 만들지만, CLI는 Tick을 진행하기 전에 `EpisodeRunner.start()`를 따로 불러 `FileExistsError`만 종료 코드 2로 바꾼다. 그 밖의 시작 실패(권한, `--out`이 파일 등)는 실행 실패와 같은 1이다. 입력 오류(정책 수·설정 등)는 Runner를 만드는 단계에서 끝나 디렉터리가 생기지 않는다. 시작하지 못한 기록기는 `on_error`를 받지 않으므로(F07 리스너 계약) 이미 있던 디렉터리의 내용은 바뀌지 않는다. run_id의 시나리오 이름은 `[a-z0-9_]+`만 받는다(경로 구분자가 디렉터리 이름에 들어가지 않게).
 (영향: F08, F09)
 
 **DD-23 손상된 로그 — 채택**
