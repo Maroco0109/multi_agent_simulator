@@ -234,3 +234,129 @@ def test_setup_failure_that_is_not_an_input_error_exits_one(
 
     assert main(RUN) == 1
     assert "준비 중 오류: RuntimeError: reset bug" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("flag", "value"),
+    [
+        ("--llm-budget", "201"),
+        ("--llm-budget", "-1"),
+        ("--llm-interval", "0"),
+        ("--llm-interval", "201"),
+        ("--llm-timeout", "0"),
+        ("--llm-timeout", "121"),
+        ("--llm-mode", "unknown"),
+        ("--llm-fallback", "unknown"),
+    ],
+)
+def test_llm_options_reject_invalid_values(flag: str, value: str) -> None:
+    assert exit_code([*RUN, flag, value, "--no-record"]) == 2
+
+
+def test_llm_default_params_and_non_llm_lineup(in_repo: None) -> None:
+    args = cli_module.build_parser().parse_args([*RUN[:-1], "llm,greedy,greedy", "--no-record"])
+    _, runner, _ = cli_module._load(args)
+    assert runner.policy_params == {
+        "llm": {
+            "model": "mock",
+            "mode": "goal",
+            "budget": 8,
+            "interval": 20,
+            "timeout": 30,
+            "fallback": "planner",
+        }
+    }
+    args = cli_module.build_parser().parse_args([*RUN, "--no-record"])
+    _, runner, _ = cli_module._load(args)
+    assert runner.policy_params == {}
+
+
+def test_llm_recorded_run_prints_usage_and_saves_params(
+    in_repo: None, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import json
+
+    assert (
+        main(
+            [
+                *RUN[:-1],
+                "llm,greedy,greedy",
+                "--max-ticks",
+                "3",
+                "--llm-mode",
+                "tick",
+                "--llm-budget",
+                "1",
+                "--llm-interval",
+                "2",
+                "--llm-timeout",
+                "5",
+                "--llm-fallback",
+                "wait",
+            ]
+        )
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert re.search(
+        r"LLM \S+ · calls=1 · failures=0 · budget_skips=2 · input_tokens=\d+ · output_tokens=\d+",
+        out,
+    )
+    (run_dir,) = (tmp_path / "runs").iterdir()
+    manifest = json.loads((run_dir / "manifest.json").read_text())
+    assert manifest["lineup"][0]["params"] == {
+        "model": "mock",
+        "mode": "tick",
+        "budget": 1,
+        "interval": 2,
+        "timeout": 5,
+        "fallback": "wait",
+    }
+
+
+def test_llm_live_run_receives_params(
+    in_repo: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from mas_sandbox.viewer.controller import LiveSource, ViewerController
+
+    seen: list[dict[str, object]] = []
+
+    def viewer(controller: ViewerController) -> None:
+        assert isinstance(controller.source, LiveSource)
+        seen.append(dict(controller.source.runner.policy_params["llm"]))
+
+    monkeypatch.setattr(cli_module, "_load_viewer", lambda prog: viewer)
+    assert (
+        main(
+            [
+                *RUN[:-1],
+                "llm,greedy,greedy",
+                "--view",
+                "--no-record",
+                "--llm-model",
+                "mock",
+                "--llm-mode",
+                "event",
+                "--llm-budget",
+                "0",
+                "--llm-interval",
+                "4",
+                "--llm-timeout",
+                "6",
+                "--llm-fallback",
+                "greedy",
+            ]
+        )
+        == 0
+    )
+    assert seen == [
+        {
+            "model": "mock",
+            "mode": "event",
+            "budget": 0,
+            "interval": 4,
+            "timeout": 6,
+            "fallback": "greedy",
+        }
+    ]
