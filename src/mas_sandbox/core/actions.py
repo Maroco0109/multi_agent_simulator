@@ -2,8 +2,8 @@
 
 - `Action.from_dict()`는 Phase 5 LLM 응답 파싱에도 다시 쓰이므로 알 수 없는 키·타입·방향을
   모두 `ActionParseError`로 거절한다. 대소문자도 구분한다(`"move"`는 오류).
-- `precondition_failure()`는 엔진(`resolver.WorldView`)과 관측(F04)이 같이 쓰는 유일한 정적
-  판정 함수다. 엔진 쪽에만 조건을 더하면 "legal_actions 안의 행동은 SUCCESS 또는
+- `precondition_failure()`는 엔진(`resolver.WorldView`)과 관측(F04, `legal_actions()`)이 같이
+  쓰는 유일한 정적 판정 함수다. 엔진 쪽에만 조건을 더하면 "legal_actions 안의 행동은 SUCCESS 또는
   COLLISION_LOST로만 끝난다"는 DD-09의 보장이 깨지므로, 조건은 반드시 이 함수에 넣는다.
 """
 
@@ -192,3 +192,14 @@ def precondition_failure(view: LocalView, action: Action) -> Outcome | None:
             return None
         case ActionType.WAIT:
             return None
+
+
+def legal_actions(view: LocalView) -> tuple[Action, ...]:
+    """`CANDIDATE_ACTIONS` 중 `precondition_failure()`를 통과하는 행동을 같은 순서로(DD-09).
+
+    관측(F04)은 관측 뷰로 이 함수를 불러 `Observation.legal_actions`를 만든다. 후보와 판정과
+    순서를 한 모듈에 두어, 후보를 바꿀 때 legal_actions가 따로 놀지 않게 한다.
+    """
+    return tuple(
+        action for action in CANDIDATE_ACTIONS if precondition_failure(view, action) is None
+    )
