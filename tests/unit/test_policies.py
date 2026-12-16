@@ -553,7 +553,10 @@ def test_registry_lists_policies() -> None:
         "frontier_memory_greedy",
         "greedy",
         "memory_greedy",
+        "planner",
+        "planner_off",
         "random",
+        "utility",
     )
     assert policy_param_names("random") == ()
     assert policy_param_names("greedy") == ("low_energy", "return_loot", "critical_energy")
@@ -583,8 +586,8 @@ def test_make_policy_builds_new_instances() -> None:
 
 
 def test_unknown_policy_lists_available() -> None:
-    with pytest.raises(PolicyConfigError, match="planner") as excinfo:
-        make_policy("planner")
+    with pytest.raises(PolicyConfigError, match="unknown_policy") as excinfo:
+        make_policy("unknown_policy")
 
     assert ", ".join(available_policies()) in str(excinfo.value)
     assert isinstance(excinfo.value, ValueError)  # CLI(F07)가 종료 코드 2로 바꾼다

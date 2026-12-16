@@ -29,7 +29,9 @@ from mas_sandbox.policies.greedy import (
     MemoryGreedy,
 )
 from mas_sandbox.policies.pathfinding import BfsTree, bfs_path, bfs_tree
+from mas_sandbox.policies.planner import PlannerPolicy, StatelessPlanner
 from mas_sandbox.policies.random_policy import RandomPolicy
+from mas_sandbox.policies.utility import UtilityPolicy
 
 __all__ = [
     "METADATA_INT_LIMIT",
@@ -52,6 +54,9 @@ __all__ = [
 _FACTORIES: Mapping[str, Callable[..., AgentPolicy]] = MappingProxyType(
     {
         "random": RandomPolicy,
+        "planner": PlannerPolicy,
+        "planner_off": StatelessPlanner,
+        "utility": UtilityPolicy,
         "greedy": GreedyPolicy,
         "memory_greedy": MemoryGreedy,
         "frontier_greedy": FrontierGreedy,
