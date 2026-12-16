@@ -7,7 +7,8 @@
   않는다.
 
 `passable`은 유한한 칸 집합에서만 참이어야 한다(BFS가 그 집합을 다 돌면 끝난다). 시작 칸은
-`passable`과 무관하게 출발점이 되고, 목표 칸은 `passable`이 참이어야 닿을 수 있다.
+`passable`과 무관하게 출발점이 되고, 목표 칸은 `passable`이 참이어야 닿을 수 있다(시작 칸이
+목표이면 `passable`과 무관하게 거리 0으로 닿는다).
 """
 
 from __future__ import annotations

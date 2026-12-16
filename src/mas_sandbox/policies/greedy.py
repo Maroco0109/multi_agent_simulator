@@ -53,7 +53,9 @@ class GreedyPolicy:
     policy_id: Final = "greedy"
     version: Final = "1"
 
-    def __init__(self, *, low_energy: int = 30, return_loot: int = 3, critical_energy: int = 20):
+    def __init__(
+        self, *, low_energy: int = 30, return_loot: int = 3, critical_energy: int = 20
+    ) -> None:
         self._low_energy = _check_threshold("low_energy", low_energy)
         self._return_loot = _check_threshold("return_loot", return_loot)
         self._critical_energy = _check_threshold("critical_energy", critical_energy)

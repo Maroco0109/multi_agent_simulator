@@ -1,5 +1,8 @@
 """F06 인수 테스트 T-F06-02~04: RandomPolicy, GreedyPolicy 규칙, 등록표."""
 
+import copy
+import dataclasses
+import pickle
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 
@@ -146,14 +149,36 @@ def test_decide_before_reset_raises(policy: AgentPolicy) -> None:
         policy.decide(observe(me_at(5, 5)))
 
 
-def test_decision_metadata_is_read_only_copy() -> None:
+def test_decision_metadata_is_a_copy() -> None:
     source: dict[str, str | int | bool] = {"rule": 3}
     decision = PolicyDecision(Action.wait(), metadata=source)
     source["rule"] = 5
 
     assert decision.metadata == {"rule": 3}
-    with pytest.raises(TypeError):
-        decision.metadata["rule"] = 1  # type: ignore[index]
+
+
+def test_decision_survives_pickle_deepcopy_asdict() -> None:
+    """F07·F08이 결정을 복사·직렬화할 수 있다(MappingProxyType이면 셋 다 TypeError)."""
+    decision = PolicyDecision(Action.move(E), "rule3 LOOT (1,2) d=1", {"rule": 3, "ok": True})
+
+    assert pickle.loads(pickle.dumps(decision)) == decision
+    assert copy.deepcopy(decision) == decision
+    assert dataclasses.asdict(decision)["metadata"] == {"rule": 3, "ok": True}
+
+
+@pytest.mark.parametrize(
+    ("metadata", "message"),
+    [
+        ({"p": 0.5}, r"metadata\['p'\]는 str·int·bool"),
+        ({"xs": [1]}, r"metadata\['xs'\]는 str·int·bool"),
+        ({"none": None}, r"metadata\['none'\]는 str·int·bool"),
+        ({1: "a"}, "metadata 키는 str"),
+    ],
+)
+def test_decision_metadata_types_are_checked(metadata: dict[object, object], message: str) -> None:
+    """기록(F08) 단계가 아니라 decide() 안에서 오류가 나야 Runner가 POLICY_ERROR로 처리한다."""
+    with pytest.raises(TypeError, match=message):
+        PolicyDecision(Action.wait(), metadata=metadata)  # type: ignore[arg-type]
 
 
 # T-F06-02 RandomPolicy ----------------------------------------------------------
@@ -423,7 +448,9 @@ def test_other_agent_is_routed_around() -> None:
 
     decision = decide(greedy(), obs)
 
-    assert decision.action in {Action.move(N), Action.move(S)}
+    # 거리 4 경로는 위·아래 둘이지만 N·E·S·W 순 확장과 먼저 발견한 부모 유지로 위쪽이다:
+    # (10,9) → (11,9) → (12,9) → (12,10).
+    assert decision.action == Action.move(N)
     assert decision.reason_summary == "rule3 LOOT (12,10) d=4"
 
 

@@ -161,25 +161,48 @@ MUTABLE_FACTORIES = frozenset(
     {"list", "dict", "set", "bytearray", "defaultdict", "Counter", "deque", "OrderedDict"}
 )
 MUTABLE_NODES = (ast.List, ast.Dict, ast.Set, ast.ListComp, ast.DictComp, ast.SetComp)
+SHARED_CACHE_DECORATORS = frozenset({"cache", "lru_cache"})  # 인스턴스를 넘어 결과를 공유한다
+
+
+def _name_of(node: ast.expr) -> str:
+    if isinstance(node, ast.Call):
+        node = node.func
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    return ""
 
 
 def _is_mutable_value(node: ast.expr | None) -> bool:
     if isinstance(node, MUTABLE_NODES):
         return True
-    if isinstance(node, ast.Call):
-        func = node.func
-        name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", "")
-        return name in MUTABLE_FACTORIES
-    return False
+    return isinstance(node, ast.Call) and _name_of(node) in MUTABLE_FACTORIES
+
+
+def _child_blocks(stmt: ast.stmt) -> list[list[ast.stmt]]:
+    """함수·클래스가 아닌 복합문(if·try·with·for·while)의 하위 문장 목록."""
+    if isinstance(stmt, ast.If | ast.For | ast.AsyncFor | ast.While):
+        return [stmt.body, stmt.orelse]
+    if isinstance(stmt, ast.With | ast.AsyncWith):
+        return [stmt.body]
+    if isinstance(stmt, ast.Try | ast.TryStar):
+        return [stmt.body, *(h.body for h in stmt.handlers), stmt.orelse, stmt.finalbody]
+    return []
 
 
 def _shared_mutable_assignments(body: list[ast.stmt], where: str) -> list[str]:
-    """모듈·클래스 본문(함수 밖)에서 가변 컨테이너를 만드는 대입. 중첩 클래스도 본다."""
+    """모듈·클래스 본문(함수 밖)에서 가변 컨테이너를 만드는 대입.
+
+    중첩 클래스와 if·try·with 같은 복합문 안도 본다(함수 본문은 지역 변수라 보지 않는다).
+    """
     found: list[str] = []
     for stmt in body:
         if isinstance(stmt, ast.ClassDef):
             found.extend(_shared_mutable_assignments(stmt.body, f"{where}.{stmt.name}"))
             continue
+        for block in _child_blocks(stmt):
+            found.extend(_shared_mutable_assignments(block, where))
         targets: list[ast.expr]
         value: ast.expr | None
         if isinstance(stmt, ast.Assign):
@@ -195,9 +218,24 @@ def _shared_mutable_assignments(body: list[ast.stmt], where: str) -> list[str]:
     return found
 
 
+def _is_class_object(node: ast.expr, class_names: frozenset[str]) -> bool:
+    """`ClassName`, `type(self)`, `self.__class__`처럼 클래스 객체를 가리키는 식인가."""
+    if isinstance(node, ast.Name):
+        return node.id in class_names
+    if isinstance(node, ast.Call):
+        return isinstance(node.func, ast.Name) and node.func.id == "type"
+    return isinstance(node, ast.Attribute) and node.attr == "__class__"
+
+
 def isolation_violations(source: str, where: str = "<src>") -> list[str]:
-    """DD-30 위반: `random` 모듈 사용, `global`·`nonlocal`, 공유되는 가변 컨테이너."""
+    """DD-30 위반을 찾는다.
+
+    `random` 모듈 import·사용, `global`·`nonlocal`, 공유되는 가변 컨테이너(모듈·클래스 수준 대입,
+    가변 기본 인자), 클래스 속성 대입(`ClassName.x = …`, `type(self).x = …`), 인스턴스를 넘어
+    결과를 공유하는 `functools.cache`·`lru_cache`.
+    """
     tree = ast.parse(source)
+    class_names = frozenset(n.name for n in ast.walk(tree) if isinstance(n, ast.ClassDef))
     found: list[str] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -216,6 +254,23 @@ def isolation_violations(source: str, where: str = "<src>") -> list[str]:
             found.append(f"{where}:{node.lineno} random.{node.attr}")
         elif isinstance(node, ast.Global | ast.Nonlocal):
             found.append(f"{where}:{node.lineno} {type(node).__name__.lower()}")
+        elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda):
+            defaults = [*node.args.defaults, *node.args.kw_defaults]
+            if any(_is_mutable_value(d) for d in defaults):
+                found.append(f"{where}:{node.lineno} mutable default")
+            if not isinstance(node, ast.Lambda):
+                found.extend(
+                    f"{where}:{node.lineno} @{_name_of(d)}"
+                    for d in node.decorator_list
+                    if _name_of(d) in SHARED_CACHE_DECORATORS
+                )
+        elif isinstance(node, ast.Assign | ast.AugAssign | ast.AnnAssign):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            found.extend(
+                f"{where}:{node.lineno} class attribute {t.attr}"
+                for t in targets
+                if isinstance(t, ast.Attribute) and _is_class_object(t.value, class_names)
+            )
     found.extend(_shared_mutable_assignments(tree.body, where))
     return found
 
@@ -235,32 +290,61 @@ def test_isolation_checker_detects_violations() -> None:
         [
             "import random",
             "from random import choice",
+            "from functools import cache, cached_property",
             "CACHE = {}",
             "SEEN: list[int] = list()",
             "OK = frozenset({1})",
             "__all__ = ['x']",
+            "try:",
+            "    HIDDEN = []",
+            "except ImportError:",
+            "    pass",
             "class P:",
             "    memory = []",
             "    policy_id = 'p'",
+            "    if True:",
+            "        branch = set()",
             "    class Inner:",
             "        table = {k: 1 for k in 'ab'}",
-            "    def decide(self):",
+            "    def __init__(self, *, seen=set(), limit=3):",
+            "        self.limit = limit",  # 인스턴스 속성은 괜찮다
+            "    def decide(self, obs, buf=[]):",
             "        global CACHE",
             "        local = []",  # 함수 안 지역 변수는 괜찮다
+            "        P.last = obs",
+            "        type(self).count += 1",
+            "        self.__class__.first = obs",
             "        return random.choice(local)",
+            "    @cache",
+            "    def plan(self): ...",
+            "    @functools.lru_cache(maxsize=None)",
+            "    def plan2(self): ...",
+            "    @cached_property",  # 인스턴스마다 따로 저장되므로 괜찮다
+            "    def view(self): ...",
         ]
     )
 
-    assert isolation_violations(source) == [
-        "<src>:1 import random",
-        "<src>:2 from random import",
-        "<src>:13 global",
-        "<src>:15 random.choice",
-        "<src>:3 CACHE",
-        "<src>:4 SEEN",
-        "<src>.P:8 memory",
-        "<src>.P.Inner:11 table",
-    ]
+    assert sorted(isolation_violations(source)) == sorted(
+        [
+            "<src>:1 import random",
+            "<src>:2 from random import",
+            "<src>:4 CACHE",
+            "<src>:5 SEEN",
+            "<src>:9 HIDDEN",
+            "<src>.P:13 memory",
+            "<src>.P:16 branch",
+            "<src>.P.Inner:18 table",
+            "<src>:19 mutable default",
+            "<src>:21 mutable default",
+            "<src>:22 global",
+            "<src>:24 class attribute last",
+            "<src>:25 class attribute count",
+            "<src>:26 class attribute first",
+            "<src>:27 random.choice",
+            "<src>:29 @cache",
+            "<src>:31 @lru_cache",
+        ]
+    )
 
 
 TILES = {".": TileType.EMPTY, "#": TileType.WALL, "X": TileType.EXIT}
