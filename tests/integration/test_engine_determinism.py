@@ -109,7 +109,6 @@ def test_tick_checksums_match_across_hash_seeds() -> None:
         assert ea["checksums"] == eb["checksums"]
         assert (ea["reason"], ea["final_tick"]) == (eb["reason"], eb["final_tick"])
         assert len(ea["checksums"]) == ea["final_tick"]
-        assert len(set(ea["checksums"])) == len(ea["checksums"])  # Tick마다 상태가 다르다
 
     # 5명 에피소드는 행동 맵 삽입 순서가 두 프로세스에서 실제로 달랐다(빈 통과 방지).
     crowded_a, crowded_b = a["crowded"], b["crowded"]

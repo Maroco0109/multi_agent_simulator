@@ -42,6 +42,8 @@ class Coverage:
     def __init__(self) -> None:
         self.outcomes = Counter[Outcome]()
         self.final_statuses = Counter[AgentStatus]()
+        # 이 Tick에 ACTIVE에서 비활성으로 바뀐 횟수. 처음부터 비활성인 Agent는 세지 않는다.
+        self.transitions = Counter[AgentStatus]()
         self.reasons = Counter[str]()
         self.removed = 0
         self.decreased = 0
@@ -92,8 +94,11 @@ def check_tick(
         dist = abs(cur.position.x - prev.position.x) + abs(cur.position.y - prev.position.y)
         assert dist == (1 if r.applied.type is ActionType.MOVE else 0)
         # 상태 전환(DD-03).
+        if cur.status is not ACTIVE:
+            cov.transitions[cur.status] += 1
+        # 적용된 EXTRACT(= 성공)와 EXTRACTED 전환은 서로를 함의한다.
+        assert (cur.status is AgentStatus.EXTRACTED) == (r.applied.type is ActionType.EXTRACT)
         if cur.status is AgentStatus.EXTRACTED:
-            assert r.applied.type is ActionType.EXTRACT
             assert grid.tile_at(prev.position) is TileType.EXIT
             assert cur.energy == prev.energy
         elif r.collected is ResourceType.SUPPLY:
@@ -218,8 +223,8 @@ def test_invariants_on_draft_map() -> None:
 
     assert cov.ticks > 4000
     assert cov.reasons["MAX_TICKS"] == 25 and cov.reasons["ALL_INACTIVE"] > 0
-    assert cov.final_statuses[AgentStatus.TIMED_OUT] > 0
-    assert cov.final_statuses[AgentStatus.EXHAUSTED] > 0
+    assert cov.transitions[AgentStatus.TIMED_OUT] > 0
+    assert cov.transitions[AgentStatus.EXHAUSTED] > 0
     assert cov.removed > 0
     # 초안 맵은 시작점이 서로 멀어 점유·충돌이 드물고, 시작 칸에 자원이 없어 SUPPLY_FULL(Tick 1에만
     # 가능, DD-05)은 나오지 않는다. 그 셋은 작은 무작위 월드 쪽에서 센다.
@@ -249,6 +254,6 @@ def test_invariants_on_small_random_worlds() -> None:
     assert cov.outcomes[Outcome.BLOCKED_OCCUPIED] >= 50
     assert cov.outcomes[Outcome.COLLISION_LOST] >= 5
     for status in INACTIVE_STATUSES:
-        assert cov.final_statuses[status] > 0
+        assert cov.transitions[status] >= 20
     assert cov.reasons["MAX_TICKS"] > 0 and cov.reasons["ALL_INACTIVE"] > 0
     assert cov.removed > 0 and cov.decreased > 0

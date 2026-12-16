@@ -18,8 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from functools import lru_cache
-from typing import Literal
+from typing import Literal, assert_never
 
 from mas_sandbox.core.actions import Action, ActionType, Outcome
 from mas_sandbox.core.canonical import state_checksum, static_hash
@@ -100,11 +99,24 @@ def collision_priority(spec: WorldSpec, tick: int) -> tuple[str, ...]:
     )
 
 
-@lru_cache(maxsize=32)
+_last_static: tuple[WorldSpec, str] | None = None
+
+
 def _static_hash(spec: WorldSpec) -> str:
-    # spec은 값이 같으면 static_hash도 같은 불변 객체라 값으로 캐시해도 된다. 에피소드 동안
-    # 같은 spec으로 매 Tick 부르므로 실제 계산은 에피소드마다 한 번이다.
-    return static_hash(spec)
+    """직전에 받은 spec과 같은 객체면 저장해 둔 `static_hash`를 돌려준다.
+
+    에피소드 동안 같은 spec 객체로 매 Tick 부르므로 실제 계산은 에피소드마다 한 번이다. 값(`==`)이
+    아니라 객체 동일성으로 비교한다. 값 비교 캐시는 `True == 1`처럼 같다고 판정되지만 정규화 JSON이
+    다른 spec에 앞서 계산한 해시를 돌려줄 수 있고, 매번 격자 400칸을 해시하는 비용(약 12µs)도 든다.
+    결과에 닿지 않는 메모라 스레드 경합이 나도 다시 계산할 뿐이다.
+    """
+    global _last_static
+    cached = _last_static
+    if cached is not None and cached[0] is spec:
+        return cached[1]
+    value = static_hash(spec)
+    _last_static = (spec, value)
+    return value
 
 
 def _check_inputs(spec: WorldSpec, state: WorldState, actions: Mapping[str, Action]) -> None:
@@ -195,6 +207,8 @@ def step(spec: WorldSpec, state: WorldState, actions: Mapping[str, Action]) -> T
                 status = AgentStatus.EXTRACTED  # 에너지 소모 없이 여기서 끝난다.
             case ActionType.WAIT:
                 pass
+            case _:
+                assert_never(applied.type)
 
         if status is AgentStatus.ACTIVE:
             energy -= rules.energy_per_tick  # 2. 기본 소모

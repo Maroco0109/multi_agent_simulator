@@ -637,6 +637,19 @@ def test_checksum_matches_state() -> None:
     assert result.checksum == state_checksum(static_hash(spec), result.state)
 
 
+def test_static_hash_cache_follows_spec() -> None:
+    """spec을 번갈아 넘겨도 체크섬은 매번 그 spec의 `static_hash`로 계산된다(캐시가 새지 않음)."""
+    _, state = world([agent("a", 2, 2)])
+    specs = [make_spec(["a"], seed=1), make_spec(["a"], seed=2), make_spec(["a"], seed=1)]
+
+    checksums = []
+    for spec in [*specs, *specs]:
+        result = step(spec, state, {"a": WAIT})
+        assert result.checksum == state_checksum(static_hash(spec), result.state)
+        checksums.append(result.checksum)
+    assert checksums[0] == checksums[2] != checksums[1]
+
+
 # T-F05-13 스크립트 에피소드 ---------------------------------------------------------------
 
 # runner(0,4)가 (0,2)·(2,0)의 LOOT를 모아 탈출구 (4,0)으로 나간다. waiter(4,4)는 계속 WAIT.
