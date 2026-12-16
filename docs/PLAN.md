@@ -613,9 +613,9 @@ flowchart LR
 - [x] 공통 정책 인터페이스 및 Agent별 정책 인스턴스
 - [x] RandomPolicy, GreedyPolicy, BFS
 - [x] 에피소드 Runner 및 정책 실패 fallback
-- [ ] `resource_race` 시나리오 점수 계산
+- [x] `resource_race` 시나리오 점수 계산
 - [x] JSONL 이벤트 및 JSON 요약 저장
-- [ ] 기본 반복 실험 및 CSV 집계
+- [x] 기본 반복 실험 및 CSV 집계
 
 **완료 기준:** 단일 CLI 명령으로 3개 Agent가 200 Tick 이내 종료하며 기록이 저장된다. 지정한 30개 시드에서 예외 없이 실행되고, 동일 시드·결정론적 정책의 결과가 재현된다.
 
@@ -689,7 +689,7 @@ flowchart LR
 
 - [x] 활성 Agent는 항상 서로 다른 통과 가능한 셀을 점유한다.
 - [x] 에너지는 0~100 사이이며 자원 수는 음수가 아니다.
-- [ ] 탈출 성공한 Agent의 수집품만 확정 점수에 반영된다.
+- [x] 탈출 성공한 Agent의 수집품만 확정 점수에 반영된다.
 - [x] 최대 Tick에서 활성 Agent는 모두 `TIMED_OUT` 처리된다.
 - [x] 동일 시드·정책·설정은 동일 체크섬을 생성한다.
 - [ ] Viewer와 Headless의 상태 전이가 일치한다.
