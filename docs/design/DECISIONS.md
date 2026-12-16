@@ -61,7 +61,8 @@ Tick `t`의 우선순위 = 전체 agent_id를 `(derive_seed(collision_seed, t, a
 
 **DD-08 엔진 입력 계약 — 채택**
 `step()`의 행동 맵은 정확히 ACTIVE Agent 집합을 키로 가져야 한다. 빠지거나 비활성 Agent가 들어 있으면 `ValueError`(프로그래밍 오류)다. 엔진은 항상 정렬된 agent_id 순서로 순회하므로 맵의 삽입 순서는 결과에 영향이 없다.
-(영향: F05, F07)
+F05에서 더함: 이미 끝난 상태(`tick == max_ticks` 또는 ACTIVE 없음), `spec.agent_ids`와 Agent 구성이 다른 상태, ACTIVE Agent가 벽·맵 밖에 있거나 같은 칸에 겹친 상태도 `ValueError`다. F10 `verify_run`은 이 예외를 그 Tick의 불일치로 보고한다.
+(영향: F05, F07, F10)
 
 ## 4. 관측
 
