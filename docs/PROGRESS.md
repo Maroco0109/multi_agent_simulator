@@ -579,7 +579,7 @@ uv run python -m mas_sandbox run --scenario resource_race --seed 42 --policies r
 
 ## 2026-12-16 F09 지표와 반복 실험
 
-이슈 #10 · PR (이 PR) · 브랜치 `feature/12_metrics-experiment` · 설계 `docs/design/F09-metrics-experiment.md`, DD-02·06·19·20·22·29
+이슈 #10 · PR #38 · 브랜치 `feature/12_metrics-experiment` · 설계 `docs/design/F09-metrics-experiment.md`, DD-02·06·19·20·22·29
 
 ### 바뀐 구조
 
