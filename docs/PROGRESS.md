@@ -223,3 +223,59 @@ UV_PROJECT_ENVIRONMENT=<임시 폴더>/venv uv run --frozen --python "$(command 
 
 - F04 관측과 정보 격리 (#5)와 F05 Tick 엔진과 종료 규칙 (#6)은 둘 다 F03에만 의존한다. F03이 develop에 머지되면 번호가 앞선 F04부터 시작할 수 있다.
 - F04 구현 때 `legal_actions(view: LocalView) -> tuple[Action, ...]`(후보 7개를 `precondition_failure`로 거르는 함수)를 `core.actions`에 두면 F04 관측, T-F04-07, F06 정책이 같은 필터를 각자 쓰지 않아도 된다(리뷰 제안).
+
+## 2026-12-16 F04 관측과 정보 격리
+
+이슈 #5 · PR #28 · 브랜치 `feature/07_observation` · 설계 `docs/design/F04-observation.md`, DD-02·04·09·10·14
+
+### 바뀐 구조
+
+- `src/mas_sandbox/core/observation.py`: `SelfView`, `TileView`, `ResourceView`, `AgentView`, `PublicRules`(`to_dict()`), `Observation`(`LocalView` 구현, `to_dict()`), `public_rules_from()`, `build_observation()`, `build_all()`
+- `src/mas_sandbox/core/actions.py`: `legal_actions(view)` 추가(`CANDIDATE_ACTIONS` 중 `precondition_failure()`를 통과하는 것, 같은 순서)
+- 테스트: `tests/unit/test_observation.py`(T-F04-01~10, `public_rules` 검사, 관측 뷰의 `LocalView` 동작, 손으로 만든 관측, 초안 맵 시드 42). `test_core_imports.py`가 `observation`도 검사 대상에 있는지 확인한다.
+- PLAN §14.1 "시야 밖 자원 및 다른 Agent 내부 상태 비노출", "관측 객체 변경이 원본 상태에 영향을 주지 않는지 확인"을 체크했다. "같은 Tick 동일 스냅샷"은 F07과 함께, Phase 1 "관측 생성, 행동 검증, 동시 이동 충돌 처리"와 "`Observation` 모델" 항목은 F05와 함께 체크한다.
+
+### 결정과 이유
+
+- `legal_actions(view)`를 `core.actions`에 두었다(F03 리뷰 제안을 저장소 문서 기준으로 판단). DD-09는 판정을 `precondition_failure()` 하나로 하라고 하고, 후보(`CANDIDATE_ACTIONS`)와 판정 함수가 이미 `actions.py`에 있다. 거르는 함수까지 같은 모듈에 두면 후보나 순서를 바꿀 때 legal_actions가 따로 놀지 않는다. 뷰에 무관해서 `WorldView`로도 부를 수 있다. F04 설계 4단계와 F03 설계 인터페이스에 이름을 적었다.
+- `Observation.legal_actions`는 `field(init=False)`이고 `__post_init__`에서 관측 자신을 뷰로 `legal_actions(self)`를 불러 채운다. 처음에는 빈 tuple로 만든 뒤 `replace()`로 채웠는데, 독립 리뷰가 "손으로 만든 관측(F06 T-F06-03)이 벽 쪽 MOVE를 legal로 넣어도 통과한다"고 지적했다. 지금은 legal_actions가 관측에 담긴 정보만으로 정해진다는 것(PLAN §5.7)이 코드 구조로 보장되고, mypy도 `legal_actions=` 인자를 막는다. 대신 현재 칸과 맵 안 인접 칸이 `visible_tiles`에 없으면 생성할 때 `KeyError`다.
+- 관측 뷰의 `tile_at`·`resource_at`·`is_occupied`는 보이지 않는 칸이면 모두 `KeyError`다. `resource_at`이 보이지 않는 칸에 `None`을 주면 "자원 없음"과 "모름"이 섞여 정책이 틀린 추론을 한다. `in_bounds`·`max_energy`는 `public_rules`로 답한다.
+- `build_observation()`은 ACTIVE가 아닌 Agent면 `ValueError`다. 비활성 Agent는 결정하지 않으므로(DD-02·04) 관측에 뜻이 없다. F11에 주의 사항을 적었다.
+- `build_observation()`은 `public_rules`가 `public_rules_from(spec, 그 점수 가중치)`와 다르면 `ValueError`다. 관측 뷰의 `in_bounds`·`max_energy`가 `public_rules`에서 나오므로 이 검사가 DD-09 보장(관측 판정 = 월드 판정)의 전제다. F10이 기록에서 다시 만든 `spec`과 `public_rules`가 어긋나는 경우도 여기서 잡힌다.
+- 시야 반경 0은 `ValueError`다(인접 칸이 안 보이면 legal_actions를 관측만으로 정할 수 없다, DD-09). 설정은 이미 F02에서 1~20만 받는다.
+- `Observation`은 생성할 때 목록을 tuple로 복사하고 `(y, x)` 순으로 정렬한다. 손으로 만든 관측도 `build_observation()`과 같은 순서가 된다. 보이는 칸 계산은 `dy`, `dx` 이중 반복이라 처음부터 `(y, x)` 순이고, `frozenset`은 Agent 위치 포함 검사에만 쓴다(DD-14).
+- `to_dict()`는 좌표 `[x, y]`, Enum 이름, 행동은 `Action.to_dict()`. 칸·자원·Agent를 객체 목록으로 써서 LLM 입력으로 읽기 쉽게 했다. 초안 맵 시드 42의 tick 0 관측은 정규화 JSON으로 Agent당 1,298~1,409바이트라, `record_observations`가 참이면 Agent 3명 × 200 Tick에 약 0.8MB다.
+- T-F04-04는 키를 경로째 고정한다(`visible_agents[].agent_id`). 평평한 키 집합이면 `visible_agents` 항목에 `energy`가 들어가도 `self_state.energy` 때문에 통과한다(리뷰 지적). 더해서 클래스별 dataclass 필드 이름도 고정한다. 필드를 하나 더하면 `to_dict()`에 안 넣어도 정책이 속성으로 읽을 수 있기 때문이다.
+- T-F04-05는 관측에서 dataclass 필드·tuple을 따라 닿는 모든 객체가 불변(frozen dataclass, tuple, Enum, int, str, None)이고 필드 밖 숨은 속성이 없으며 `WorldState`·`WorldSpec`·`GridMap`·`AgentState`를 참조하지 않는지 확인한다. 그래서 두 관측이 공유하는 객체(`PublicRules`, `Action` 등)도 불변뿐이다.
+- T-F04-07: 격자 3~8 × 3~8(벽 20%·탈출구 10%), Agent 1~6명(ACTIVE 75%), 에너지 1·50·99·100, 반경 1~3, `DeterministicRng(20261216)`로 200개. 관측 504개 × 후보 7개에서 legal ⇔ `precondition_failure(WorldView) is None`이고, 정적 실패 6가지가 모두 10번 이상 나왔는지(가장 적은 `SUPPLY_FULL` 22번), 반경 1 사례가 300번 이상인지 단언한다. 덧붙여 행동을 하나씩 골라 `resolve()`에 넣고 legal 행동은 SUCCESS·COLLISION_LOST로만, 나머지는 Invalid로만 끝나는지(DD-09 보장) 확인한다.
+- 변형 테스트(코드를 일부러 틀리게 바꿔 테스트가 실패하는지 확인): 시야 반경 1 줄임, 비활성 Agent 노출, 자기 자신 노출, tick을 `state.tick`으로, 보이지 않는 칸 자원을 `None`으로, 점유 무시, `visible_agents` 정렬 제거, `public_rules` 검사 제거, 반경 0 허용, `AgentView`에 `energy` 필드, legal_actions를 후보 7개 전부로, 자원 수량 누락, `to_dict()`의 `visible_agents`에 `energy` 키 — 13가지 모두 테스트가 실패했다.
+- 독립 코드 리뷰(code-reviewer 에이전트, 승인, 차단 0·중간 2·낮음 5)를 반영했다. 중간: PROGRESS 미작성(이 절), legal_actions 생성자 인자(위). 반영한 낮음: 키 경로 검사, "다음 상태" 테스트의 틀린 주석, F11 주의 사항. 리뷰어는 무작위 월드 300개의 `build_all` 결과 해시가 `PYTHONHASHSEED` 0·1·999·random에서 같은 것도 확인했다. 반영하지 않은 지적은 아래 "알려진 문제"에 적었다.
+
+### 실행 명령과 결과 (이 Mac, `UV_PYTHON_DOWNLOADS=never`, `.venv` = Python 3.12.14)
+
+```text
+uv run pytest                    → 293 passed (F04 테스트 파일만 돌리면 38 passed)
+uv run ruff check .              → All checks passed!
+uv run ruff format --check .     → 28 files already formatted
+uv run mypy src                  → Success: no issues found in 14 source files
+uv run mypy --strict tests       → Success: no issues found in 14 source files
+
+# Python 버전 간 재현 확인(DD-11): 임시 venv에 PATH의 3.14.7로 같은 lock을 설치
+UV_PROJECT_ENVIRONMENT=<임시 폴더>/venv uv run --frozen --python "$(command -v python3)" pytest -q
+                                 → Python 3.14.7, 293 passed, uv.lock 변경 없음
+
+# 초안 맵 시드 42, tick 0 관측 (README 예시)
+agent_01 (2,2): 보이는 칸 23, 자원 3, legal MOVE N·E·S·W, WAIT
+```
+
+### 알려진 문제
+
+- `PublicRules`에 `from_dict()`가 없다. F10이 `initial_state.json`에서 `PublicRules(**d)`로 만들면 float·문자열도 들어간다. F10에서 키·int 타입을 엄격히 보는 `from_dict()`를 더한다(점수 가중치는 spec에 없어서 `build_observation()`의 규칙 검사로도 못 잡는다).
+- 관측 뷰의 `tile_at`·`resource_at`·`is_occupied`는 tuple을 선형 탐색한다(칸 25개 이하라 지금은 무시할 수준). F06 BFS가 많이 부르면 정책 쪽에서 dict로 한 번 바꿔 쓴다. `Observation`에 캐시 dict를 두면 T-F04-05의 숨은 속성 검사에 걸린다.
+- "관측을 만든 뒤 다음 상태로 진행" 테스트는 엔진이 없어 다음 상태를 손으로 만든다. F05 이후 `engine.step()`으로 바꿀 수 있다.
+- `Observation`을 직접 만들 때 `visible_tiles`에 칸이 겹치거나 시야 밖 칸이 섞여도 검사하지 않는다. `build_observation()`이 만든 관측에는 생기지 않는다.
+
+### 다음 후보
+
+- F05 Tick 엔진과 종료 규칙 (#6). F03에만 의존하므로 지금 시작할 수 있다.
+- F06 정책 인터페이스, Random·Greedy, BFS (#7)는 F04가 develop에 머지되면 시작할 수 있다. F07은 F02·F05·F06이 모두 머지된 뒤다.
