@@ -43,7 +43,7 @@ Phase 3 · 의존: F07, F10 · PLAN §12.1, D05
 
 ## 인터페이스 (구현)
 
-`src/mas_sandbox/viewer/controller.py`(Pygame 없음)와 `pygame_viewer.py`. 초안에 `ViewFrame.termination_reason`·`visions`, `FrameSource.info`(`SourceInfo`), 렌더링용 관측 요약 `Vision`을 더했다. 세부 규칙(기록하지 않는 `run --view`, 관측 프레임 대응, 속도·따라잡기)은 DD-28.
+`src/mas_sandbox/viewer/controller.py`(Pygame 없음)와 `pygame_viewer.py`. 초안에 `ViewFrame.termination_reason`·`visions`·`next_visions`, `FrameSource.info`(`SourceInfo`), 렌더링용 관측 요약 `Vision`을 더했다. 세부 규칙(기록하지 않는 `run --view`, 관측 프레임 대응, 속도·따라잡기)은 DD-28.
 
 ```python
 SPEEDS = (1, 2, 5, 10, 30)          # Tick/초, 기본 5
@@ -63,7 +63,8 @@ class ViewFrame:
     checksum: str
     done: bool
     termination_reason: str | None
-    visions: Mapping[str, Vision]    # 프레임 k = Tick k 관측, 비활성 Agent는 마지막 관측
+    visions: Mapping[str, Vision]    # 프레임 k = Tick k 관측, 비활성 Agent는 마지막 관측(관측 모드)
+    next_visions: Mapping[str, Vision]  # 프레임 k 상태로 만든 Tick k+1 관측, ACTIVE만(전체 보기 시야)
 
 class FrameSource(Protocol):
     info: SourceInfo                 # mode live/replay, name, seed, agent_id → policy_id
@@ -84,7 +85,8 @@ class ViewerController:
     def select_agent(self, agent_id) / select_index(self, i) -> bool / select_next(self): ...
     def toggle_view(self) -> None: ...
     def update(self) -> int: ...     # 이번에 나아간 Tick 수
-    def vision(self) -> Vision | None: ...
+    def vision(self) -> Vision | None: ...       # 선택 Agent의 visions
+    def next_vision(self) -> Vision | None: ...  # 선택 Agent의 next_visions
     frame: ViewFrame; playing: bool; ended: bool; log: deque[str]
 
 def describe_events(frame: ViewFrame) -> list[str]: ...   # fallback·실패·수집·상태 변화·종료

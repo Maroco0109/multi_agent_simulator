@@ -198,10 +198,14 @@ class PygameViewer:
         for position, resource in resources.items():
             self._draw_resource(position, resource.type, resource.amount)
 
-        # 전체 보기에서는 지금 ACTIVE인 Agent의 시야만 칠한다. 소진·탈출한 Agent의 마지막 관측은
-        # 관측 모드에서만 보여 준다(낡은 시야가 지도에 계속 남지 않게).
-        if vision is not None and (observing or c.selected in frame.state.active_ids()):
-            self._draw_vision(vision, hide_rest=observing)
+        # 관측 모드는 이 Tick에 결정하며 받은 관측(Tick 시작 위치가 중심)을 그린다. 전체 보기는
+        # 이 상태로 만든 다음 Tick 관측을 칠해 마름모 중심이 그려진 Agent 위치와 맞는다. 다음
+        # 관측은 지금 ACTIVE인 Agent에만 있어 소진·탈출한 Agent의 낡은 시야가 남지 않는다.
+        if observing:
+            assert vision is not None
+            self._draw_vision(vision, hide_rest=True)
+        elif (upcoming := c.next_vision()) is not None:
+            self._draw_vision(upcoming, hide_rest=False)
 
         for agent_id, position in agents.items():
             self._draw_agent(agent_id, position, agent_id in inactive, agent_id == c.selected)
@@ -346,13 +350,17 @@ class PygameViewer:
     def _view_text(self) -> str:
         c = self.controller
         vision = c.vision()
-        if vision is None:
-            return "View WORLD (no observation)"
-        mode = "OBSERVATION" if c.observation_view else "WORLD"
-        # 관측은 Tick 시작 시점이라 위 Pos·Energy(Tick 뒤 상태)와 다를 수 있어 관측 위치를
-        # 같이 쓴다.
-        at = vision.position
-        text = f"View {mode} | t{vision.tick} obs at ({at.x}, {at.y})"
+        if c.observation_view and vision is not None:
+            # 관측은 Tick 시작 시점이라 위 Pos·Energy(Tick 뒤 상태)와 다를 수 있어 관측 위치를
+            # 같이 쓴다.
+            at = vision.position
+            text = f"View OBSERVATION | t{vision.tick} obs at ({at.x}, {at.y})"
+        else:
+            vision = c.next_vision()
+            if vision is None:
+                return "View WORLD (no vision)"
+            # 전체 보기의 시야는 지금 위치(위 Pos)에서 다음 Tick에 받을 관측이다.
+            text = f"View WORLD | vision for t{vision.tick}"
         if c.source.info.mode == "replay":  # Live 관측은 늘 Runner가 만든 것이다.
             text += " (recorded)" if vision.recorded else " (recomputed)"
         return text

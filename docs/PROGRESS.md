@@ -762,8 +762,8 @@ Tick 30 agent_02의 MOVE N(성공)을 WAIT으로 고친 기록
 - `run --view`는 기록하지 않는다. reset이 Runner를 새로 만들어 기록 하나가 화면의 실행과 맞지 않게 되고, 창을 중간에 닫으면 `running` 기록이 남는다. `--no-record`가 없으면 stderr로 알리고, `--out`·`--record-observations`를 함께 주면 조용히 무시하지 않고 종료 코드 2로 거절한다(리뷰 낮음 6). 기록하며 보려면 `run` 뒤 `replay --view`. Viewer 실행이 Headless와 같다는 것은 T-F11-01이 보증한다.
 - `replay --view`는 검증하지 않는다(DD-21 "보기"). 판정을 바꾼 기록, `engine_version`이 다른 기록도 끝까지 재생하고 0으로 끝난다(테스트). 검증은 `--view` 없이 `replay`.
 - 프레임 k의 관측은 Tick k에 결정하며 받은 관측(프레임 k-1 상태로 만든 것)이다. 패널의 "Last action (tk)"과 짝이 맞는다. 프레임 0은 Tick 1의 관측, Tick을 ACTIVE로 시작하지 않은 Agent는 마지막 관측(F11 설계 4단계의 "마지막 관측을 보여 준다"를 골랐다). 전체 보기는 지금 ACTIVE인 Agent의 시야만 칠하고 소진·탈출한 Agent의 마지막 시야는 관측 모드에서만 보인다(리뷰 낮음 1).
-- Viewer는 시야를 다시 계산하지 않는다. 전체 보기의 시야 마름모도 그 관측의 `visible_tiles`를 칠하므로, 이동한 Agent는 그려진 위치와 시야 중심이 한 칸 어긋날 수 있다. 패널의 Pos·Energy는 Tick 뒤 상태라 관측 줄에 관측 위치(`t20 obs at (13, 4)`)를 같이 쓴다.
-- 재생은 기록된 관측을 먼저 쓴다. `load_run()`은 관측이 객체인지까지만 보므로 `vision_from_dict`가 형식, 격자 범위, tick, agent_id를 확인하고, 틀리면 `observation_at()`으로 다시 계산한다. 그것도 실패하면(규칙이 바뀐 옛 기록 등) 그 Agent의 관측을 비운다. 값이 엔진과 같은지는 `verify_run()`의 일이라 보지 않는다.
+- 전체 보기의 시야 마름모는 프레임 k 상태로 만든 Tick k+1의 관측(`ViewFrame.next_visions`)을 칠해 Agent가 그려진 위치가 중심이다. 처음에는 Tick k 관측을 칠해 이동한 Agent와 한 칸 어긋났고 PR #42 리뷰에서 고쳤다(아래). 관측 모드는 Tick k 관측 그대로라 패널의 Pos·Energy(Tick 뒤 상태)와 다를 수 있어 관측 줄에 관측 위치(`View OBSERVATION | t20 obs at (13, 4)`)를 쓴다. 전체 보기 줄은 `View WORLD | vision for t21`이다.
+- 재생은 기록된 관측을 먼저 쓴다. `load_run()`은 관측이 객체인지까지만 보므로 `vision_from_dict`가 형식, 격자 범위, tick, agent_id를 확인하고(자기 위치가 그 Tick 시작 상태와 같은지는 `ReplaySource`가 본다), 틀리면 `observation_at()`으로 다시 계산한다. 그것도 실패하면(규칙이 바뀐 옛 기록 등) 그 Agent의 관측을 비운다. 값이 엔진과 같은지는 `verify_run()`의 일이라 보지 않는다.
 - Live 프레임의 `records`는 기록기와 같은 `agent_to_dict()`로 만든다. 그래서 Live·Replay 패널 코드가 같은 dict를 읽고, 같은 실행의 events.jsonl과 `latency_ns`만 다르다(테스트).
 - 속도는 1·2·5·10·30 Tick/초(기본 5). `update()` 한 번에 따라잡는 Tick은 `speed`개까지이고 나머지는 버린다. 멈춘 동안의 시간은 따라잡지 않는다. `step()`은 재생을 멈추고 한 Tick, `reset()`은 멈추고 Tick 0이며 선택 Agent·관측 모드·속도는 유지한다. Live reset은 첫 Runner가 정리한 인자(lineup 사본, 파라미터 사본, policy_seed)로 다시 만들어, 부른 쪽이 넘긴 list·dict를 나중에 바꿔도 같은 실행이 나온다.
 - 화면 글자는 ASCII만 쓴다. Pygame 기본 글꼴에 한글이 없어 기록에서 온 ASCII 밖 글자는 `\uXXXX`로 보인다. 정책의 `reason_summary`는 지금 모두 ASCII다.
@@ -773,7 +773,7 @@ Tick 30 agent_02의 MOVE N(성공)을 WAIT으로 고친 기록
 ### 실행 명령과 결과 (이 Mac, `UV_PYTHON_DOWNLOADS=never`, `.venv` = Python 3.12.14)
 
 ```text
-uv run pytest                    → 810 passed (F10 727개에서 83개 늘었다)
+uv run pytest                    → 817 passed (F10 727개에서 90개 늘었다, PR #42 리뷰 반영 7개 포함)
 uv run ruff check .              → All checks passed!
 uv run ruff format --check .     → 64 files already formatted
 uv run mypy src                  → Success: no issues found in 31 source files
@@ -781,11 +781,12 @@ uv run mypy --strict tests       → Success: no issues found in 33 source files
 
 # Python 버전 간 확인(DD-11): 임시 venv에 PATH의 3.14.7로 같은 lock을 설치
 UV_PROJECT_ENVIRONMENT=<임시 폴더>/venv uv run --frozen --python "$(command -v python3)" pytest -q
-                                 → Python 3.14.7, pygame-ce 2.5.8, 810 passed, uv.lock 변경 없음
+                                 → Python 3.14.7, pygame-ce 2.5.8, 817 passed, uv.lock 변경 없음
 
 # 처리량(PLAN §14.3, 시드 42 RGG 140 Tick, 5회 중앙값, SDL_VIDEODRIVER=dummy)
-Headless run()                   → 22.9ms
+Headless run()                   → 22.9ms (리뷰 반영 뒤 22.8ms)
 ViewerController.step()만        → 22.8ms (관측 요약·Agent 기록 dict를 만들어도 차이 없음)
+                                   리뷰 반영 뒤 31.3ms (전체 보기용 다음 Tick 관측을 Tick마다 한 번 더 만든다)
 그리기+flip 1프레임              → 전체 보기 0.88ms, 관측 모드 0.98ms (중앙값)
 ```
 
@@ -801,6 +802,10 @@ ViewerController.step()만        → 22.8ms (관측 요약·Agent 기록 dict�
   - 낮음 6: `run --view --out X`가 안내만 하고 무시했다. 종료 코드 2로 거절한다.
   - 낮음 7: 테스트 공백(검증 실패·버전이 다른 기록의 `--view` 재생, `--policy-seed`·`--max-ticks` 반영, 재생 중 파일을 다시 열지 않음, 하드코딩한 빈 칸 좌표)을 채웠다.
   - 반영하지 않은 낮음 5: 관측이 없는 기록의 `rules.vision_radius`를 아주 크게 바꾸면 `ReplaySource`가 관측을 미리 계산하다 창이 뜨기 전에 멈춘다. F04 시야 계산과 F10 `load_run`(규칙 값의 범위를 보지 않는다)부터 있던 동작이고 `verify_run`도 같다. 알려진 문제에 남긴다.
+- PR #42 리뷰 댓글(사용자) 반영, 2026-12-16:
+  - ① 전체 보기의 시야 마름모가 이동한 Agent와 한 칸 어긋났다. 시드 42 RGG 재생에서 ACTIVE Agent-프레임 360개 중 314개가 어긋났고(예: Tick 30 agent_02는 (12, 6)에 그려지고 마름모 중심은 (13, 6)), 고친 뒤 0개다. `ViewFrame.next_visions`(프레임 상태로 만든 다음 Tick 관측, ACTIVE Agent만)와 `ViewerController.next_vision()`을 더하고 전체 보기는 이것을 칠한다. Live는 `build_all(result.state)`로 만든다(Runner가 다음 step에서 만드는 관측과 같다). 관측을 Tick마다 한 번 더 만들어 140 Tick의 `step()`이 22.8ms에서 31.3ms가 됐다(Tick당 약 0.06ms, 속도 30에서도 무시할 수준). Replay는 다음 프레임의 관측(기록 또는 `observation_at()`)을 그대로 쓰므로 관측을 더 만들지 않고, 기록된 다음 Tick이 없는 중단된 기록의 마지막 프레임만 그 상태로 `build_observation()`한다(`recomputed`). 끝난 에피소드의 마지막 프레임에는 ACTIVE Agent가 없어(엔진이 `max_ticks`에서 TIMED_OUT으로 바꾼다) 비어 있다. 기록된 관측의 자기 위치가 그 Tick 시작 상태와 다르면(격자 안이라 형식 검사는 통과) 다시 계산해, 변조된 기록에서도 마름모 중심이 Agent 위치다. 관측 모드는 그대로 Tick k에 결정한 관측이다. 테스트 7개를 더했다(Live·Replay 기록/재계산의 `next_visions` = 다음 프레임 관측·중심 = Agent 위치, 중단된 기록의 마지막 프레임, 자기 위치가 틀린 기록, Live·Replay 화면에서 새로 보이는 칸은 칠하고 벗어난 칸은 칠하지 않는 픽셀 확인). 새 코드를 7가지로 일부러 틀리게 바꿔(전체 보기에 결정 관측, Live·Replay 다음 관측을 이번 관측으로, 마지막 프레임 재계산 생략, 패널 줄의 Tick, 비활성 Agent 시야, 자기 위치 검사 제거) 모두 테스트가 실패하는 것을 확인했다. 독립 리뷰(code-reviewer, 차단 0·중간 0·낮음 4)의 처리량 문서, 끝난 프레임 설명, 기록된 자기 위치, docstring 지적을 반영했다. dummy 드라이버로 Tick 30 화면을 PNG로 저장해 눈으로 보니 전체 보기는 (12, 6)의 agent_02가 마름모 중심, 관측 모드는 Tick 시작 위치 (13, 6)이 중심이었다.
+  - ② summary의 `policy_id`를 manifest lineup·events와 대조하지 않아 `policy_id`와 `metrics`를 함께 바꾼 기록이 `replay` 검증을 통과한다 → 이슈 #43(F10 범위, 이번 PR에서 고치지 않음).
+  - ③ `latency_ns`가 매우 크면(`10**400`) `replay`가 `OverflowError` traceback으로 종료 코드 1이 된다 → 이슈 #44(F10 범위, 이번 PR에서 고치지 않음).
 
 ### 알려진 문제
 
@@ -809,9 +814,10 @@ ViewerController.step()만        → 22.8ms (관측 요약·Agent 기록 dict�
 - 패널은 비례 글꼴이라 Agent 목록 열이 정확히 맞지 않는다.
 - `run --view`로는 기록을 남길 수 없다(의도, DD-28). 창을 닫을 때 끝난 에피소드는 요약을 출력하지만 파일은 없다.
 - 창 크기는 고정이다(격자 크기에 맞춰 칸 12~32px). 50×50보다 큰 맵은 칸이 12px로 작아진다.
-- 앞 기능에서 넘어온 문제(F10 manifest 연결 미검증, F07 `policy_params` 오타 미검출 등)는 그대로다.
+- 앞 기능에서 넘어온 문제(F10 manifest 연결 미검증, F07 `policy_params` 오타 미검출 등)는 그대로다. PR #42 리뷰에서 찾은 F10 문제는 이슈 #43(summary `policy_id` 미대조), #44(큰 `latency_ns`의 `OverflowError`)로 남겼다.
 
 ### 다음 후보
 
 - F12 E01 기준선 실험과 보고 (#13). F09에 의존하고 이미 풀렸다. 모든 에피소드에 `verify_run()`을 돌리고 README 또는 `docs/EXPERIMENTS.md`에 결과를 쓴다. F11이 develop에 머지된 뒤라면 PLAN §17 MVP 완료 정의를 하나씩 점검해 이 파일에 적는다(F12 설계 "완료 기준").
+- F10 버그 #43(검증이 summary `policy_id`를 manifest lineup·events와 대조), #44(큰 `latency_ns`를 종료 코드 1의 traceback 대신 검증 실패로). 둘 다 `telemetry/replay.py` 안의 작은 수정이다.
 - 해 볼 만한 Viewer 개선(지금 범위 밖): 한 Tick 뒤로 가기(Replay), 마우스로 Agent 선택, 한글 글꼴.

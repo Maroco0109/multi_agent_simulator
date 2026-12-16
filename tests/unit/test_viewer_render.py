@@ -162,7 +162,15 @@ def test_partial_record_status_and_missing_vision(
         viewer.draw()
 
         assert viewer._status() == "END OF RECORD (episode not finished)"
-        assert viewer._view_text() == "View WORLD (no observation)"
+        # 관측 모드인데 결정 관측이 없으면 전체 보기로 그린다. 마지막 프레임의 다음 관측은 기록이
+        # 없어 다시 계산한 것이다.
+        controller.select_agent(controller.frame.state.active_ids()[0])
+        viewer.draw()
+        tick = controller.frame.tick
+        assert viewer._view_text() == f"View WORLD | vision for t{tick + 1} (recomputed)"
+        monkeypatch.setattr(controller, "next_vision", lambda: None)
+        viewer.draw()
+        assert viewer._view_text() == "View WORLD (no vision)"
 
 
 def test_observation_view_hides_what_the_agent_does_not_see(config: ScenarioConfig) -> None:
@@ -230,10 +238,54 @@ def test_world_view_drops_the_vision_of_an_inactive_agent(recorded: Path) -> Non
     with PygameViewer(controller) as viewer:
         viewer.draw()
         assert pixel(viewer, cell) == TILE_COLORS[TileType.EMPTY]
-        assert viewer._view_text().startswith(f"View WORLD | t{vision.tick} obs at ")
+        assert viewer._view_text() == "View WORLD (no vision)"
         controller.toggle_view()
         viewer.draw()
         assert pixel(viewer, cell) != TILE_COLORS[TileType.EMPTY]
+        at = vision.position
+        assert viewer._view_text() == (
+            f"View OBSERVATION | t{vision.tick} obs at ({at.x}, {at.y}) (recorded)"
+        )
+
+
+@pytest.mark.parametrize("live", [True, False], ids=["live", "replay"])
+def test_world_view_vision_is_centred_on_the_drawn_agent(
+    config: ScenarioConfig, recorded: Path, live: bool
+) -> None:
+    """전체 보기의 시야 마름모는 그려진 Agent 위치가 중심이다(다음 Tick 관측). 관측 모드는 그
+    Tick에 결정하며 받은 관측이라 Tick 시작 위치가 중심이다(PR #42 리뷰)."""
+    source = LiveSource(config, SEED, RGG) if live else ReplaySource(load_run(recorded))
+    controller = ViewerController(source)
+    while True:  # 선택 Agent(agent_01)가 이동한 첫 프레임
+        controller.step()
+        before, now = controller.vision(), controller.next_vision()
+        assert before is not None and now is not None
+        if before.position != now.position:
+            break
+    state = controller.frame.state
+    assert now.position == state.agent(controller.selected).position
+    grid = controller.frame.spec.grid
+    occupied = set(state.resources) | {a.position for a in state.agents}
+
+    def bare(cells: frozenset[Position]) -> list[Position]:
+        return sorted(p for p in cells if grid.tile_at(p) is TileType.EMPTY and p not in occupied)
+
+    gained, lost = bare(now.cells - before.cells), bare(before.cells - now.cells)
+    assert gained and lost
+    empty = TILE_COLORS[TileType.EMPTY]
+    with PygameViewer(controller) as viewer:
+        viewer.draw()
+        assert all(pixel(viewer, p) != empty for p in gained)
+        assert [pixel(viewer, p) for p in lost] == [empty] * len(lost)
+        suffix = "" if live else " (recorded)"
+        assert viewer._view_text() == f"View WORLD | vision for t{now.tick}{suffix}"
+        controller.toggle_view()
+        viewer.draw()
+        assert all(pixel(viewer, p) != empty for p in lost)
+        at = before.position
+        assert viewer._view_text() == (
+            f"View OBSERVATION | t{before.tick} obs at ({at.x}, {at.y}){suffix}"
+        )
 
 
 def test_failed_window_setup_closes_pygame(

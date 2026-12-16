@@ -158,9 +158,14 @@ class ViewFrame:
       Tick 0이면 빈 tuple이다. Replay에서는 파일에서 읽은 그대로라 값의 타입을 믿지 않는다.
     - `checksum`: `state`의 체크섬(Replay는 기록된 값).
     - `done`: 에피소드가 이 Tick에서 끝났다. 중단된 기록의 마지막 프레임은 `done`이 아니다.
-    - `visions`: Agent별로 이 프레임에서 보여 줄 관측. Tick `tick`에 결정하며 받은 관측(프레임
+    - `visions`: Agent별로 관측 모드에서 보여 줄 관측. Tick `tick`에 결정하며 받은 관측(프레임
       `tick - 1`의 상태로 만든 것, DD-02)이고, 이 Tick을 ACTIVE로 시작하지 않은 Agent는 마지막으로
       받은 관측이다. 프레임 0은 Tick 1의 관측(초기 상태로 만든 것)이다. 만들 수 없으면 빠진다.
+    - `next_visions`: 이 프레임의 `state`로 만든 Tick `tick + 1`의 관측. `state`에서 ACTIVE인
+      Agent만 있다. 전체 보기의 시야 마름모는 이것으로 그려 Agent가 그려진 위치를 중심으로 한다
+      (`visions`는 Tick 시작 위치가 중심이라 이동한 Agent와 한 칸 어긋난다). 끝난 에피소드의
+      마지막 프레임에는 ACTIVE Agent가 없어(엔진이 `max_ticks`에서 TIMED_OUT으로 바꾼다) 비어
+      있다. 만들 수 없으면 빠진다.
     """
 
     tick: int
@@ -171,6 +176,7 @@ class ViewFrame:
     done: bool
     termination_reason: str | None
     visions: Mapping[str, Vision]
+    next_visions: Mapping[str, Vision]
 
 
 @dataclass(frozen=True)
@@ -234,9 +240,16 @@ class LiveSource:
         """지금 진행 중인 Runner. reset하면 바뀐다."""
         return self._runner
 
+    def _upcoming(self, state: WorldState) -> dict[str, Vision]:
+        """`state`에서 ACTIVE인 Agent들이 다음 Tick에 받을 관측. Runner가 다음 step에서 같은
+        상태로 만드는 관측과 같다."""
+        runner = self._runner
+        observations = build_all(runner.spec, state, runner.public_rules)
+        return {aid: vision_from_observation(o) for aid, o in observations.items()}
+
     def _initial_frame(self) -> ViewFrame:
         runner = self._runner
-        observations = build_all(runner.spec, runner.state, runner.public_rules)
+        upcoming = self._upcoming(runner.state)
         return ViewFrame(
             tick=0,
             spec=runner.spec,
@@ -245,7 +258,8 @@ class LiveSource:
             checksum=state_checksum(self._spec_hash, runner.state),
             done=False,
             termination_reason=None,
-            visions={aid: vision_from_observation(o) for aid, o in observations.items()},
+            visions=upcoming,
+            next_visions=upcoming,
         )
 
     def current(self) -> ViewFrame:
@@ -270,6 +284,7 @@ class LiveSource:
             done=result.terminated,
             termination_reason=result.termination_reason,
             visions=visions,
+            next_visions=self._upcoming(result.state),
         )
         return self._frame
 
@@ -329,23 +344,29 @@ class ReplaySource:
         return self._info
 
     def _visions(self, tick: int, before: WorldState) -> dict[str, Vision]:
-        """Tick `tick`(1부터)에 ACTIVE로 결정한 Agent들의 관측. `before`는 그 Tick 시작 상태다."""
+        """Tick `tick`(1부터)을 ACTIVE로 시작한 Agent들의 관측. `before`는 그 Tick 시작 상태다.
+        `tick`이 기록된 마지막 Tick 다음이면(마지막 프레임의 다음 관측) 상태로 만든다."""
         run = self.run
         recorded = run.ticks[tick - 1].get("observations") if tick <= len(run.ticks) else None
         visions: dict[str, Vision] = {}
         for agent_id in before.active_ids():
             if isinstance(recorded, Mapping) and agent_id in recorded:
                 try:
-                    visions[agent_id] = vision_from_dict(
+                    vision = vision_from_dict(
                         agent_id, recorded[agent_id], grid=run.spec.grid, tick=tick
                     )
-                    continue
                 except ValueError:
                     pass  # 형식이 틀린 기록은 다시 계산한다.
+                else:
+                    # 자기 위치가 Tick 시작 상태와 다른 기록도 다시 계산한다. 시야 마름모가
+                    # 그려진 Agent를 중심으로 하는 것은 이 위치에 기댄다.
+                    if vision.position == before.agent(agent_id).position:
+                        visions[agent_id] = vision
+                        continue
             try:
                 if tick <= len(run.ticks):
                     observation = observation_at(run, tick, agent_id)
-                else:  # 기록된 Tick이 없을 때 프레임 0의 관측
+                else:  # 기록되지 않은 Tick: 마지막 프레임 상태로 만든 다음 관측
                     observation = build_observation(run.spec, before, agent_id, run.public_rules)
             except (ValueError, KeyError):
                 continue
@@ -356,13 +377,17 @@ class ReplaySource:
         run = self.run
         frames: list[ViewFrame] = []
         visions: dict[str, Vision] = {}
-        before = run.initial_state
+        upcoming: dict[str, Vision] = {}
         for replay in iter_frames(run):
+            # 프레임 k의 `visions`는 직전 프레임에서 만든 Tick k의 관측으로 갱신하고, 이 프레임
+            # 상태로 Tick k+1의 관측을 만든다. 관측마다 한 번만 만든다. 기록된 다음 Tick이 없는
+            # 프레임(중단된 기록의 마지막, Tick 없는 기록의 프레임 0)만 상태로 다시 계산한다.
+            nxt = self._visions(replay.tick + 1, replay.state)
             if replay.tick == 0:
-                visions = self._visions(1, before)
+                visions = nxt
                 checksum, done, reason = str(run.initial["checksum"]), False, None
             else:
-                visions = {**visions, **self._visions(replay.tick, before)}
+                visions = {**visions, **upcoming}
                 line = run.ticks[replay.tick - 1]
                 # load_run이 타입을 확인했다(checksum str, terminated bool, 이유 str|None).
                 checksum = str(line["checksum"])
@@ -379,9 +404,10 @@ class ReplaySource:
                     done=done,
                     termination_reason=reason,
                     visions=visions,
+                    next_visions=nxt,
                 )
             )
-            before = replay.state
+            upcoming = nxt
         return tuple(frames)
 
     @property
@@ -580,5 +606,11 @@ class ViewerController:
         self.observation_view = not self.observation_view
 
     def vision(self) -> Vision | None:
-        """선택 Agent의 현재 프레임 관측. 만들 수 없었으면 `None`."""
+        """선택 Agent가 이 프레임의 Tick에 결정하며 받은 관측(관측 모드). 그 Tick을 ACTIVE로
+        시작하지 않았으면 마지막으로 받은 관측, 없으면 `None`."""
         return self.frame.visions.get(self.selected)
+
+    def next_vision(self) -> Vision | None:
+        """선택 Agent가 이 프레임 상태에서 다음 Tick에 받을 관측(전체 보기의 시야). 그 Agent가
+        ACTIVE가 아니거나 만들 수 없었으면 `None`."""
+        return self.frame.next_visions.get(self.selected)

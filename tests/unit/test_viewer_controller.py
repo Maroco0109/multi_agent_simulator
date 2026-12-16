@@ -585,6 +585,75 @@ def test_replay_visions_match_observation_at(
                 assert vision == frames[last].visions[agent_id]
 
 
+def assert_next_visions_follow_the_state(frames: tuple[ViewFrame, ...] | list[ViewFrame]) -> int:
+    """모든 프레임의 `next_visions`가 그 상태의 ACTIVE Agent만 담고, 시야 중심이 그 상태의 Agent
+    위치와 같은지 본다. 같은 프레임의 `visions` 중심이 어긋난 Agent 수를 돌려준다."""
+    moved = 0
+    for frame in frames:
+        assert set(frame.next_visions) == set(frame.state.active_ids())
+        for agent_id, upcoming in frame.next_visions.items():
+            assert upcoming.position == frame.state.agent(agent_id).position
+            assert upcoming.tick == frame.tick + 1
+            vision = frame.visions.get(agent_id)
+            moved += vision is not None and vision.position != upcoming.position
+    return moved
+
+
+def test_live_next_visions_are_built_from_the_frame_state(config: ScenarioConfig) -> None:
+    """전체 보기의 시야(`next_visions`)는 프레임 상태로 만든 다음 Tick 관측이라 중심이 그려진
+    Agent 위치와 같다. 다음 프레임의 관측(Runner가 같은 상태로 만든 것)과도 같다."""
+    source = LiveSource(config, SEED, RGG)
+    runner = source.runner
+    frames = [source.current()]
+    while (frame := source.advance()) is not None:
+        frames.append(frame)
+
+    assert frames[0].next_visions == frames[0].visions
+    for frame in frames:
+        expected = build_all(frame.spec, frame.state, runner.public_rules)
+        assert frame.next_visions == {a: vision_from_observation(o) for a, o in expected.items()}
+    for frame, after in zip(frames, frames[1:], strict=False):
+        assert frame.next_visions == {a: after.visions[a] for a in frame.state.active_ids()}
+    # 결정 관측(`visions`)으로 그리면 이동한 Agent와 마름모 중심이 어긋났다(PR #42 리뷰).
+    assert assert_next_visions_follow_the_state(frames) > 0
+    assert frames[-1].next_visions == {}  # ALL_INACTIVE로 끝났다
+
+
+@pytest.mark.parametrize("observations", [True, False], ids=["recorded", "recomputed"])
+def test_replay_next_visions_are_the_next_tick_observations(
+    recorded: Path, recorded_plain: Path, observations: bool
+) -> None:
+    run = load_run(recorded if observations else recorded_plain)
+    frames = ReplaySource(run).frames
+
+    for frame, after in zip(frames, frames[1:], strict=False):
+        assert frame.next_visions == {a: after.visions[a] for a in frame.state.active_ids()}
+        assert all(v.recorded is observations for v in frame.next_visions.values())
+    assert assert_next_visions_follow_the_state(frames) > 0
+    assert frames[-1].next_visions == {}
+
+
+def test_partial_record_rebuilds_the_last_next_visions(recorded: Path, tmp_path: Path) -> None:
+    """중단된 기록의 마지막 프레임에는 다음 Tick 기록이 없어 그 상태로 다시 계산한다."""
+    run_dir = Path(shutil.copytree(recorded, tmp_path / "run"))
+    events = run_dir / "events.jsonl"
+    events.write_bytes(events.read_bytes()[:-10])
+    run = load_run(run_dir, allow_partial=True)
+
+    frames = ReplaySource(run).frames
+
+    last = frames[-1]
+    assert last.tick == len(run.ticks) < TICKS_RUN and last.state.active_ids()
+    assert last.next_visions == {
+        agent_id: vision_from_observation(
+            build_observation(run.spec, last.state, agent_id, run.public_rules)
+        )
+        for agent_id in last.state.active_ids()
+    }
+    assert not any(v.recorded for v in last.next_visions.values())
+    assert_next_visions_follow_the_state(frames)
+
+
 def test_malformed_recorded_observation_falls_back_to_recomputation(
     recorded: Path, tmp_path: Path
 ) -> None:
@@ -616,6 +685,30 @@ def test_malformed_recorded_observation_falls_back_to_recomputation(
             observation_at(run, 11, agent_id)
         )
     assert frames[12].visions["agent_01"].recorded
+
+
+def test_recorded_observation_with_a_wrong_position_is_recomputed(
+    recorded: Path, tmp_path: Path
+) -> None:
+    """자기 위치가 Tick 시작 상태와 다른 기록(격자 안이라 형식은 맞다)은 다시 계산한다. 그래야
+    전체 보기의 시야 중심이 그려진 Agent 위치와 맞는다."""
+    run_dir = Path(shutil.copytree(recorded, tmp_path / "run"))
+    lines = read_lines(run_dir)
+    me = lines[10]["observations"]["agent_01"]["self_state"]  # Tick 11
+    x, y = me["position"]
+    me["position"] = [x + 1 if x == 0 else x - 1, y]
+    (run_dir / "events.jsonl").write_text(
+        "".join(json.dumps(line, separators=(",", ":")) + "\n" for line in lines), encoding="ascii"
+    )
+    run = load_run(run_dir)
+
+    frames = ReplaySource(run).frames
+
+    expected = vision_from_observation(observation_at(run, 11, "agent_01"))
+    assert frames[11].visions["agent_01"] == expected
+    assert frames[10].next_visions["agent_01"] == expected
+    assert frames[11].visions["agent_02"].recorded
+    assert_next_visions_follow_the_state(frames)
 
 
 def test_recorded_observation_of_an_inactive_agent_is_ignored(
@@ -654,6 +747,8 @@ def test_unrecomputable_observation_is_left_out(
 
     assert controller.frame.visions == {}
     assert controller.vision() is None
+    assert controller.frame.next_visions == {}
+    assert controller.next_vision() is None
 
 
 def test_replay_of_record_without_ticks_still_has_frame_zero_visions(
@@ -670,6 +765,7 @@ def test_replay_of_record_without_ticks_still_has_frame_zero_visions(
     assert controller.frame.tick == 0
     expected = build_observation(run.spec, run.initial_state, "agent_01", run.public_rules)
     assert controller.vision() == vision_from_observation(expected)
+    assert controller.next_vision() == controller.vision()
     controller.step()
     assert controller.ended and controller.frame.tick == 0
 
@@ -776,6 +872,7 @@ def test_selection_and_view_toggle(config: ScenarioConfig) -> None:
     controller.toggle_view()
     assert controller.observation_view
     assert controller.vision() == controller.frame.visions["agent_02"]
+    assert controller.next_vision() == controller.frame.next_visions["agent_02"]
     controller.toggle_view()
     assert not controller.observation_view
 
