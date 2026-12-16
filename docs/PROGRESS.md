@@ -279,3 +279,65 @@ agent_01 (2,2): 보이는 칸 23, 자원 3, legal MOVE N·E·S·W, WAIT
 
 - F05 Tick 엔진과 종료 규칙 (#6). F03에만 의존하므로 지금 시작할 수 있다.
 - F06 정책 인터페이스, Random·Greedy, BFS (#7)는 F04가 develop에 머지되면 시작할 수 있다. F07은 F02·F05·F06이 모두 머지된 뒤다.
+
+## 2026-12-16 F05 Tick 엔진과 종료 규칙
+
+이슈 #6 · PR #30 · 브랜치 `feature/08_tick-engine` · 설계 `docs/design/F05-tick-engine.md`, DD-03·04·07·08·13·14·15
+
+### 바뀐 구조
+
+- `src/mas_sandbox/core/engine.py`: `AgentTickRecord`, `ResourceChange`, `TickResult`, `TerminationReason`, `collision_priority()`, `step()`
+- 테스트: `tests/unit/test_engine.py`(T-F05-01~10·13, 입력 검사), `tests/integration/test_engine_invariants.py`(T-F05-12), `tests/integration/test_engine_determinism.py`(T-F05-11). `test_core_imports.py`가 `engine`도 검사 대상에 있는지 확인한다.
+- PLAN §13 Phase 1 남은 네 항목(모델, 관측·검증·충돌, 수집·소모·탈출·종료, 불변식·재현성), §14.1 네 항목(스택·음수·상한, 마지막 에너지, 상태와 이후 행동 금지, 시드·입력 순서 결정론), §14.2 세 항목(서로 다른 통과 가능 칸, 에너지·자원 범위, 최대 Tick TIMED_OUT)을 체크했다. Phase 1이 모두 체크되었다.
+
+### 결정과 이유
+
+- `step()`은 Tick 시작 상태로 `resolve()`(F03)를 한 번 부른 뒤, 정렬된 Agent 순서로 DD-03의 1~4단계를 적용한다. 판정이 Tick 시작 상태만 보므로 같은 Tick 안에서 비활성이 된 Agent의 칸이 그 Tick에는 막혀 있고 다음 Tick부터 풀리는 것(DD-04)은 따로 코드가 없다. 비활성 Agent는 기록(`records`)에 넣지 않고 상태를 그대로 옮긴다.
+- 입력 검사(DECISIONS.md DD-08에 한 줄 더함): DD-08(행동 맵 키 = ACTIVE 집합, 값은 `Action`) 말고도 ① 이미 끝난 상태(`tick >= max_ticks` 또는 ACTIVE 없음) ② `spec.agent_ids`와 상태의 Agent 구성이 다른 상태 ③ ACTIVE Agent가 맵 밖·벽에 있거나 둘 이상 겹친 상태를 `ValueError`로 거절한다. COLLECT 적용은 "칸마다 ACTIVE Agent 하나"를 전제하므로, F10이 손상된 기록에서 만든 상태가 엉뚱하게 자원을 두 번 줄이기 전에 멈추게 했다. Agent 3명에서 비용은 무시할 수준이다. 에너지 범위 같은 나머지 상태 불변식은 검사하지 않고 T-F05-12가 출력 쪽에서 확인한다.
+- 검사 메시지와 판정은 행동 맵 키를 정렬해서 본다. 누락·잉여 id 목록이 삽입 순서에 기대지 않는다.
+- `resource_changes`는 `(y, x)` 순이다(DD-14). 칸마다 ACTIVE Agent가 하나라 한 칸에 변화는 최대 하나다. `amount_after == 0`이면 그 자원은 상태에서 지워졌다(DD-15).
+- `collision_priority()`는 비활성 Agent까지 전체 agent_id를 담는다(DD-07 "전체 agent_id"). `resolve()`가 priority에 다른 id가 더 있는 것을 허용하므로 그대로 넘긴다. 시드 `derive_seed(2026, "collision")`의 Tick 1~3 순서를 골든 값으로 고정했다.
+- `static_hash`는 직전에 받은 spec 객체 하나와 그 해시를 모듈에 저장해 두고, 같은 객체(`is`)가 오면 다시 쓴다. 에피소드 동안 같은 spec 객체로 매 Tick 부르므로 계산은 에피소드마다 한 번이다(`static_hash` 약 71µs). 처음에는 `functools.lru_cache`로 spec 값을 키로 캐시했는데, 독립 리뷰가 `Rules(energy_per_tick=True)`처럼 `==`로는 같지만 정규화 JSON이 다른 spec이 앞서 계산된 해시를 받는 것을 재현했다(정상 경로의 설정 로드는 bool을 막지만 직접 만든 spec이나 F10이 느슨하게 읽은 기록은 아님). 값 캐시는 적중해도 격자 400칸을 해시하느라 약 12µs가 들었다. 객체 동일성 캐시로 바꿔 두 문제가 함께 없어졌고 `step()`이 약 49µs → 37µs가 되었다. spec을 번갈아 넘겨도 체크섬이 그 spec의 해시로 계산되는지 테스트한다.
+- T-F05-12는 두 종류 월드를 시드 50개씩 돌린다. 초안 맵(홀수 시드는 `scenario.max_ticks = 60`)은 4,200 Tick, 작은 무작위 월드(3~8 × 3~8, Agent 2~6명, 스택 1~3, `max_ticks` 5~40, 소모 1~3)는 약 1,070 Tick이다. 불변식은 엔진 코드를 쓰지 않고 이전 상태와 결과만으로 계산한다: 서로 다른 통과 가능 칸, 에너지 범위, 기록과 상태의 전후 값 일치, 이동 거리 0·1과 applied의 관계, 상태 전환 조건(탈출은 EXIT 위 EXTRACT, 소진은 에너지 0, 시간 초과는 마지막 Tick), 에너지 계산식, 비활성 Agent 불변, 자원 총량이 수집 횟수만큼만 감소, 체크섬 재계산, 종료 조건. 적용된 EXTRACT와 EXTRACTED 전환은 양방향으로 확인한다. 빈 통과가 아니도록 세는 값: 초안 맵에서 `MAX_TICKS` 25번·`ALL_INACTIVE` 1번 이상, 소진·시간 초과 전환, 작은 월드에서 SUPPLY_FULL 말고 모든 Outcome(`BLOCKED_OCCUPIED` 50번·`COLLISION_LOST` 5번 이상), 이 Tick에 ACTIVE에서 바뀐 전환이 비활성 상태별 20번 이상(실측 탈출 35·소진 48·시간 초과 73), 종료 이유 2가지, 스택 제거·감소 모두. 처음부터 비활성으로 만든 Agent는 전환으로 세지 않는다.
+- SUPPLY_FULL은 에너지가 `max_energy`인 Tick 1에만 날 수 있어(DD-05) 무작위 행동 에피소드로는 거의 나오지 않는다. T-F05-12의 필수 목록에서 빼고 단위 테스트(`test_failed_collect_changes_nothing`)로 확인한다.
+- T-F05-10은 처음에 초안 맵 하나로만 돌렸는데, 엔진이 충돌 승자를 "행동 맵에 먼저 들어온 Agent"로 정하게 바꾼 변형 코드로도 통과했다(충돌이 거의 없음). 5×5 맵에 Agent 5명을 둔 사례를 행동 시드 10개로 더하고 `COLLISION_LOST` 20번 이상을 단언하자 그 변형이 실패했다. T-F05-11(5명 에피소드 포함)은 처음부터 이 변형을 잡았다.
+- 행동 효과의 `match`는 `case _: assert_never(...)`로 끝난다. `ActionType`에 멤버를 더하고 엔진을 고치지 않으면 mypy가 잡는다.
+- T-F05-11은 행동을 정렬된 id 순으로 난수에서 뽑고(결과 고정), 행동 맵에는 id `set` 순회 순서로 넣는다(삽입 순서만 흔듦). 두 프로세스의 문자열 해시가 다르고, 5명 에피소드의 삽입 순서가 실제로 달랐는지도 단언한다.
+- T-F05-13은 (초기 에너지, max_ticks) = (100, 200), (100, 100), (100, 30), (12, 200) 네 경우다. runner는 LOOT 2개를 모아 Tick 11에 탈출(에너지 = 초기 − 10, F02 `score()` 40점), waiter는 초기 에너지 ≤ max_ticks면 그 Tick에 EXHAUSTED, 아니면 max_ticks에 TIMED_OUT(에너지 = 초기 − max_ticks). 종료 Tick이 max_ticks와 같으면 이유는 `MAX_TICKS`다.
+- 변형 테스트(엔진 코드를 일부러 틀리게 바꿔 테스트가 실패하는지 확인) 21가지가 모두 실패했다: 탈출 Tick 에너지 소모, 회복 상한 제거, 시간 초과를 소진보다 먼저, 0 아래로 내려감, `ALL_INACTIVE`를 `MAX_TICKS`보다 먼저, 우선순위를 `state.tick`으로, 우선순위 역순, id 순 우선순위, 누락·잉여 검사 제거, max_ticks 도달 검사 완화, 겹침 검사 제거, 시간 초과 Tick 하나 앞당김, 자원 변화 정렬 제거, SUPPLY에 인벤토리 +1, `collected` 미기록, `amount_after` 오류, `position_before` 오류, `submitted`에 applied 기록, 이전 상태의 체크섬, spec·상태 Agent 구성 검사 제거. 위 삽입 순서 변형, 리뷰 뒤 더한 "EXTRACT 효과 없음"(T-F05-12 단독으로도 실패), "캐시가 spec을 보지 않음"까지 24가지.
+
+- 독립 코드 리뷰(code-reviewer 에이전트, 승인, 차단 0·중간 1·낮음 9)를 반영했다. 중간: T-F05-12가 "EXTRACTED면 EXTRACT" 한 방향만 보고, 비활성 상태 카운터가 처음부터 비활성인 Agent까지 세어 EXTRACT 효과를 지운 엔진으로도 통과하던 것(위). 반영한 낮음: 값 캐시의 타입 혼동(위), 항상 참이던 "Tick마다 체크섬이 다르다" 단언 삭제(체크섬에 tick이 들어감), DD-08 갱신, `assert_never`. 반영하지 않은 지적은 아래 "알려진 문제"에 적었다.
+
+### 실행 명령과 결과 (이 Mac, `UV_PYTHON_DOWNLOADS=never`, `.venv` = Python 3.12.14)
+
+```text
+uv run pytest                    → 344 passed (F05 테스트 파일 3개만 돌리면 51 passed)
+uv run ruff check .              → All checks passed!
+uv run ruff format --check .     → 32 files already formatted
+uv run mypy src                  → Success: no issues found in 15 source files
+uv run mypy --strict tests       → Success: no issues found in 17 source files
+
+# Python 버전 간 재현 확인(DD-11): 임시 venv에 PATH의 3.14.7로 같은 lock을 설치
+UV_PROJECT_ENVIRONMENT=<임시 폴더>/venv uv run --frozen --python "$(command -v python3)" pytest -q
+                                 → Python 3.14.7, 344 passed (우선순위 골든 값 포함), uv.lock 변경 없음
+
+# 성능 (초안 맵, Agent 3·자원 20)
+step() 단독 약 37µs/Tick(객체 동일성 캐시 적용 후, 값 캐시일 때 49µs)
+
+# 초안 맵 시드 42, 첫 Tick에 E·N·COLLECT 뒤 전원 WAIT (README 예시)
+Tick 1 우선순위 agent_02, agent_03, agent_01 → Tick 100에 전원 EXHAUSTED, ALL_INACTIVE
+```
+
+### 알려진 문제
+
+- 입력 상태의 에너지 범위(0~max_energy, ACTIVE면 1 이상)와 자원 칸의 통과 가능 여부는 검사하지 않는다. 정상 경로(F02 월드 생성 → `step()` 반복)에서는 생기지 않고, F10 리플레이는 체크섬 비교로 손상을 잡는다.
+- `TickResult`는 `WorldState`를 담아 `hash()`가 `TypeError`다(F01부터 있던 `WorldState` 성질). `==` 비교는 된다.
+- `Rules`는 필드에 `bool`·float이 들어와도 거절하지 않는다(F01 알려진 문제). 엔진 캐시 문제는 없어졌지만 체크섬이 `true`로 달라지는 것은 그대로다. F10이 `initial_state.json`에서 `Rules`를 다시 만들 때 int만 받게 한다.
+- F08·F10은 `static_hash`를 에피소드마다 한 번 직접 계산한다. 엔진 캐시(`_static_hash`)는 공개하지 않았다(리뷰 제안, 호출 횟수가 에피소드당 한 번이라 이득이 없음).
+- 행동 맵 키에 str이 아닌 값이 섞이면 `sorted()`가 문서에 없는 `TypeError`를 낸다. 타입 검사(mypy)가 막는 경로라 그대로 두었다.
+- F04 PROGRESS의 "관측을 만든 뒤 다음 상태로 진행" 테스트는 여전히 다음 상태를 손으로 만든다. 엔진이 생겼으니 F07에서 Runner 테스트로 대신하거나 그때 바꾼다.
+
+### 다음 후보
+
+- F06 정책 인터페이스, Random·Greedy, BFS (#7). F04에만 의존하고 F04가 develop에 머지되어 있으므로 지금 시작할 수 있다.
+- F07 에피소드 Runner와 `run` 명령 (#8)은 F02·F05·F06이 모두 머지된 뒤다. F05가 머지되면 F06만 남는다.

@@ -73,7 +73,7 @@ class TickResult:
     tick: int
     priority: tuple[str, ...]
     records: tuple[AgentTickRecord, ...]        # 이 Tick에 ACTIVE였던 Agent, id 순
-    resource_changes: tuple[ResourceChange, ...]
+    resource_changes: tuple[ResourceChange, ...]  # (y, x) 순. amount_after == 0이면 상태에서 지워짐
     state: WorldState
     checksum: str
     terminated: bool
@@ -81,8 +81,11 @@ class TickResult:
 
 def collision_priority(spec: WorldSpec, tick: int) -> tuple[str, ...]: ...
 def step(spec: WorldSpec, state: WorldState, actions: Mapping[str, Action]) -> TickResult: ...
+# 구현 메모(F05): DD-08 위반 말고도 이미 끝난 상태(tick == max_ticks 또는 ACTIVE 없음),
+# spec.agent_ids와 Agent 구성이 다른 상태, ACTIVE Agent가 벽·맵 밖에 있거나 겹친 상태는 ValueError.
+# 값이 Action이 아니면 TypeError. F10 verify_run이 손상된 기록에서 만든 상태도 여기서 멈춘다.
 ```
 
 ## 위험·미결정
 
-- 매 Tick 새 `WorldState`를 만드는 비용은 Agent 3·자원 20 규모에서 무시할 수준으로 예상한다. 실제 측정은 F07 성능 확인에서 하고, Agent 수를 늘리는 Phase에서 PLAN §14.3대로 다시 잰다.
+- 매 Tick 새 `WorldState`를 만드는 비용은 Agent 3·자원 20 규모에서 무시할 수준으로 예상한다. 실제 측정은 F07 성능 확인에서 하고, Agent 수를 늘리는 Phase에서 PLAN §14.3대로 다시 잰다. F05 구현 시점 측정(초안 맵 시드 42, Agent 3·자원 20, Python 3.12.14, Apple Silicon): `step()` 한 번 약 37µs(체크섬 포함, `static_hash`는 spec 객체당 한 번 계산).
