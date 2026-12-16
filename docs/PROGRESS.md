@@ -341,3 +341,76 @@ Tick 1 우선순위 agent_02, agent_03, agent_01 → Tick 100에 전원 EXHAUSTE
 
 - F06 정책 인터페이스, Random·Greedy, BFS (#7). F04에만 의존하고 F04가 develop에 머지되어 있으므로 지금 시작할 수 있다.
 - F07 에피소드 Runner와 `run` 명령 (#8)은 F02·F05·F06이 모두 머지된 뒤다. F05가 머지되면 F06만 남는다.
+
+## 2026-12-16 F06 정책 인터페이스, Random·Greedy, BFS
+
+이슈 #7 · PR #32 · 브랜치 `feature/09_policies` · 설계 `docs/design/F06-policies.md`, DD-01·05·09·24·25·30
+
+### 바뀐 구조
+
+- `src/mas_sandbox/policies/` 새 패키지
+  - `base.py`: `PolicyDecision`, `AgentPolicy`(Protocol), `PolicyNotResetError`, `MetadataValue`
+  - `pathfinding.py`: `BfsTree`(`nearest()`, `path_to()`), `bfs_tree()`, `bfs_path()`
+  - `random_policy.py`: `RandomPolicy`
+  - `greedy.py`: `GreedyPolicy`(`low_energy=30, return_loot=3, critical_energy=20`)
+  - `__init__.py`: 등록표 `make_policy()`, `available_policies()`, `policy_param_names()`, `PolicyConfigError`
+- 테스트: `tests/unit/test_pathfinding.py`(T-F06-01), `tests/unit/test_policies.py`(T-F06-02~04), `tests/unit/test_policy_isolation.py`(T-F06-05·06), `tests/integration/test_policy_episodes.py`(초안 맵에서 정책 + 관측 + 엔진)
+- PLAN §13 Phase 2 "공통 정책 인터페이스 및 Agent별 정책 인스턴스", "RandomPolicy, GreedyPolicy, BFS", §14.1 "BFS의 벽 회피, 경로 미발견 및 시작=목표 처리"를 체크했다.
+
+### 결정과 이유
+
+- `AgentPolicy`에 `params`(기본값까지 채운 실제 파라미터)를 더했다. DD-25는 Greedy 임계값을 manifest에 남기라고 하는데, Runner가 받은 `policy_params`만 기록하면 기본값을 쓴 Agent는 빈 dict가 되어 나중에 기본값이 바뀌면 기록만으로 실제 값을 알 수 없다. F08 설계의 `lineup[].params`에 이 속성을 쓰라고 적었다. `policy_id`·`version`도 읽기 전용 속성으로 선언해 구현은 `Final` 클래스 상수로 둔다(불변 문자열이라 DD-30의 "클래스 수준 가변 상태"가 아니다).
+- BFS는 `bfs_tree()`(시작점에서 끝까지 한 번)와 그 위의 `bfs_path()`로 나눴다. Greedy는 트리를 한 번 만들어 SUPPLY·EXIT·LOOT 후보를 모두 비교한다(설계 "BFS 거리를 한 번 계산"). 부모는 처음 발견할 때 정하고, 탐색을 일찍 멈추든 끝까지 하든 같은 부모가 나오므로 `tree.path_to(t) == bfs_path(…, [t])`가 모든 칸에서 성립한다(테스트로 확인).
+- 같은 거리 목표는 BFS 발견 순서가 아니라 `min((거리, y, x))`로 고른다. 레벨 BFS의 발견 순서는 대부분 `(y, x)` 순과 같지만 항상은 아니다. 발견은 `(3,1)`이 먼저인데 `(y, x)`는 `(1,1)`이 작은 입력을 테스트에 넣어 둘을 구분했다.
+- 시작 칸은 `passable`과 무관하게 출발점이다. 정책은 자기 칸에서 출발하고, 자기 칸이 "다른 Agent가 없는 칸" 계산에 들어가는지에 기대지 않게 했다.
+- Greedy rule 1에 `energy < max_energy` 조건을 더했다. 기본 임계값(30)으로는 효과가 없지만, `low_energy`를 `max_energy` 이상으로 준 설정에서 에너지가 가득일 때 SUPPLY 칸에서 COLLECT(SUPPLY_FULL, DD-05)를 반복하지 않게 한다. 이 조건으로 Greedy가 내는 행동은 모든 경우 legal이다(무작위 관측 1,000개 × 파라미터 3가지로 확인).
+- Greedy가 내는 MOVE는 경로 첫 칸 방향이다. 경로의 칸은 보이는 EMPTY·EXIT이고 다른 Agent가 없으므로 legal_actions 판정(맵 안, 벽 아님, 점유 아님)과 같은 조건이다. 따라서 Greedy는 BLOCKED_* 실패를 내지 않고, 실패는 충돌 패배(COLLISION_LOST)뿐이다.
+- `make_policy()`는 허용 파라미터를 생성자의 키워드 전용 인자(`inspect.signature`)에서 읽는다. 정책을 더할 때 등록표 한 줄만 넣으면 되고, 허용 목록과 생성자가 따로 놀 수 없다. 생성자의 `TypeError`·`ValueError`(정수 아님, bool, 음수)는 `PolicyConfigError`(`ValueError` 하위)로 감싸 F07 CLI가 종료 코드 2로 바꿀 수 있게 했다. float `30.0`도 거절한다(TOML에서 실수로 쓴 값을 조용히 받지 않는다).
+- `PolicyDecision.metadata`는 생성할 때 새 dict로 복사한다. Runner가 기록한 뒤 정책이 원본 dict를 고쳐도 기록이 바뀌지 않는다. 처음에는 읽기 전용 `MappingProxyType`으로 감쌌는데, 독립 리뷰가 그러면 `pickle`·`copy.deepcopy`·`dataclasses.asdict`가 모두 `TypeError`라서 F07·F08이 기록을 복사·직렬화할 때 첫 Tick에 깨진다고 재현했다. 프록시에 `__reduce__`를 더해도 `asdict`는 여전히 깨지므로 일반 dict 사본으로 바꾸고 세 가지 왕복 테스트를 넣었다. 값 변경은 타입(`Mapping`)으로만 막는다.
+- `metadata`의 키는 `str`, 값은 `str`·`int`·`bool`이 아니면 `PolicyDecision` 생성에서 `TypeError`다(리뷰 반영). F08의 정규화 JSON은 float를 거절하므로, 검사가 없으면 오류가 기록 단계에서 나 기록기가 멈춘다. 생성 시점에 막으면 `decide()` 안의 예외라 Runner가 POLICY_ERROR로 처리한다(DD-24). `action`의 타입은 일부러 검사하지 않는다. Runner가 BAD_RETURN으로 가르는 몫이다.
+- `decide()`를 `reset()` 전에 부르면 `PolicyNotResetError`(`RuntimeError` 하위)다. F07에서는 DD-24대로 POLICY_ERROR가 된다.
+- 격리 검사(T-F06-05·06)는 세 겹이다(③은 리뷰 반영으로 넓혔다). ① AST import 검사: `from mas_sandbox.core import engine`도 잡도록 `from 패키지 import 이름`을 `패키지.이름`으로 본다. ② 새 프로세스에서 `mas_sandbox.policies`만 import한 뒤 `sys.modules`에 엔진·리졸버·시나리오·runner·telemetry·viewer·cli가 없는지 본다(간접 경로). ③ AST로 `random` 모듈 import·속성 접근, `global`·`nonlocal`, 모듈·클래스 본문(함수 밖, if·try·with 안 포함)의 가변 컨테이너 대입(리스트·dict·set 리터럴과 컴프리헨션, `list()`·`dict()`·`defaultdict()` 등), 가변 기본 인자(`memory=[]`), 메서드에서 클래스 속성 대입(`ClassName.x =`, `type(self).x +=`, `self.__class__.x =`), `functools.cache`·`lru_cache`를 찾는다. F13 Planner처럼 기억을 가진 정책이 `memory=[]` 기본값으로 모든 인스턴스가 한 리스트를 나눠 쓰는 실수를 행동 테스트보다 먼저 잡기 위해서다. `__all__`은 import 목록 선언이라 뺐다. 세 검사기 모두 위반 예시를 잡는지 메타 테스트가 있다.
+- 인스턴스 격리는 같은 시드 A·B·새 인스턴스로 "A에만 관측 50개를 넣은 뒤 B = 새 인스턴스"와, 두 Agent의 `decide()`를 번갈아 불러도 따로 돌린 결과와 같은지를 두 정책 모두 확인한다. 빈 통과가 아니도록 A의 다음 행동열이 B와 다른 것(난수를 실제로 썼음)도 단언한다.
+- 통합 테스트는 F07 전이라 루프를 직접 돈다. 초안 맵 시드 10개 × 배치 2가지에서 모든 행동이 legal이고 엔진 결과가 SUCCESS·COLLISION_LOST뿐인지, Greedy가 있는 배치에서 탈출이 실제로 일어나는지, 같은 시드면 체크섬 열이 같은지 본다.
+- 변형 테스트(정책 코드를 일부러 틀리게 바꿔 테스트가 실패하는지 확인) 31가지가 모두 실패했다: BFS 방향 역순, 부모 덮어쓰기, 동점을 발견 순서·`(x, y)` 순으로, 거리 무시, 시작 칸 passable 요구, rule 1·2 임계값 경계 3가지(`<=`→`<`, `>=`→`>`), max_energy 가드 제거, 점유 칸 통과, 벽 통과, rule 2를 rule 1 앞으로, EXIT에서 COLLECT, 무작위 이동을 legal 전체에서, 무작위 이동을 첫 MOVE로 고정, reason 좌표 `(y,x)`, Random이 후보 7개에서 고름, reset이 난수를 다시 만들지 않음, 시드 무시, Greedy 공유 난수(클래스 속성), 알 수 없는 파라미터 무시, 값 오류를 감싸지 않음, bool·음수 임계값 허용, metadata 사본 안 만듦, metadata 값·키 검사 제거, metadata를 프록시로 되돌림, BFS 확장을 S 먼저로(Greedy 우회 방향), 정책이 resolver import.
+- 독립 코드 리뷰(code-reviewer 에이전트, 승인, 차단 0·중간 1·낮음 9)를 반영했다. 리뷰어는 따로 만든 참조 Greedy와 무작위 관측 3,000개 × 파라미터 4가지(12,000 결정)를 비교해 불일치 0, 불법 행동 0을 확인했다. 중간: metadata 프록시의 pickle·deepcopy·asdict 실패(위). 반영한 낮음: metadata 타입 검사, AST 격리 검사의 빈틈(가변 기본 인자, if·try 안 대입, 클래스 속성 대입, `cache`), 다른 Agent 우회 테스트가 N·S 둘 다 허용하던 것을 N 하나로(먼저 발견한 부모 규칙상 정답은 N), `bfs_path` 문서의 시작 칸 예외, `GreedyPolicy.__init__`의 `-> None`, F07 설계에 `policy_params`(입력값)와 `policy.params`(manifest용) 구분 메모. 반영하지 않은 지적은 아래 "알려진 문제"에 적었다.
+
+### 실행 명령과 결과 (이 Mac, `UV_PYTHON_DOWNLOADS=never`, `.venv` = Python 3.12.14)
+
+```text
+uv run pytest                    → 415 passed (F06 테스트 파일 4개만 돌리면 71 passed)
+uv run ruff check .              → All checks passed!
+uv run ruff format --check .     → 41 files already formatted
+uv run mypy src                  → Success: no issues found in 20 source files
+uv run mypy --strict tests       → Success: no issues found in 21 source files
+
+# Python 버전 간 재현 확인(DD-11): 임시 venv에 PATH의 3.14.7로 같은 lock을 설치
+UV_PROJECT_ENVIRONMENT=<임시 폴더>/venv uv run --frozen --python "$(command -v python3)" pytest -q
+                                 → Python 3.14.7, 415 passed, uv.lock 변경 없음
+
+# 초안 맵 시드 0~29, greedy,greedy,random 에피소드의 (결정, reason, 체크섬) SHA-256 앞 16자
+PYTHONHASHSEED=0·1·999·random, Python 3.14.7  → 모두 71d2c3d8c6cba2bd
+
+# 파일럿: 초안 맵 시드 0~29 × 배치 3가지(GGR, RRR, GGG) = 90 에피소드, 정책+관측+엔진
+예외 0, 불법 행동 0, 11,920 Tick, 1.83초(Tick당 약 153µs, 관측 생성 포함)
+Greedy 150명: EXTRACTED 32 · EXHAUSTED 117 · TIMED_OUT 1, 평균 점수 11.9(최대 80)
+Random 120명: EXTRACTED 2 · EXHAUSTED 118, 평균 점수 0.3(최대 20)
+Greedy 결정 규칙 비율: rule5(목표 없음) 86% · rule3 9% · rule1 4% · rule2 1%
+
+# decide() 단독 (시드 42 tick 0 관측)
+Greedy 약 34µs, Random 약 0.7µs
+```
+
+### 알려진 문제
+
+- Greedy는 기억이 없어 결정의 86%가 "목표 없음 → 무작위 이동"이다. 시드 42 예시처럼 수집품을 5개 모아도 탈출구가 시야에 다시 들어오지 않으면 소진된다. 그래도 파일럿에서 Random과 차이(탈출 21% 대 2%)는 분명해서 F06 설계의 "E01이 정책 차이를 못 보여 줄 위험"은 지금 기준으로는 작다. F12에서 정식 실험으로 다시 확인한다.
+- Greedy의 무작위 이동은 Tick마다 새로 고르므로 제자리에서 오가는 일이 많다. 탐색 전략은 F13(Planner) 범위라 손대지 않았다.
+- `BfsTree`의 `distance`·`parent`는 내부 dict를 그대로 담는다(frozen dataclass지만 dict는 가변). 정책 안에서만 쓰는 임시 객체라 사본을 만들지 않았다.
+- `params`도 `metadata`와 같은 값 타입(`str | int | bool`)이라 float 파라미터를 표현할 수 없다. F13 Utility(가중치)나 F15 LLM(temperature)이 생기기 전에 "파라미터는 정수(가중치는 천분율 등)"로 DD에 고정할지, 별도 `ParamValue` 타입을 둘지, manifest를 float를 거절하는 정규화 직렬화로 쓸지 정한다(리뷰 지적, F08·F13에서 결정).
+- `make_policy()`는 생성자의 `TypeError`를 모두 `PolicyConfigError`로 감싼다. 이후 정책 생성자 안의 코딩 버그로 난 `TypeError`도 "파라미터 오류"(종료 코드 2)로 보인다. `from exc`로 원래 traceback이 남아 그대로 두었다(리뷰 낮음, 선택 사항).
+- `params`는 부를 때마다 새 일반 dict를 돌려준다. 고쳐도 정책에 영향이 없어 읽기 전용으로 감싸지 않았다.
+- 격리 AST 검사는 `setattr(ClassName, ...)`, 다른 모듈의 가변 객체를 import해 고치는 경우까지는 보지 않는다. 행동 테스트(인스턴스 격리, 번갈아 호출)가 결과에 닿는 공유를 잡는다.
+
+### 다음 후보
+
+- F07 에피소드 Runner와 `run` 명령 (#8). F02·F05·F06이 모두 develop에 들어가면 시작할 수 있다. 이 PR이 머지되면 바로 가능하다. 통합 테스트의 루프(`build_all` → agent_id 순 `decide` → `step`)가 Runner의 핵심이고, 정책 시드는 F07 설계대로 `derive_seed(policy_root, "policy", agent_id)`를 쓴다. `PolicyConfigError`를 종료 코드 2로 바꾼다.

@@ -34,7 +34,7 @@ Phase 2 · 의존: F04 · PLAN §7.1~7.3
 
 "알려진 통과 가능 칸"에서 자기 위치를 시작으로 BFS 거리를 한 번 계산하고, 도달 가능한 목표만 후보로 둔다.
 
-1. `energy <= low_energy`이고 도달 가능한 SUPPLY가 있으면 가장 가까운 SUPPLY.
+1. `energy <= low_energy`이고 도달 가능한 SUPPLY가 있으면 가장 가까운 SUPPLY. 단 에너지가 `max_energy`면 건너뛴다(SUPPLY_FULL, DD-05. `low_energy`를 `max_energy` 이상으로 준 설정에서만 의미가 있다).
 2. 1이 아니고 (`inventory >= return_loot` 또는 `energy <= critical_energy`)이며 도달 가능한 EXIT가 있으면 가장 가까운 EXIT.
 3. 그 외 도달 가능한 LOOT가 있으면 가장 가까운 LOOT.
 4. 목표가 현재 칸이면 SUPPLY·LOOT는 `COLLECT`, EXIT는 `EXTRACT`. 아니면 BFS 경로의 첫 칸 방향으로 `MOVE`.
@@ -57,26 +57,34 @@ Phase 2 · 의존: F04 · PLAN §7.1~7.3
 
 인수 테스트 전부, ruff, mypy 통과. PLAN §13 Phase 2의 "공통 정책 인터페이스 및 Agent별 정책 인스턴스", "RandomPolicy, GreedyPolicy, BFS", §14.1 "BFS의 벽 회피, 경로 미발견 및 시작=목표 처리"를 체크한다.
 
-## 인터페이스 (초안)
+## 인터페이스 (구현)
+
+초안에서 바뀐 점: `AgentPolicy`에 `params`(기본값까지 채운 실제 파라미터, F08 manifest의 `lineup[].params`용)를 더했고, `policy_id`·`version`은 읽기 전용 속성이다. Greedy가 BFS를 한 번만 돌리도록 `bfs_tree()`를 공개하고 `bfs_path()`는 그 위에 얹었다. 등록표 오류는 `PolicyConfigError`(`ValueError` 하위)다.
 
 ```python
 @dataclass(frozen=True)
 class PolicyDecision:
     action: Action
     reason_summary: str | None = None
-    metadata: Mapping[str, str | int | bool] = field(default_factory=dict)
+    metadata: Mapping[str, str | int | bool] = field(default_factory=dict)  # 생성 시 dict 사본, 값은 str·int·bool만
 
 class AgentPolicy(Protocol):
-    policy_id: str
-    version: str
+    @property
+    def policy_id(self) -> str: ...
+    @property
+    def version(self) -> str: ...
+    @property
+    def params(self) -> Mapping[str, str | int | bool]: ...
     def reset(self, *, agent_id: str, seed: int) -> None: ...
-    def decide(self, observation: Observation) -> PolicyDecision: ...
+    def decide(self, observation: Observation) -> PolicyDecision: ...   # reset 전이면 PolicyNotResetError
 
+def bfs_tree(passable: Callable[[Position], bool], start: Position) -> BfsTree: ...   # .nearest(goals), .path_to(goal)
 def bfs_path(passable: Callable[[Position], bool], start: Position,
              goals: Collection[Position]) -> list[Position] | None: ...
 
 def make_policy(policy_id: str, params: Mapping[str, object] | None = None) -> AgentPolicy: ...
 def available_policies() -> tuple[str, ...]: ...
+def policy_param_names(policy_id: str) -> tuple[str, ...]: ...
 ```
 
 ## 위험·미결정
