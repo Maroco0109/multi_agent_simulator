@@ -40,39 +40,78 @@ Phase 3 · 의존: F08 · PLAN §3.3, §8.3
 
 인수 테스트 전부, ruff, mypy 통과. PLAN §13 Phase 3의 "기록 기반 리플레이 및 체크섬 검증", §14.2 "리플레이 최종 상태 및 Tick별 체크섬 일치", "손상되거나 버전이 다른 리플레이 파일 처리"를 체크한다.
 
-## 인터페이스 (초안)
+## 인터페이스 (구현됨)
+
+초안과 달라진 점: `RecordedRun`에 `run_dir`, `public_rules`(관측 재계산용, DD-10), `initial`(`initial_state.json` 전체, 검증용), `states`(각 줄 `state`를 읽은 `WorldState`)를 더했다. `VerifyReport`에 `fields`(첫 불일치 Tick에서 다른 최상위 필드 이름)를, `ReplayFrame`에 `observations`(기록된 관측, 없으면 `None`)를 더했다. 관측을 다시 계산하는 `observation_at()`을 더했다(3단계의 프레임 k-1 규칙을 한곳에 둔다). `telemetry/schema.py`에서 엔진이 정하는 Agent 필드를 `record_to_dict()`·`ENGINE_AGENT_KEYS`로 떼어 냈다(기록 바이트는 그대로).
 
 ```python
+# telemetry/replay.py
 class RunLogError(Exception):
-    def __init__(self, path: Path, line: int | None, reason: str) -> None: ...
+    def __init__(self, path: Path, line: int | None, reason: str) -> None: ...  # str: "<path>[:<line>]: <reason>"
+    path: Path; line: int | None; reason: str
 
 @dataclass(frozen=True)
 class RecordedRun:
+    run_dir: Path
     manifest: Mapping[str, object]
     spec: WorldSpec
+    public_rules: PublicRules
     initial_state: WorldState
-    ticks: tuple[Mapping[str, object], ...]
+    initial: Mapping[str, object]               # initial_state.json 전체
+    ticks: tuple[Mapping[str, object], ...]     # ticks[k-1] = events k번째 줄
+    states: tuple[WorldState, ...]              # states[k-1] = 그 줄의 state
     summary: Mapping[str, object] | None
     partial: bool
 
 @dataclass(frozen=True)
 class VerifyReport:
     ok: bool
-    ticks_checked: int
-    first_mismatch: int | None
-    detail: str | None
+    ticks_checked: int            # 일치를 확인한 Tick 수. 불일치면 first_mismatch - 1
+    first_mismatch: int | None    # 0이면 초기 상태부터 다르다. ok=False인데 None이면 summary만 다르다
+    detail: str | None            # "tick 7 state.agents[0][3]: 기록 94, 재실행 93"
+    fields: tuple[str, ...] = ()  # 예: ("state", "checksum", "agents")
 
 @dataclass(frozen=True)
 class ReplayFrame:
     tick: int
     state: WorldState
     records: tuple[Mapping[str, object], ...]   # tick 0이면 빈 tuple
+    observations: Mapping[str, object] | None   # 기록된 관측(record_observations일 때만)
 
 def load_run(run_dir: Path, *, allow_partial: bool = False) -> RecordedRun: ...
 def verify_run(run: RecordedRun) -> VerifyReport: ...
 def iter_frames(run: RecordedRun) -> Iterator[ReplayFrame]: ...
+def observation_at(run: RecordedRun, tick: int, agent_id: str) -> Observation: ...  # 프레임 tick-1 상태로
+
+# telemetry/schema.py
+ENGINE_AGENT_KEYS: tuple[str, ...]   # agent_id, submitted_action, applied_action, outcome, 전후 위치·에너지·인벤토리, status_after, collected
+def record_to_dict(record: AgentTickRecord) -> dict[str, JsonValue]: ...
+def resource_change_to_dict(change: ResourceChange) -> dict[str, JsonValue]: ...
 ```
+
+읽기 규칙(F10 구현, DD-23):
+- 읽기(`load_run`)는 형식만 본다. 체크섬·`static_hash` 계산과 상태 전이는 하지 않아서, 엔진 규칙이 바뀐 뒤에도 옛 기록을 읽어 재생할 수 있다. 엔진 결과와 맞는지는 모두 검증(`verify_run`)의 일이다.
+- JSON은 표준만 받는다. 중복 키, `NaN`·`Infinity`, UTF-8이 아닌 바이트는 손상이다(기록기는 셋 다 쓰지 않는다).
+- 파일 최상위(manifest, 초기 상태, events 줄, summary)는 필요한 키만 확인하고 모르는 키는 받는다(F09의 `metrics`처럼 버전을 올리지 않고 더한 키). 엔진 입력이 되는 `spec`·`spec.rules`·`public_rules`·`state`는 키 집합이 정확히 같아야 하고, 정수 칸에 `true`·`1.0`이 오면 거절한다. `public_rules`는 `public_rules_from(spec, ...)`과 같아야 한다.
+- events 한 줄에서 확인하는 것: `schema_version`, `tick` = 줄 번호, `priority`(문자열 배열), `agents`(객체 배열, `agent_id` 중복 없음, `submitted_action`은 `Action.from_dict()` 통과), `resource_changes`(배열), `state`(위 규칙, `state.tick` = 줄의 tick, Agent 구성 = `spec.agent_ids`), `checksum`(문자열), `terminated`(bool), `termination_reason`(문자열 또는 null), `observations`(있으면 객체). 종료된 줄 뒤에 줄이 더 있으면 오류다. 나머지 Agent 필드의 값은 검증이 비교한다.
+- 잘림: 줄바꿈 없이 끝난 마지막 조각을 "잘린 줄"로 본다(기록기는 `줄 + "\n"`을 한 번에 쓰고 flush한다). 줄바꿈까지 쓴 줄의 JSON이 깨졌으면 마지막 줄이라도 손상이다.
+- 중단된 실행 = 마지막 줄이 잘렸거나 manifest status가 `running`. `allow_partial` 없이는 `"중단된 실행, 마지막 정상 tick=N (...)"` 오류, 있으면 완전한 N줄까지 읽고 `partial=True`다. summary는 있으면 읽은 그대로 둔다(일관성 검사는 하지 않는다).
+- 끝난 실행: `completed`면 summary도 `completed`이고 `ticks_run` = 줄 수, `final_checksum`·`termination_reason` = 마지막 줄의 값, 마지막 줄 `terminated` = true. `failed`면 summary도 `failed`이고 `last_tick` = 줄 수. 실패한 실행도 `allow_partial` 없이 읽는다. 끝난 실행의 줄 수가 이미 summary와 맞는데 뒤에 줄바꿈 없는 조각이 있으면 쓰다 멈춘 줄이 아니라 나중에 붙은 손상이다(`allow_partial`로도 넘어가지 않는다).
+- 파일·디렉터리는 읽기 전에 `stat`으로 종류를 본다. "없음" 말고 다른 OS 오류(권한, 너무 긴 이름)도 `RunLogError`이고, 일반 파일이 아니면(디렉터리, FIFO) 열지 않고 거절한다. FIFO를 열면 쓰는 쪽이 생길 때까지 멈춘다.
+- Agent·자원 좌표는 격자 안이어야 한다. 격자로 정해지는 불변식이라 읽을 때 보고, 재생(`observation_at`)이 격자 밖 좌표로 `IndexError`를 내지 않게 한다. 벽 위·겹침 같은 상태 규칙은 검증(엔진 입력 계약)이 본다.
+
+검증 규칙(F10 구현, DD-21):
+- 초기 상태(첫 불일치 0): spec으로 계산한 `static_hash`, 초기 상태의 정규화 dict, 체크섬을 `initial_state.json`과 비교한다.
+- Tick k: 직전 상태와 k번째 줄의 `submitted_action`으로 `engine.step()`을 부르고 `state`, `checksum`, `priority`, `agents`(`ENGINE_AGENT_KEYS`만), `resource_changes`, `terminated`, `termination_reason`을 이 순서로 비교한다. 관측이 기록되어 있으면 직전 상태로 `build_all()`한 관측의 `to_dict()`와 `observations`도 비교한다(관측은 상태의 순수 함수이고, 기록된 관측이 F11 재생에 그대로 쓰이므로). 정책·Runner가 정하는 필드(`policy_id`, `requested_action`, `fallback`, `reason_summary`, `metadata`, `latency_ns`)는 Tick 비교에 넣지 않는다.
+- summary(첫 불일치 `None`, 필드 이름에 `summary.` 접두어): 끝까지 기록된 `completed` 실행이면 다시 돌린 최종 상태로 Agent 결과(`status`, `inventory`, `score` = Runner와 같은 `resource_race.score()`와 `public_rules`의 가중치, `survival_ticks` = 기록된 결정 수)와 `termination_reason`·`ticks_run`·`final_checksum`을 만들어 비교한다. `metrics`가 있으면 events로 `compute_metrics()`를 다시 불러 비교한다(F12 집계가 summary를 읽으므로). summary의 `policy_id`는 엔진 밖의 값이라 지표 계산에만 넘긴다. 실패·중단된 실행은 이 단계가 없다.
+- 비교는 JSON 값으로 하되 타입까지 같아야 한다(파이썬에서는 `0 == 0.0 == False`). 기록에만 있는 키(예: WAIT의 `direction`)도 불일치다.
+- 엔진이 기록된 행동을 받지 않으면(`ValueError`·`TypeError`, ACTIVE Agent의 기록 누락 등 DD-08 위반) 그 Tick의 `agents` 불일치로, 관측을 다시 만들 수 없으면(시야 반경 0) `observations` 불일치로 보고한다. 그 밖의 예외(엔진 자체 버그)는 그대로 낸다.
+- 기록에서 온 키·문자열은 짝 없는 서로게이트를 담을 수 있다. 비교 경로의 키는 평범한 ASCII가 아니면 repr로 쓰고, CLI는 출력 전에 이스케이프한다.
+- CLI `replay RUN_DIR [--allow-partial]`: 일치 0, 불일치 1, 읽기 오류 2(stderr). manifest `engine_version`이 현재와 다르면 stderr에 경고하고 계속한다.
 
 ## 위험·미결정
 
-- 엔진 규칙을 고치면 이전 기록의 검증은 실패하는 것이 정상이다. 보기(F11)는 스냅샷을 쓰므로 계속 동작한다. 규칙 변경 PR에는 "이전 기록 검증 불가"를 적는다.
+- 엔진 규칙을 고치면 이전 기록의 검증은 실패하는 것이 정상이다. 보기(F11)는 스냅샷을 쓰므로 계속 동작한다(충돌 우선순위 규칙을 바꾼 테스트로 확인). 규칙 변경 PR에는 "이전 기록 검증 불가"를 적는다.
+- 검증은 기록이 엔진과 맞는지만 본다. 기록 전체를 일관되게 다시 만든 위조(엔진으로 새로 돌린 기록)는 막지 못한다. 서명·해시 체인은 범위 밖이다.
+- manifest(시드, 정책 배치, 시나리오 설정)와 초기 상태의 연결은 보지 않는다. manifest의 `seed`를 바꿔도 통과한다. 확인하려면 manifest 설정과 맵 파일로 월드를 다시 만들어 `initial_state.json`과 비교해야 한다(맵 파일을 `map_sha256`으로 찾는 일 포함). 필요해지면 따로 기능으로 둔다.
+- `RecordedRun`의 dict는 파일에서 읽은 그대로라 바꿀 수 있다. 읽기 전용으로 감싸지 않았다(재생·검증 코드는 바꾸지 않는다).
