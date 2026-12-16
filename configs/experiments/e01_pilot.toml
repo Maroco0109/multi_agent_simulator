@@ -1,0 +1,27 @@
+# E01 파일럿 (F12): e01_baseline.toml과 시드 수만 다르다(1000~1004). 결론을 내는 데 쓰지 않는다.
+# 실행: uv run python -m mas_sandbox experiment --config configs/experiments/e01_pilot.toml
+# 5개 시드 × (RRR 1 + GGG 1 + RGG 회전 3) = 25 에피소드.
+
+[experiment]
+name = "e01_pilot"
+scenario = "resource_race"        # configs/resource_race.toml 기본값 그대로(덮어쓰기 없음)
+seeds = { start = 1000, count = 5 }
+rotate_seats = true               # 좌석 회전(DD-29). RGG → RGG, GGR, GRG
+record_observations = false
+
+[[lineups]]
+id = "RRR"
+policies = ["random", "random", "random"]
+
+[[lineups]]
+id = "GGG"
+policies = ["greedy", "greedy", "greedy"]
+
+[[lineups]]
+id = "RGG"
+policies = ["random", "greedy", "greedy"]
+
+[[comparisons]]                   # 같은 시드끼리 짝지은 차이(b − a)
+a = "RRR"
+b = "GGG"
+metrics = ["team_score", "extraction_rate"]
