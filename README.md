@@ -1,6 +1,6 @@
 # Multi-Agent Simulation Sandbox
 
-제한된 자원·부분 관측·시간 제약이 있는 2D 격자에서 여러 자율 Agent가 독립적으로 판단하게 하고, 그 결과를 재현 가능하게 기록·비교하는 AI 의사결정 실험용 샌드박스. **현재 F04(관측과 정보 격리)까지 구현했다. Tick 엔진은 F05, 정책은 F06에서 들어간다.**
+제한된 자원·부분 관측·시간 제약이 있는 2D 격자에서 여러 자율 Agent가 독립적으로 판단하게 하고, 그 결과를 재현 가능하게 기록·비교하는 AI 의사결정 실험용 샌드박스. **현재 F05(Tick 엔진과 종료 규칙)까지 구현해 Phase 1(결정론적 시뮬레이션 코어)을 마쳤다. 정책은 F06, `run` 명령은 F07에서 들어간다.**
 
 ## 문제
 
@@ -39,6 +39,12 @@
   - 각 Agent에게 Tick 시작 상태에서 자기 시야(맨해튼 거리 3 이내, 맵 안)만 담은 불변 `Observation`을 만든다. 자기 상태, 보이는 칸·자원, 보이는 다른 ACTIVE Agent의 id·위치, 할 수 있는 행동 목록(`legal_actions`), 공개 규칙(맵 크기, 최대 Tick, 에너지 규칙, 점수 가중치)만 들어간다. 시드, 다른 Agent의 에너지·인벤토리·상태, 시야 밖 탈출구는 넣지 않는다.
   - `Observation`이 F03의 `LocalView`를 직접 구현해서, `legal_actions`는 정책이 받는 바로 그 관측으로 판정한다. 무작위 상태 200개에서 관측 기준 판정과 월드 전체 기준 판정이 모든 Agent·행동에서 같고, 시야 반경 1에서도 같다.
   - 관측에서 닿는 객체는 전부 불변(frozen dataclass, tuple, Enum, 정수·문자열)이라 정책이 관측을 고쳐 월드에 영향을 줄 길이 없다. `to_dict()`는 기록과 이후 LLM 입력용 JSON 구조다.
+
+- F05 Tick 엔진과 종료 규칙(`src/mas_sandbox/core/engine.py`):
+  - `step(spec, state, actions)` 하나가 Tick 하나를 처리하는 순수 함수다. 행동 판정(F03) 뒤 Agent마다 ① 행동 효과(이동, 수집 후 에너지 상한 적용, 탈출) ② 에너지 1 소모 ③ 0 이하면 소진 ④ 마지막 Tick이면 시간 초과 순으로 적용한다. 그래서 마지막 에너지 1로도 보급·탈출이 되고, 상태 우선순위는 탈출 > 소진 > 시간 초과다.
+  - 충돌 우선순위는 `(collision_seed, Tick, agent_id)`에서 해시로 정하는 Tick별 순열이다. 과거 충돌 이력에 묶이지 않아 아무 Tick이나 따로 다시 계산할 수 있다.
+  - 결과(`TickResult`)에는 Agent별 전후 기록(제출·적용 행동, 결과, 위치·에너지·인벤토리), 자원 변화, 우선순위, 새 상태와 체크섬, 종료 여부(`ALL_INACTIVE`·`MAX_TICKS`)가 들어간다. 이후 실행 기록(F08)과 리플레이 검증(F10)이 이 구조를 그대로 쓴다.
+  - 행동 맵에 ACTIVE Agent가 빠지거나 비활성 Agent가 들어 있으면 `ValueError`다. 끝난 에피소드, Agent가 벽 위에 있거나 겹친 상태도 거절한다.
 
 CLI의 `run`·`replay`·`experiment` 명령은 실제 동작과 함께 F07·F10·F09에서 추가한다. 기능별 진행 상황은 [docs/PROGRESS.md](docs/PROGRESS.md)에 기록한다.
 
@@ -114,6 +120,35 @@ print([a.to_dict() for a in obs.legal_actions])
 [{'type': 'MOVE', 'direction': 'N'}, {'type': 'MOVE', 'direction': 'E'}, {'type': 'MOVE', 'direction': 'S'}, {'type': 'MOVE', 'direction': 'W'}, {'type': 'WAIT'}]
 ```
 
+정책 없이 행동을 직접 넣어 Tick을 진행할 수 있다(F05).
+
+```python
+from mas_sandbox.core.actions import Action
+from mas_sandbox.core.engine import step
+from mas_sandbox.core.models import Direction
+
+result = step(spec, state, {
+    "agent_01": Action.move(Direction.E),
+    "agent_02": Action.move(Direction.N),
+    "agent_03": Action.collect(),
+})
+print(result.tick, result.priority)
+for r in result.records:
+    print(r.agent_id, r.outcome.name, r.position_after, r.energy_after)
+
+while not result.terminated:  # 남은 Tick은 모두 WAIT
+    result = step(spec, result.state, dict.fromkeys(result.state.active_ids(), Action.wait()))
+print(result.tick, result.termination_reason, [a.status.name for a in result.state.agents])
+```
+
+```text
+1 ('agent_02', 'agent_03', 'agent_01')
+agent_01 SUCCESS Position(x=3, y=2) 99
+agent_02 SUCCESS Position(x=17, y=1) 99
+agent_03 NO_RESOURCE Position(x=2, y=17) 99
+100 ALL_INACTIVE ['EXHAUSTED', 'EXHAUSTED', 'EXHAUSTED']
+```
+
 잘못된 설정은 `ConfigError`로 알려 준다. 예: `{"vision.radius": 0}`을 덮어쓰면 `vision.radius = 0: 허용 범위 1~20`.
 
 ### 테스트와 정적 분석
@@ -125,7 +160,7 @@ uv run ruff format --check .
 uv run mypy src
 ```
 
-확인한 결과(2026-12-16, macOS, Python 3.12.14, uv 0.13.15): pytest 293 passed, Ruff·mypy(strict) 오류 없음. 같은 lock을 Python 3.14.7 임시 환경에 설치해도 293 passed였다. 시드 파생·난수·체크섬과 시드 42 초기 월드의 골든 값이 두 버전에서 같다는 뜻이다. F00 시점에 저장소를 새 폴더에 clone해 위 설치 명령과 `uv run pytest`만으로 통과하는 것도 확인했다.
+확인한 결과(2026-12-16, macOS, Python 3.12.14, uv 0.13.15): pytest 344 passed, Ruff·mypy(strict) 오류 없음. 같은 lock을 Python 3.14.7 임시 환경에 설치해도 344 passed였다. 시드 파생·난수·체크섬과 시드 42 초기 월드의 골든 값이 두 버전에서 같다는 뜻이다. F00 시점에 저장소를 새 폴더에 clone해 위 설치 명령과 `uv run pytest`만으로 통과하는 것도 확인했다.
 
 ## 배운 점·한계
 
@@ -139,6 +174,8 @@ F03에서 배운 점: 무작위 성질 테스트는 "검사하려는 상황이 �
 
 F04에서 배운 점: "숨은 정보가 없다"를 테스트로 보이려면 출력 키 목록만으로는 부족하다. 키를 평평한 집합으로 비교하면 다른 Agent 항목에 `energy`가 끼어도 자기 상태의 `energy` 때문에 통과한다. 그래서 키를 경로째(`visible_agents[].agent_id`) 고정하고, 정책이 속성으로 읽을 수 있는 dataclass 필드 이름도 고정하고, 관측에서 닿는 모든 객체가 불변이며 월드 객체를 참조하지 않는지 따라가며 확인한다. 또 처음에는 `legal_actions`를 생성자 인자로 받아서, 손으로 만든 관측은 벽 쪽 이동을 legal로 적어도 만들어졌다. 지금은 관측이 생성될 때 자기 정보로 직접 계산하는 파생 필드라 그런 관측을 만들 수 없다.
 
+F05에서 배운 점: 결정론 테스트는 "순서가 결과를 바꿀 수 있는 상황"이 실제로 나와야 의미가 있다. 행동 맵 삽입 순서를 뒤집어 비교하는 테스트를 처음에는 초안 맵에서만 돌렸는데, 시작점이 서로 멀어 같은 칸 경쟁이 거의 없었다. 그래서 엔진이 충돌 승자를 "먼저 들어온 Agent"로 정하게 일부러 망가뜨려도 통과했다. Agent 5명을 5×5 맵에 몰아넣은 사례를 더해 충돌이 20번 이상 나오는지까지 단언하자 같은 변형이 실패했다. 엔진 코드를 일부러 틀리게 바꾼 변형 24가지(탈출 Tick 에너지 소모, 상한을 소모 뒤에 적용, 소진·시간 초과 순서 뒤집기, 종료 이유 순서, 우선순위를 직전 Tick으로 등)는 모두 하나 이상의 테스트가 잡았다. 또 정적 해시를 spec "값"으로 캐시했더니, `True == 1`처럼 Python에서는 같다고 판정되지만 정규화 JSON은 다른 spec이 앞서 계산된 해시를 받을 수 있었다(독립 리뷰가 재현). 체크섬이 그 프로세스에서 먼저 무엇을 계산했는지에 따라 달라지는 셈이라, 같은 객체일 때만 다시 쓰는 캐시로 바꿨다.
+
 ## 관련 기술
 
-Python 3.12, 멀티 에이전트 시뮬레이션, 결정론적 시뮬레이션·재현성, 부분 관측(POMDP), 이벤트 소싱·리플레이, 실험 설계(쌍 비교), pytest·mypy·Ruff, uv, Pygame(예정), LLM Agent·강화학습(예정)
+Python 3.12, 멀티 에이전트 시뮬레이션, 결정론적 시뮬레이션·재현성, 이산 시간(Tick) 상태 전이·동시 행동 해소, 부분 관측(POMDP), 이벤트 소싱·리플레이, 실험 설계(쌍 비교), pytest·mypy·Ruff, uv, Pygame(예정), LLM Agent·강화학습(예정)
