@@ -29,6 +29,7 @@ from mas_sandbox.policies.greedy import (
     GreedyPolicy,
     MemoryGreedy,
 )
+from mas_sandbox.policies.llm import LLMPolicy
 from mas_sandbox.policies.pathfinding import BfsTree, bfs_path, bfs_tree
 from mas_sandbox.policies.planner import PlannerPolicy, StatelessPlanner
 from mas_sandbox.policies.random_policy import RandomPolicy
@@ -55,6 +56,7 @@ __all__ = [
 _FACTORIES: Mapping[str, Callable[..., AgentPolicy]] = MappingProxyType(
     {
         "adaptive_fm": AdaptiveFM,
+        "llm": LLMPolicy,
         "random": RandomPolicy,
         "planner": PlannerPolicy,
         "planner_off": StatelessPlanner,

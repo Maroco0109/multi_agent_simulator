@@ -124,6 +124,33 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="N",
         help="정책 난수의 루트 시드 (생략하면 --seed와 같다)",
     )
+    run.add_argument("--llm-model", default="mock", help="로컬 LLM 모델 이름 (기본 mock)")
+    run.add_argument("--llm-mode", choices=("tick", "interval", "goal", "event"), default="goal")
+    run.add_argument(
+        "--llm-budget",
+        type=_count,
+        choices=range(201),
+        default=8,
+        metavar="N",
+        help="Agent별 모델 호출 시도 상한 (0~200, 기본 8)",
+    )
+    run.add_argument(
+        "--llm-interval",
+        type=_count,
+        choices=range(1, 201),
+        default=20,
+        metavar="N",
+        help="interval 모드 호출 간격 (1~200 Tick, 기본 20)",
+    )
+    run.add_argument(
+        "--llm-timeout",
+        type=_count,
+        choices=range(1, 121),
+        default=30,
+        metavar="N",
+        help="모델 호출 제한 시간 (1~120초, 기본 30)",
+    )
+    run.add_argument("--llm-fallback", choices=("planner", "wait", "greedy"), default="planner")
     run.add_argument(
         "--max-ticks", type=_count, metavar="N", help="설정의 scenario.max_ticks를 덮어쓴다"
     )
@@ -225,6 +252,21 @@ def _lineup(text: str) -> tuple[str, ...]:
     return lineup
 
 
+def _llm_params(args: argparse.Namespace) -> dict[str, dict[str, object]] | None:
+    if "llm" not in _lineup(args.policies):
+        return None
+    return {
+        "llm": {
+            "model": args.llm_model,
+            "mode": args.llm_mode,
+            "budget": args.llm_budget,
+            "interval": args.llm_interval,
+            "timeout": args.llm_timeout,
+            "fallback": args.llm_fallback,
+        }
+    }
+
+
 def _scenario(args: argparse.Namespace) -> ScenarioConfig:
     """`run`의 설정 파일과 `--max-ticks` 덮어쓰기로 시나리오 설정을 읽는다."""
     overrides = {} if args.max_ticks is None else {"scenario.max_ticks": args.max_ticks}
@@ -256,6 +298,7 @@ def _load(args: argparse.Namespace) -> tuple[ScenarioConfig, EpisodeRunner, Path
         _lineup(args.policies),
         policy_seed=args.policy_seed,
         listeners=listeners,
+        policy_params=_llm_params(args),
     )
     return config, runner, run_dir
 
@@ -332,7 +375,13 @@ def _run_view(args: argparse.Namespace) -> int:
         return 2
     try:
         config = _scenario(args)
-        source = LiveSource(config, args.seed, _lineup(args.policies), policy_seed=args.policy_seed)
+        source = LiveSource(
+            config,
+            args.seed,
+            _lineup(args.policies),
+            policy_seed=args.policy_seed,
+            policy_params=_llm_params(args),
+        )
     except ValueError as err:  # ConfigError·PolicyConfigError·MapError, 정책 수·시드 범위
         print(f"{prog}: 오류: {err}", file=sys.stderr)
         return 2
@@ -393,6 +442,13 @@ def _run(args: argparse.Namespace) -> int:
             print(f"{PROG} run: 기록 {run_dir}", file=sys.stderr)
         return 1
     print(_summary(config, runner, result))
+    for agent_id, policy in runner.policies.items():
+        if runner.assignments[agent_id] == "llm":
+            usage = " · ".join(
+                f"{field}={getattr(policy, field)}"
+                for field in ("calls", "failures", "budget_skips", "input_tokens", "output_tokens")
+            )
+            print(f"LLM {agent_id} · {usage}")
     if run_dir is not None:
         print(f"기록 {run_dir}")
     return 0

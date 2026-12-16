@@ -553,6 +553,7 @@ def test_registry_lists_policies() -> None:
         "frontier_greedy",
         "frontier_memory_greedy",
         "greedy",
+        "llm",
         "memory_greedy",
         "planner",
         "planner_off",
