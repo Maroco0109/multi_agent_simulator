@@ -74,6 +74,7 @@ class LocalView(Protocol):
     def is_occupied(self, p: Position) -> bool: ...          # 다른 ACTIVE Agent
 
 def precondition_failure(view: LocalView, action: Action) -> Outcome | None: ...
+def legal_actions(view: LocalView) -> tuple[Action, ...]: ...   # F04에서 추가. CANDIDATE_ACTIONS 중 위 함수를 통과하는 것, 같은 순서
 
 @dataclass(frozen=True)
 class Resolution:
