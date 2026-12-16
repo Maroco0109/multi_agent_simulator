@@ -417,7 +417,7 @@ Greedy 약 34µs, Random 약 0.7µs
 
 ## 2026-12-16 F07 에피소드 Runner와 `run` 명령
 
-이슈 #8 · PR (작성 후 갱신) · 브랜치 `feature/10_episode-runner` · 설계 `docs/design/F07-episode-runner.md`, DD-12·14·18·24·26·30
+이슈 #8 · PR #34 · 브랜치 `feature/10_episode-runner` · 설계 `docs/design/F07-episode-runner.md`, DD-12·14·18·24·26·30
 
 ### 바뀐 구조
 
