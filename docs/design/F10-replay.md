@@ -54,6 +54,7 @@ class RunLogError(Exception):
 class RecordedRun:
     run_dir: Path
     manifest: Mapping[str, object]
+    policies: Mapping[str, str]                 # manifest lineup의 agent_id → policy_id(#43)
     spec: WorldSpec
     public_rules: PublicRules
     initial_state: WorldState
@@ -98,15 +99,17 @@ def resource_change_to_dict(change: ResourceChange) -> dict[str, JsonValue]: ...
 - 중단된 실행 = 마지막 줄이 잘렸거나 manifest status가 `running`. `allow_partial` 없이는 `"중단된 실행, 마지막 정상 tick=N (...)"` 오류, 있으면 완전한 N줄까지 읽고 `partial=True`다. summary는 있으면 읽은 그대로 둔다(일관성 검사는 하지 않는다).
 - 끝난 실행: `completed`면 summary도 `completed`이고 `ticks_run` = 줄 수, `final_checksum`·`termination_reason` = 마지막 줄의 값, 마지막 줄 `terminated` = true. `failed`면 summary도 `failed`이고 `last_tick` = 줄 수. 실패한 실행도 `allow_partial` 없이 읽는다. 끝난 실행의 줄 수가 이미 summary와 맞는데 뒤에 줄바꿈 없는 조각이 있으면 쓰다 멈춘 줄이 아니라 나중에 붙은 손상이다(`allow_partial`로도 넘어가지 않는다).
 - 파일·디렉터리는 읽기 전에 `stat`으로 종류를 본다. "없음" 말고 다른 OS 오류(권한, 너무 긴 이름)도 `RunLogError`이고, 일반 파일이 아니면(디렉터리, FIFO) 열지 않고 거절한다. FIFO를 열면 쓰는 쪽이 생길 때까지 멈춘다.
+- manifest `lineup`(#43): `agent_id`·`policy_id` 문자열을 가진 객체의 배열이고 agent_id 목록이 `spec.agent_ids`와 순서까지 같아야 한다(기록기가 그 순서로 쓴다). 검증의 정책 배치 기준이라 틀리면 `RunLogError`(manifest.json)다. 항목의 다른 키(`policy_version`, `params`)는 보지 않는다. 읽은 값은 `RecordedRun.policies`다.
 - Agent·자원 좌표는 격자 안이어야 한다. 격자로 정해지는 불변식이라 읽을 때 보고, 재생(`observation_at`)이 격자 밖 좌표로 `IndexError`를 내지 않게 한다. 벽 위·겹침 같은 상태 규칙은 검증(엔진 입력 계약)이 본다.
 
 검증 규칙(F10 구현, DD-21):
 - 초기 상태(첫 불일치 0): spec으로 계산한 `static_hash`, 초기 상태의 정규화 dict, 체크섬을 `initial_state.json`과 비교한다.
-- Tick k: 직전 상태와 k번째 줄의 `submitted_action`으로 `engine.step()`을 부르고 `state`, `checksum`, `priority`, `agents`(`ENGINE_AGENT_KEYS`만), `resource_changes`, `terminated`, `termination_reason`을 이 순서로 비교한다. 관측이 기록되어 있으면 직전 상태로 `build_all()`한 관측의 `to_dict()`와 `observations`도 비교한다(관측은 상태의 순수 함수이고, 기록된 관측이 F11 재생에 그대로 쓰이므로). 정책·Runner가 정하는 필드(`policy_id`, `requested_action`, `fallback`, `reason_summary`, `metadata`, `latency_ns`)는 Tick 비교에 넣지 않는다.
-- summary(첫 불일치 `None`, 필드 이름에 `summary.` 접두어): 끝까지 기록된 `completed` 실행이면 다시 돌린 최종 상태로 Agent 결과(`status`, `inventory`, `score` = Runner와 같은 `resource_race.score()`와 `public_rules`의 가중치, `survival_ticks` = 기록된 결정 수)와 `termination_reason`·`ticks_run`·`final_checksum`을 만들어 비교한다. `metrics`가 있으면 events로 `compute_metrics()`를 다시 불러 비교한다(F12 집계가 summary를 읽으므로). summary의 `policy_id`는 엔진 밖의 값이라 지표 계산에만 넘긴다. 실패·중단된 실행은 이 단계가 없다.
+- Tick k: 직전 상태와 k번째 줄의 `submitted_action`으로 `engine.step()`을 부르고 `state`, `checksum`, `priority`, `agents`(`ENGINE_AGENT_KEYS`와 `policy_id`), `resource_changes`, `terminated`, `termination_reason`을 이 순서로 비교한다. Agent 항목의 `policy_id`는 manifest `lineup`의 값과 같아야 한다(#43). 관측이 기록되어 있으면 직전 상태로 `build_all()`한 관측의 `to_dict()`와 `observations`도 비교한다(관측은 상태의 순수 함수이고, 기록된 관측이 F11 재생에 그대로 쓰이므로). 나머지 정책·Runner가 정하는 필드(`requested_action`, `fallback`, `reason_summary`, `metadata`, `latency_ns`)는 다시 만들 수 없어 Tick 비교에 넣지 않는다.
+- summary(첫 불일치 `None`, 필드 이름에 `summary.` 접두어): 끝까지 기록된 `completed` 실행이면 다시 돌린 최종 상태로 Agent 결과(`policy_id` = manifest `lineup`의 값, `status`, `inventory`, `score` = Runner와 같은 `resource_race.score()`와 `public_rules`의 가중치, `survival_ticks` = 기록된 결정 수)와 `termination_reason`·`ticks_run`·`final_checksum`을 만들어 비교한다. `metrics`가 있으면 events와 위 Agent 결과(`lineup`의 `policy_id` 포함)로 `compute_metrics()`를 다시 불러 비교한다(F12 집계가 summary를 읽으므로). 지표를 다시 계산할 수 없으면(지표에 쓰는 정책 쪽 필드가 깨짐: `latency_ns`가 정수가 아니면 `ValueError`, 평균이 float 범위를 넘으면 `OverflowError`, #44) traceback 대신 `summary.metrics` 불일치("지표를 다시 계산할 수 없다")다. 실패·중단된 실행은 이 단계가 없다.
 - 비교는 JSON 값으로 하되 타입까지 같아야 한다(파이썬에서는 `0 == 0.0 == False`). 기록에만 있는 키(예: WAIT의 `direction`)도 불일치다.
 - 엔진이 기록된 행동을 받지 않으면(`ValueError`·`TypeError`, ACTIVE Agent의 기록 누락 등 DD-08 위반) 그 Tick의 `agents` 불일치로, 관측을 다시 만들 수 없으면(시야 반경 0) `observations` 불일치로 보고한다. 그 밖의 예외(엔진 자체 버그)는 그대로 낸다.
 - 기록에서 온 키·문자열은 짝 없는 서로게이트를 담을 수 있다. 비교 경로의 키는 평범한 ASCII가 아니면 repr로 쓰고, CLI는 출력 전에 이스케이프한다.
+- 불일치 메시지(#43·#44 리뷰 반영): `policy_id` 차이는 기대값의 출처를 `재실행` 대신 `manifest lineup`으로 쓴다(`tick 1 agents[0].policy_id: 기록 'random', manifest lineup 'greedy'`). 메시지의 값은 잘라 쓰고, 다시 계산한 값이 파이썬의 정수 문자열 한도(4300자리)를 넘으면 값 대신 `<int: 4300자리가 넘는 정수가 있어 표시하지 않는다>`를 쓴다(점수 = 가중치 × 인벤토리라 4300자리 가중치로 넘을 수 있다). 엔진·지표 예외 설명은 200자에서 자른다(지표 함수가 틀린 값의 repr을 통째로 넣는다).
 - CLI `replay RUN_DIR [--allow-partial]`: 일치 0, 불일치 1, 읽기 오류 2(stderr). manifest `engine_version`이 현재와 다르면 stderr에 경고하고 계속한다.
 
 ## 위험·미결정
