@@ -22,7 +22,7 @@ Phase 1 · 의존: F03 · PLAN §5.7, §4.2
 1. dataclass: `SelfView`, `TileView`, `ResourceView`, `AgentView`, `PublicRules`, `Observation`(DD-10). 모든 컬렉션은 tuple. → 완료: T-F04-05 통과.
 2. 시야 계산: `|dx| + |dy| <= vision_radius`이고 맵 안인 칸을 `(y, x)` 순으로 모은다. → 완료: T-F04-01 통과.
 3. 자원·다른 Agent 채우기: 보이는 칸의 자원, 보이는 칸의 다른 ACTIVE Agent의 id·위치만. → 완료: T-F04-02, T-F04-03 통과.
-4. `Observation`에 `LocalView` 메서드를 구현하고, 후보 7개(MOVE N/E/S/W, COLLECT, EXTRACT, WAIT)를 `precondition_failure()`에 통과시켜 legal_actions를 만든다. → 완료: T-F04-06, T-F04-07 통과.
+4. `Observation`에 `LocalView` 메서드를 구현하고, 후보 7개(`CANDIDATE_ACTIONS`, MOVE N/E/S/W, COLLECT, EXTRACT, WAIT)를 `precondition_failure()`에 통과시켜 legal_actions를 만든다. → 완료: T-F04-06, T-F04-07 통과.
 5. `public_rules_from(spec, score_loot, score_extraction)`와 `build_all(spec, state, public_rules)`: 같은 `state`에서 모든 ACTIVE Agent의 관측을 만든다. `to_dict()`는 기록(F08)과 이후 LLM 입력용 JSON 구조다. → 완료: T-F04-04, T-F04-08 통과.
 
 ## 인수 테스트

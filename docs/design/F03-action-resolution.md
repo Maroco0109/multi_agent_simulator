@@ -58,6 +58,8 @@ class Action:
     @classmethod
     def from_dict(cls, data: Mapping[str, object]) -> "Action": ...
 
+CANDIDATE_ACTIONS: tuple[Action, ...]   # 후보 7개, DD-09 순서. F04 legal_actions와 F05 T-F05-12가 쓴다
+
 class Outcome(Enum):
     SUCCESS; OUT_OF_BOUNDS; BLOCKED_WALL; BLOCKED_OCCUPIED
     COLLISION_LOST; NO_RESOURCE; SUPPLY_FULL; NOT_ON_EXIT
@@ -82,6 +84,8 @@ class Resolution:
 def resolve(spec: WorldSpec, state: WorldState, actions: Mapping[str, Action],
             priority: Sequence[str]) -> dict[str, Resolution]: ...
 ```
+
+구현 메모(F03): `resolve()`는 `actions`의 키가 ACTIVE Agent인지, `priority`가 행동한 Agent를 모두 한 번씩 담는지만 검사하고 어기면 `ValueError`다(`priority`가 문자열 하나면 `TypeError`). 행동을 내지 않은 ACTIVE Agent도 제자리를 점유한다. "ACTIVE Agent 전원이 정확히 한 번"(DD-08)은 F05 `step()`이 검사한다. 결과 dict는 agent_id 순이다.
 
 ## 위험·미결정
 
