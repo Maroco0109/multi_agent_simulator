@@ -3,11 +3,13 @@
 읽기와 검증을 나눈다.
 
 - `load_run()`은 기록 형식만 본다(DD-23): 파일 존재, JSON, `schema_version`, 키와 값 타입,
-  Tick 번호 연속, manifest·summary와 events 줄 수의 일관성. 체크섬·`static_hash` 계산과 상태
-  전이는 하지 않으므로 엔진 규칙이 바뀐 뒤에도 옛 기록을 읽어 재생할 수 있다(DD-21 "보기").
+  Tick 번호 연속, manifest·summary와 events 줄 수의 일관성, manifest `lineup`의 Agent 구성.
+  체크섬·`static_hash` 계산과 상태 전이는 하지 않으므로 엔진 규칙이 바뀐 뒤에도 옛 기록을 읽어
+  재생할 수 있다(DD-21 "보기").
 - `verify_run()`은 `initial_state.json`의 spec·상태에서 출발해 각 줄의 `submitted_action`으로
   `engine.step()`을 다시 돌리고, 엔진이 정하는 필드(상태, 체크섬, 충돌 우선순위, Agent 결과,
-  자원 변화, 종료 여부)를 기록과 비교한다. 정책·모델은 부르지 않는다(DD-21 "검증").
+  자원 변화, 종료 여부)를 기록과 비교한다. Agent의 `policy_id`는 manifest `lineup`과 비교한다.
+  정책·모델은 부르지 않는다(DD-21 "검증").
 - `iter_frames()`는 기록된 상태 스냅샷을 Tick 0부터 돌려준다(F11 Viewer의 재생 데이터).
 
 읽는 쪽의 허용 범위: 파일 최상위(manifest, 초기 상태, events 줄, summary)는 필요한 키만 확인하고
@@ -65,8 +67,30 @@ _TILES = {"#": TileType.WALL, ".": TileType.EMPTY, "E": TileType.EXIT}
 _MANIFEST_STATUSES = ("running", "completed", "failed")
 _SUMMARY_STATUSES = ("completed", "failed")
 
-_short = reprlib.Repr(maxlevel=3, maxlist=8, maxdict=8, maxstring=60, maxother=60).repr
-"""오류·불일치 메시지에 넣는 값. 큰 상태가 메시지를 덮지 않게 자른다."""
+_repr = reprlib.Repr(maxlevel=3, maxlist=8, maxdict=8, maxstring=60, maxother=60).repr
+
+_MESSAGE_LIMIT = 200
+"""메시지에 넣는 예외 설명의 최대 글자 수(`_brief`)."""
+
+
+def _short(value: object) -> str:
+    """오류·불일치 메시지에 넣는 값. 큰 상태가 메시지를 덮지 않게 자른다.
+
+    파이썬은 4300자리가 넘는 정수를 문자열로 바꾸지 않는다(`ValueError`). 기록에서 읽은 정수는 JSON
+    읽기가 같은 한도로 거르지만, 다시 계산한 값(점수 = 가중치 × 인벤토리)은 한도를 넘을 수 있다.
+    그때는 값을 쓰지 않는다.
+    """
+    try:
+        return _repr(value)
+    except ValueError:
+        return f"<{type(value).__name__}: 4300자리가 넘는 정수가 있어 표시하지 않는다>"
+
+
+def _brief(err: Exception) -> str:
+    """`예외 이름: 메시지`. 메시지에 기록의 값이 통째로 들어 있을 수 있어(지표 함수는 틀린 값의
+    repr을 넣는다) `_MESSAGE_LIMIT`자에서 자른다."""
+    text = f"{type(err).__name__}: {err}"
+    return text if len(text) <= _MESSAGE_LIMIT else text[: _MESSAGE_LIMIT - 1] + "…"
 
 
 class RunLogError(Exception):
@@ -90,12 +114,14 @@ class RecordedRun:
 
     `ticks[k - 1]`은 events의 k번째 줄(Tick k), `states[k - 1]`은 그 줄의 `state`를 읽은
     상태(Tick k를 처리한 뒤)다. `initial`은 `initial_state.json` 전체다(`static_hash`·`state`·
-    `checksum`을 검증에 쓴다). `partial`은 에피소드 끝까지 기록되지 않은 실행을 `allow_partial`로
+    `checksum`을 검증에 쓴다). `policies`는 manifest `lineup`의 agent_id → policy_id이고 키 순서가
+    `spec.agent_ids`와 같다. `partial`은 에피소드 끝까지 기록되지 않은 실행을 `allow_partial`로
     읽었다는 뜻이다.
     """
 
     run_dir: Path
     manifest: Mapping[str, object]
+    policies: Mapping[str, str]
     spec: WorldSpec
     public_rules: PublicRules
     initial_state: WorldState
@@ -393,6 +419,29 @@ def _parse_state(value: object, spec: WorldSpec, where: str) -> WorldState:
     return state
 
 
+def _parse_lineup(value: object, spec: WorldSpec) -> dict[str, str]:
+    """manifest `lineup`(F08)의 agent_id → policy_id. 검증이 events·summary의 `policy_id`를 이
+    값과 비교한다(#43).
+
+    항목마다 `agent_id`·`policy_id` 문자열만 보고 다른 키(`policy_version`, `params`)는 받는다.
+    기록기는 `spec.agent_ids` 순서로 쓰므로 agent_id 목록이 그와 같아야 한다.
+    """
+    policies: dict[str, str] = {}
+    for i, item in enumerate(_list(value, "manifest.lineup")):
+        at = f"manifest.lineup[{i}]"
+        entry = _obj(item, at)
+        agent_id = _str(_get(entry, "agent_id", at), f"{at}.agent_id")
+        if agent_id in policies:
+            raise _Bad(f"manifest.lineup에 같은 agent_id가 두 번 있다: {_short(agent_id)}")
+        policies[agent_id] = _str(_get(entry, "policy_id", at), f"{at}.policy_id")
+    if tuple(policies) != spec.agent_ids:
+        raise _Bad(
+            "manifest.lineup의 Agent 목록이 spec.agent_ids와 다르다: "
+            f"lineup {_short(list(policies))}, spec {_short(list(spec.agent_ids))}"
+        )
+    return policies
+
+
 def _check_event(doc: Mapping[str, object], tick: int, spec: WorldSpec) -> WorldState:
     """events 한 줄의 구조. 검증과 재생에 쓰는 키의 타입을 확인하고 그 줄의 상태를 돌려준다."""
     actual = _int(_get(doc, "tick", "줄"), "tick")
@@ -459,6 +508,8 @@ def load_run(run_dir: Path, *, allow_partial: bool = False) -> RecordedRun:
       `partial=True`로 돌려준다.
     - `completed`·`failed`인 실행은 summary가 있어야 하고 줄 수가 summary(`ticks_run`·`last_tick`)와
       맞아야 한다. 실패한 실행도 기록된 Tick까지 읽는다.
+    - manifest `lineup`은 `agent_id`·`policy_id` 문자열을 가진 객체의 배열이고 agent_id 목록이
+      `spec.agent_ids`와 같아야 한다(검증의 정책 배치 기준).
     """
     run_dir = Path(run_dir)
     mode = _stat(run_dir)
@@ -492,6 +543,10 @@ def load_run(run_dir: Path, *, allow_partial: bool = False) -> RecordedRun:
         _str(_get(initial, "checksum", "initial_state"), "checksum")
     except _Bad as err:
         raise RunLogError(initial_path, None, str(err)) from None
+    try:
+        policies = _parse_lineup(_get(manifest, "lineup", "manifest"), spec)
+    except _Bad as err:
+        raise RunLogError(manifest_path, None, str(err)) from None
 
     events_path = run_dir / EVENTS
     lines, truncated = _read_events(events_path)
@@ -543,6 +598,7 @@ def load_run(run_dir: Path, *, allow_partial: bool = False) -> RecordedRun:
     return RecordedRun(
         run_dir=run_dir,
         manifest=manifest,
+        policies=policies,
         spec=spec,
         public_rules=public_rules,
         initial_state=initial_state,
@@ -675,11 +731,13 @@ def _mismatch(
 ) -> VerifyReport:
     path, want, got = differences[0][1]
     place = "초기 상태" if tick == 0 else "summary" if tick is None else f"tick {tick}"
+    # policy_id의 기대값은 엔진이 아니라 manifest lineup에서 온다(#43).
+    source = "manifest lineup" if path.endswith(".policy_id") and want is not _MISSING else "재실행"
     return VerifyReport(
         ok=False,
         ticks_checked=ticks_checked,
         first_mismatch=tick,
-        detail=f"{place} {path}: 기록 {_show(got)}, 재실행 {_show(want)}",
+        detail=f"{place} {path}: 기록 {_show(got)}, {source} {_show(want)}",
         fields=tuple(field for field, _ in differences),
     )
 
@@ -689,7 +747,7 @@ def _engine_error(tick: int, field: str, what: str, err: Exception) -> VerifyRep
         ok=False,
         ticks_checked=tick - 1,
         first_mismatch=tick,
-        detail=f"tick {tick} {field}: {what}: {type(err).__name__}: {err}",
+        detail=f"tick {tick} {field}: {what}: {_brief(err)}",
         fields=(field,),
     )
 
@@ -700,10 +758,16 @@ def _agent_entries(line: Mapping[str, object]) -> list[Mapping[str, object]]:
     return cast(list[Mapping[str, object]], line["agents"])
 
 
-def _engine_agents(line: Mapping[str, object]) -> list[dict[str, object]]:
-    """기록된 Agent 항목에서 엔진이 정하는 키(`ENGINE_AGENT_KEYS`)만 남긴다."""
+_VERIFIED_AGENT_KEYS = (*ENGINE_AGENT_KEYS, "policy_id")
+"""Tick 비교에 쓰는 Agent 항목 키. 엔진이 정하는 키와 manifest `lineup`이 정하는 `policy_id`(#43).
+나머지 정책·Runner 필드(`requested_action`, `fallback`, `reason_summary`, `metadata`,
+`latency_ns`)는 다시 만들 수 없어 비교하지 않는다."""
+
+
+def _verified_agents(line: Mapping[str, object]) -> list[dict[str, object]]:
+    """기록된 Agent 항목에서 비교할 키(`_VERIFIED_AGENT_KEYS`)만 남긴다."""
     return [
-        {key: entry.get(key, _MISSING) for key in ENGINE_AGENT_KEYS}
+        {key: entry.get(key, _MISSING) for key in _VERIFIED_AGENT_KEYS}
         for entry in _agent_entries(line)
     ]
 
@@ -722,15 +786,17 @@ def verify_run(run: RecordedRun) -> VerifyReport:
 
     1. 초기 상태(첫 불일치 0): spec으로 계산한 `static_hash`, 초기 상태의 정규화 dict와 체크섬.
     2. Tick k(첫 불일치 k): 직전 상태와 k번째 줄의 `submitted_action`으로 `engine.step()`을 부르고,
-       결과를 그 줄의 `state`, `checksum`, `priority`, `agents`(엔진이 정하는 키만),
-       `resource_changes`, `terminated`, `termination_reason`과 이 순서로 비교한다. 관측이
+       결과를 그 줄의 `state`, `checksum`, `priority`, `agents`(엔진이 정하는 키와, manifest
+       `lineup`의 값과 같아야 하는 `policy_id`), `resource_changes`, `terminated`,
+       `termination_reason`과 이 순서로 비교한다. 관측이
        기록되어 있으면 직전 상태로 다시 만든 관측(DD-10)과 `observations`도 비교한다. 엔진이
        기록된 행동을 받지 않으면(비활성 Agent의 행동, ACTIVE Agent의 행동 누락 등 DD-08 위반) 그
        Tick의 `agents` 불일치다.
     3. summary(첫 불일치 `None`): 끝까지 기록된 `completed` 실행이면 다시 돌린 최종 상태로
-       `summary.json`의 Agent 결과(status, inventory, score, survival_ticks)와 종료 이유·Tick 수·
-       최종 체크섬을 만들고, `metrics`가 있으면 events로 다시 계산한 지표(F09)와 비교한다.
-       다른 필드 이름은 `summary.` 접두어가 붙는다. 실패·중단된 실행은 이 단계가 없다.
+       `summary.json`의 Agent 결과(policy_id, status, inventory, score, survival_ticks)와 종료
+       이유·Tick 수·최종 체크섬을 만들고, `metrics`가 있으면 events로 다시 계산한 지표(F09)와
+       비교한다. policy_id는 manifest `lineup`의 값이다. 다른 필드 이름은 `summary.` 접두어가
+       붙는다. 실패·중단된 실행은 이 단계가 없다.
 
     `applied_action`이 아니라 `submitted_action`으로 돌리므로 충돌 해소도 함께 검증된다(F08).
     첫 불일치에서 멈춘다.
@@ -755,7 +821,10 @@ def verify_run(run: RecordedRun) -> VerifyReport:
             "state": state_to_canonical(spec_hash, result.state),
             "checksum": result.checksum,
             "priority": list(result.priority),
-            "agents": [record_to_dict(record) for record in result.records],
+            "agents": [
+                {**record_to_dict(record), "policy_id": run.policies[record.agent_id]}
+                for record in result.records
+            ],
             "resource_changes": [resource_change_to_dict(c) for c in result.resource_changes],
             "terminated": result.terminated,
             "termination_reason": result.termination_reason,
@@ -770,7 +839,7 @@ def verify_run(run: RecordedRun) -> VerifyReport:
             expected["observations"] = {
                 agent_id: observation.to_dict() for agent_id, observation in observations.items()
             }
-        recorded = {**line, "agents": _engine_agents(line)}
+        recorded = {**line, "agents": _verified_agents(line)}
         if differences := _differences(expected, recorded):
             return _mismatch(tick, tick - 1, differences)
         for record in result.records:
@@ -796,20 +865,16 @@ def _verify_summary(
 
     점수 가중치는 `initial_state.json`의 `public_rules`(Runner가 같은 시나리오 값으로 만든다)를
     쓰고, 점수 식은 Runner와 같은 `resource_race.score()`다. `policy_id`는 엔진이 정하지 않으므로
-    기록된 summary의 값을 지표 계산에만 넘긴다.
+    manifest `lineup`의 값을 기준으로 비교하고 지표도 그 값으로 다시 계산한다(#43). 실험 집계가
+    summary의 `policy_id`로 정책별 그룹을 나누기 때문이다.
     """
     weights = ScoreWeights(
         loot=run.public_rules.score_loot, extraction=run.public_rules.score_extraction
     )
-    recorded_agents = summary.get("agents")
-    policies: dict[str, object] = {}
-    if isinstance(recorded_agents, list):
-        for entry in recorded_agents:
-            if isinstance(entry, dict) and isinstance(entry.get("agent_id"), str):
-                policies[entry["agent_id"]] = entry.get("policy_id")
     agents = [
         {
             "agent_id": agent.agent_id,
+            "policy_id": run.policies[agent.agent_id],
             "status": agent.status.name,
             "inventory": agent.inventory,
             "score": score(agent, weights),
@@ -824,9 +889,10 @@ def _verify_summary(
         "final_checksum": last["checksum"],
         "agents": agents,
     }
-    # 기록된 Agent 항목에서 다시 계산할 수 있는 키만 비교한다(policy_id는 엔진 밖의 값이다).
-    keys = ("agent_id", "status", "inventory", "score", "survival_ticks")
+    # 기록된 Agent 항목에서 다시 만들 수 있는 키만 비교한다(모르는 키는 받는다).
+    keys = ("agent_id", "policy_id", "status", "inventory", "score", "survival_ticks")
     recorded: dict[str, object] = {**summary}
+    recorded_agents = summary.get("agents")
     if isinstance(recorded_agents, list):
         recorded["agents"] = [
             {key: entry.get(key, _MISSING) for key in keys} if isinstance(entry, dict) else entry
@@ -836,17 +902,16 @@ def _verify_summary(
         return _mismatch(None, len(run.ticks), differences)
     if "metrics" not in summary:  # F09 전 기록
         return None
-    full = [{**agent, "policy_id": policies.get(str(agent["agent_id"]))} for agent in agents]
-    rebuilt = {**expected, "agents": full}
     try:
-        metrics = compute_metrics(run.ticks, rebuilt, weights)
-    except (ValueError, TypeError, KeyError) as err:  # 정책 쪽 필드(latency_ns 등)가 깨짐
+        metrics = compute_metrics(run.ticks, expected, weights)
+    except (ValueError, TypeError, KeyError, OverflowError) as err:
+        # 지표에 쓰는 정책 쪽 필드가 깨졌다. `latency_ns`가 정수가 아니면 ValueError, 평균이 float
+        # 범위를 넘을 만큼 크면 OverflowError(#44)다. 그 밖의 예외(지표 코드의 버그)는 그대로 낸다.
         return VerifyReport(
             ok=False,
             ticks_checked=len(run.ticks),
             first_mismatch=None,
-            detail=f"summary summary.metrics: 지표를 다시 계산할 수 없다: "
-            f"{type(err).__name__}: {err}",
+            detail=f"summary summary.metrics: 지표를 다시 계산할 수 없다: {_brief(err)}",
             fields=("summary.metrics",),
         )
     if differences := _differences({"metrics": metrics}, summary, "summary."):

@@ -303,19 +303,6 @@ class LiveSource:
         return self._frame
 
 
-def _replay_policies(run: RecordedRun) -> dict[str, str]:
-    """manifest `lineup`의 agent_id → policy_id. `load_run()`이 lineup을 검사하지 않으므로 형식이
-    맞는 항목만 쓴다."""
-    found: dict[str, str] = {}
-    lineup = run.manifest.get("lineup")
-    for item in lineup if isinstance(lineup, list) else ():
-        if isinstance(item, Mapping):
-            agent_id, policy_id = item.get("agent_id"), item.get("policy_id")
-            if isinstance(agent_id, str) and isinstance(policy_id, str):
-                found[agent_id] = policy_id
-    return {agent_id: found.get(agent_id, "?") for agent_id in run.spec.agent_ids}
-
-
 class ReplaySource:
     """기록된 실행을 재생한다. 프레임은 생성할 때 모두 만들어 두고, 이후 파일·엔진·정책을 다시
     부르지 않는다.
@@ -334,7 +321,7 @@ class ReplaySource:
             # `replay . --view`면 `Path(".").name`이 빈 문자열이다.
             name=run_id if isinstance(run_id, str) and run_id else run.run_dir.resolve().name,
             seed=seed if isinstance(seed, int) and not isinstance(seed, bool) else None,
-            policies=_replay_policies(run),
+            policies=dict(run.policies),  # load_run()이 lineup을 검사했다
         )
         self._frames = self._build_frames()
         self._index = 0
