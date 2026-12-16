@@ -75,21 +75,33 @@ def _fallback(fallback: Fallback | None) -> JsonValue:
     return {"reason": fallback.reason, "detail": fallback.detail}
 
 
-def agent_to_dict(record: AgentTickRecord, decision: AgentDecisionRecord) -> dict[str, JsonValue]:
-    """Agent 하나의 한 Tick 기록. 엔진 기록(`record`)과 Runner의 결정 기록(`decision`)을 합친다.
+ENGINE_AGENT_KEYS = (
+    "agent_id",
+    "submitted_action",
+    "applied_action",
+    "outcome",
+    "position_before",
+    "position_after",
+    "energy_before",
+    "energy_after",
+    "inventory_before",
+    "inventory_after",
+    "status_after",
+    "collected",
+)
+"""`record_to_dict()`의 키. F10 검증은 기록된 Agent 항목에서 이 키만 엔진 결과와 비교한다."""
 
-    `requested_action`은 정책이 낸 행동(fallback이면 `None`), `submitted_action`은 엔진에 넣은 행동
-    (fallback이면 WAIT), `applied_action`은 실제로 적용된 행동(실패하면 WAIT, DD-06)이다.
-    `metadata`는 키 순으로 쓴다(정책이 dict를 만든 순서가 기록 바이트에 닿지 않게).
+
+def record_to_dict(record: AgentTickRecord) -> dict[str, JsonValue]:
+    """Agent 기록 중 엔진이 정하는 필드만, 파일에 쓰는 순서대로.
+
+    F10 검증은 엔진을 다시 돌려 이 dict를 만들고 기록된 Agent 항목의 같은 키와 비교한다.
+    정책·Runner가 정하는 필드(`policy_id`, `requested_action`, `fallback`, `reason_summary`,
+    `metadata`, `latency_ns`)는 엔진으로 다시 만들 수 없어 넣지 않는다.
     """
-    if record.agent_id != decision.agent_id:
-        raise ValueError(f"엔진 기록 {record.agent_id}와 결정 기록 {decision.agent_id}가 다르다")
     return {
         "agent_id": record.agent_id,
-        "policy_id": decision.policy_id,
-        "requested_action": None if decision.requested is None else dict(decision.requested),
         "submitted_action": dict(record.submitted.to_dict()),
-        "fallback": _fallback(decision.fallback),
         "applied_action": dict(record.applied.to_dict()),
         "outcome": record.outcome.name,
         "position_before": _xy(record.position_before),
@@ -100,13 +112,35 @@ def agent_to_dict(record: AgentTickRecord, decision: AgentDecisionRecord) -> dic
         "inventory_after": record.inventory_after,
         "status_after": record.status_after.name,
         "collected": None if record.collected is None else record.collected.name,
+    }
+
+
+def agent_to_dict(record: AgentTickRecord, decision: AgentDecisionRecord) -> dict[str, JsonValue]:
+    """Agent 하나의 한 Tick 기록. 엔진 기록(`record`)과 Runner의 결정 기록(`decision`)을 합친다.
+
+    `requested_action`은 정책이 낸 행동(fallback이면 `None`), `submitted_action`은 엔진에 넣은 행동
+    (fallback이면 WAIT), `applied_action`은 실제로 적용된 행동(실패하면 WAIT, DD-06)이다.
+    `metadata`는 키 순으로 쓴다(정책이 dict를 만든 순서가 기록 바이트에 닿지 않게).
+    """
+    if record.agent_id != decision.agent_id:
+        raise ValueError(f"엔진 기록 {record.agent_id}와 결정 기록 {decision.agent_id}가 다르다")
+    engine = record_to_dict(record)
+    # dict 표시는 왼쪽부터 평가된다. 앞의 두 pop이 끝난 뒤 `**engine`이 남은 키(applied_action부터
+    # collected까지)를 원래 순서대로 펼친다.
+    return {
+        "agent_id": engine.pop("agent_id"),
+        "policy_id": decision.policy_id,
+        "requested_action": None if decision.requested is None else dict(decision.requested),
+        "submitted_action": engine.pop("submitted_action"),
+        "fallback": _fallback(decision.fallback),
+        **engine,
         "reason_summary": decision.reason_summary,
         "metadata": dict(sorted(decision.metadata.items())),
         "latency_ns": decision.latency_ns,
     }
 
 
-def _resource_change(change: ResourceChange) -> dict[str, JsonValue]:
+def resource_change_to_dict(change: ResourceChange) -> dict[str, JsonValue]:
     return {
         "position": _xy(change.position),
         "type": change.type.name,
@@ -138,7 +172,7 @@ def event_to_dict(
             agent_to_dict(record, decision)
             for record, decision in zip(result.records, frame.decisions, strict=True)
         ],
-        "resource_changes": [_resource_change(c) for c in result.resource_changes],
+        "resource_changes": [resource_change_to_dict(c) for c in result.resource_changes],
         "state": state_to_canonical(spec_hash, result.state),
         "checksum": result.checksum,
         "terminated": result.terminated,
