@@ -1,8 +1,8 @@
 """명령행 인터페이스. 인자 해석과 출력만 맡고, 실제 처리는 각 모듈 함수에 둔다.
 
-종료 코드 규약(F00): 0 성공, 1 실행 중 실패, 2 사용법·입력·설정 오류(기록 디렉터리 충돌 포함,
-DD-22).
-하위 명령 `replay`·`experiment`는 실제 동작과 함께 F10·F09에서 추가한다.
+종료 코드 규약(F00): 0 성공, 1 실행 중 실패(실험은 실패한 에피소드가 하나라도 있으면), 2 사용법·
+입력·설정 오류(기록 디렉터리 충돌 포함, DD-22).
+하위 명령 `replay`는 실제 동작과 함께 F10에서 추가한다.
 """
 
 from __future__ import annotations
@@ -10,16 +10,32 @@ from __future__ import annotations
 import argparse
 import reprlib
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
+from fractions import Fraction
 from pathlib import Path
 
 from mas_sandbox import __version__
 from mas_sandbox.core.rng import SEED_LIMIT
 from mas_sandbox.policies import available_policies
 from mas_sandbox.runner import EpisodeResult, EpisodeRunner
-from mas_sandbox.scenarios.config import ConfigError, ScenarioConfig, load_scenario_config
+from mas_sandbox.runner.experiment import (
+    EpisodeOutcome,
+    ExperimentConfig,
+    ExperimentResult,
+    ExperimentRun,
+    load_experiment_config,
+    make_experiment_id,
+    plan_episodes,
+)
+from mas_sandbox.scenarios.config import (
+    ConfigError,
+    ScenarioConfig,
+    load_scenario_config,
+    scenario_config_path,
+)
 from mas_sandbox.telemetry import RunRecorder, make_run_id
+from mas_sandbox.telemetry.metrics import episode_values
 
 PROG = "mas_sandbox"
 CONFIG_DIR = Path("configs")
@@ -127,6 +143,32 @@ def build_parser() -> argparse.ArgumentParser:
         default=True,
         help="Tick마다 Agent가 받은 관측을 events.jsonl에 넣는다 (기본 켜짐)",
     )
+
+    experiment = commands.add_parser(
+        "experiment",
+        help="시드 × lineup × 좌석 회전 반복 실험을 돌리고 CSV로 집계한다",
+        description=(
+            "실험 설정(TOML)의 시드 목록 × lineup × 좌석 회전을 순서대로 실행하고, "
+            "에피소드마다 실행 기록을 남긴 뒤 agents.csv·episodes.csv·summary_by_policy.csv·"
+            "paired.csv로 집계한다. "
+            "실패한 에피소드가 있으면 나머지를 끝까지 돌리고 종료 코드 1로 끝난다."
+        ),
+    )
+    experiment.add_argument(
+        "--config", type=Path, required=True, metavar="PATH", help="실험 설정 파일"
+    )
+    experiment.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="실행하지 않고 에피소드 목록과 개수만 출력한다",
+    )
+    experiment.add_argument(
+        "--out",
+        type=Path,
+        default=DEFAULT_OUT,
+        metavar="DIR",
+        help=f"DIR/exp_<name>_<UTC 시각>/에 기록한다 (기본 {DEFAULT_OUT}, 이미 있으면 종료 코드 2)",
+    )
     return parser
 
 
@@ -135,15 +177,7 @@ def _config_path(scenario: str | None, config: Path | None) -> Path:
         return config
     if scenario is None:
         raise ConfigError("--scenario 또는 --config 중 하나가 필요하다")
-    # 디렉터리 목록의 실제 이름과 정확히 같아야 한다. `path.is_file()`로 보면 macOS에서는
-    # `RESOURCE_RACE`도 통과하고(대소문자 무시 파일 시스템), `../x` 같은 경로도 풀린다.
-    known = sorted(p.stem for p in CONFIG_DIR.glob("*.toml") if p.is_file())
-    if scenario not in known:
-        raise ConfigError(
-            f"알 수 없는 시나리오: {scenario!r} ({CONFIG_DIR / f'{scenario}.toml'} 없음, "
-            f"사용 가능: {', '.join(known) or f'{CONFIG_DIR}에 설정 없음'})"
-        )
-    return CONFIG_DIR / f"{scenario}.toml"
+    return scenario_config_path(scenario, CONFIG_DIR)
 
 
 def _lineup(text: str) -> tuple[str, ...]:
@@ -242,6 +276,141 @@ def _run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _seed_text(seeds: Sequence[int]) -> str:
+    return f"{seeds[0]}" if len(seeds) == 1 else f"{seeds[0]}~{seeds[-1]}"
+
+
+def _dry_run(config: ExperimentConfig) -> str:
+    plans = plan_episodes(config)
+    width = max(len(plan.episode_id) for plan in plans)
+    counts = {lineup.id: 0 for lineup in config.lineups}
+    for plan in plans:
+        counts[plan.lineup] += 1
+    lines = [
+        f"실험 {config.name} · 시나리오 {config.scenario} · "
+        f"시드 {_seed_text(config.seeds)} ({len(config.seeds)}개) · "
+        f"좌석 회전 {'켜짐' if config.rotate_seats else '꺼짐'}",
+        *(f"{plan.episode_id.ljust(width)}  {','.join(plan.policies)}" for plan in plans),
+        f"에피소드 {len(plans)}개 ("
+        + " · ".join(f"{lineup_id} {n}" for lineup_id, n in counts.items())
+        + ")",
+    ]
+    return "\n".join(lines)
+
+
+def _progress(total: int) -> Callable[[int, EpisodeOutcome], None]:
+    width = len(str(total))
+
+    def report(index: int, outcome: EpisodeOutcome) -> None:
+        head = f"[{index + 1:>{width}}/{total}] {outcome.plan.episode_id}"
+        if outcome.summary is not None:
+            values = episode_values(outcome.summary)
+            print(
+                f"{head} 완료 · Tick {values['ticks_run']} · team_score {values['team_score']} · "
+                f"탈출 {values['extraction_rate']}",
+                flush=True,
+            )
+        else:
+            error = outcome.error or {}
+            print(f"{head} 실패 · {error.get('type')}: {error.get('message')}", flush=True)
+
+    return report
+
+
+def _mean(values: Sequence[Fraction]) -> float:
+    return float(sum(values, Fraction(0)) / len(values))
+
+
+def _experiment_summary(config: ExperimentConfig, result: ExperimentResult) -> str:
+    episodes = result.episodes
+    lines = [
+        f"실험 {config.name} · 에피소드 {len(episodes)}개 · "
+        f"완료 {len(episodes) - len(result.failed)} · 실패 {len(result.failed)}"
+    ]
+    header = ("lineup", "episodes", "team_score", "extraction_rate", "secured_loot")
+    rows: list[tuple[str, ...]] = [header]
+    for lineup in config.lineups:
+        values = [
+            episode_values(o.summary)
+            for o in episodes
+            if o.summary is not None and o.plan.lineup == lineup.id
+        ]
+        if not values:
+            rows.append((lineup.id, "0", "-", "-", "-"))
+            continue
+        rows.append(
+            (
+                lineup.id,
+                str(len(values)),
+                f"{_mean([v['team_score'] for v in values]):.2f}",
+                f"{_mean([v['extraction_rate'] for v in values]):.3f}",
+                f"{_mean([v['total_secured_loot'] for v in values]):.2f}",
+            )
+        )
+    lines.extend(_table(rows, right=frozenset({1, 2, 3, 4})))
+    for row in result.paired:
+        stats = row.stats
+        if stats.n == 0:
+            lines.append(f"비교 {row.comparison.b} − {row.comparison.a} {row.metric}: 짝 없음")
+            continue
+        lines.append(
+            f"비교 {row.comparison.b} − {row.comparison.a} {row.metric}: "
+            f"차이 평균 {stats.mean_diff:+.3f} (n={stats.n}, "
+            f"큼 {stats.b_greater} · 같음 {stats.ties} · 작음 {stats.b_less}, "
+            f"부호 검정 p={stats.sign_test_p:.4g})"
+        )
+    return "\n".join(lines)
+
+
+def _experiment(args: argparse.Namespace) -> int:
+    prog = f"{PROG} experiment"
+    try:
+        config = load_experiment_config(args.config, CONFIG_DIR)
+    except ValueError as err:  # ConfigError·MapError
+        print(f"{prog}: 오류: {err}", file=sys.stderr)
+        return 2
+    if args.dry_run:
+        print(_dry_run(config))
+        return 0
+
+    now = _now()
+    exp_dir = args.out / make_experiment_id(config.name, now)
+    plans = plan_episodes(config)
+    run = ExperimentRun(
+        config,
+        exp_dir,
+        config_file=args.config,
+        created_at=now,
+        on_episode=_progress(len(plans)),
+    )
+    try:
+        run.start()
+    except FileExistsError:
+        print(f"{prog}: 오류: 실험 디렉터리가 이미 있다: {exp_dir}", file=sys.stderr)
+        return 2
+    except Exception as err:
+        print(f"{prog}: 기록 시작 중 오류: {type(err).__name__}: {err}", file=sys.stderr)
+        return 1
+    try:
+        result = run.run()
+    except (Exception, SystemExit) as err:
+        print(f"{prog}: 실험 중단: {type(err).__name__}: {err}", file=sys.stderr)
+        print(f"{prog}: 기록 {exp_dir}", file=sys.stderr)
+        return 1
+    print(_experiment_summary(config, result))
+    print(f"기록 {exp_dir}")
+    if result.failed:
+        for outcome in result.failed:
+            error = outcome.error or {}
+            print(
+                f"{prog}: 실패한 에피소드 {outcome.plan.episode_id}: "
+                f"{error.get('type')}: {error.get('message')}",
+                file=sys.stderr,
+            )
+        return 1
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI 진입점. 반환값을 프로세스 종료 코드로 쓴다.
 
@@ -252,6 +421,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "run":
         return _run(args)
+    if args.command == "experiment":
+        return _experiment(args)
     # 하위 명령 없이 실행하면 도움말을 보여 준다.
     parser.print_help()
     return 0

@@ -100,23 +100,52 @@ metrics = ["team_score", "extraction_rate"]
 
 인수 테스트 전부, ruff, mypy 통과. PLAN §13 Phase 2의 "`resource_race` 시나리오 점수 계산"(F02와 함께), "기본 반복 실험 및 CSV 집계", §14.2 "탈출 성공자만 점수 확정"(F02와 함께)을 체크한다.
 
-## 인터페이스 (초안)
+## 인터페이스 (구현됨)
+
+초안과 달라진 점과 형식 세부(F09 구현):
+- `episode_metrics(summary)`는 events 없이 `summary.json`만 받는다(에피소드 지표는 최종 상태로 정해진다). 쌍 비교용 숫자는 `episode_values(summary)`가 `Fraction`으로 정확히 계산한다. 탈출률 1/3을 float으로 회전 평균 내면 같은 값끼리도 끝자리가 달라져 동률 판정이 흔들리기 때문이다. `summary.json`·CSV에는 float으로 쓴다.
+- `summary.json`의 `metrics`는 `{"episode": {EPISODE_METRICS 순}, "agents": [{agent_id, policy_id, AGENT_METRICS 순}]}`이다. 기록기가 방금 쓴 events 줄의 `tick`·`agents`만 메모리에 들고 있다가 `on_end`에서 계산한다. 지표 계산이 실패하면 기록기가 스스로 실패 기록(`on_error`와 같은 형식, `last_tick` = 쓴 줄 수)을 쓰고 예외를 다시 낸다. Runner는 `on_end` 실패를 `on_error`로 알리지 않아서, 그대로 두면 기록이 `running`으로 남는다. 파일에서 읽은 줄로 `compute_metrics()`를 다시 불러도 판단 시간까지 같은 값이다(테스트로 확인). `SCHEMA_VERSION`은 올리지 않았다. 있던 필드의 뜻이 그대로이고 F09 전 기록에는 `metrics`가 없을 뿐이다.
+- `extracted`는 0/1 정수(평균이 곧 Extraction Rate), 비율은 float, 판단 시간 평균은 float, 백분위는 int다. 결정이 0번이면 비율·판단 시간·`revisit_rate`가 `null`(CSV 빈 칸)이다.
+- 실험 설정 기본값: `rotate_seats = true`, `record_observations = false`, `overrides = {}`, `comparisons = []`. `experiment.name`은 `[a-z0-9_]{1,64}`, lineup id는 `[A-Za-z0-9_]{1,64}`(에피소드 디렉터리 이름의 `-`와 섞이지 않게)이고 대소문자만 다른 lineup id는 중복이다(DD-22). 같은 `a`·`b` 비교를 두 번 적으면 오류다. 시드는 `start` 0 이상 2^63 미만, `count` 1~10000. 비교 지표는 숫자인 에피소드 지표(`extraction_rate`, `total_secured_loot`, `team_score`, `ticks_run`)만 받는다. 오류는 파일 경로와 전체 키 경로(`lineups[0].polices`, 0부터 센다)를 담은 `ConfigError`이고 CLI 종료 코드 2다. `experiment.scenario`는 `run --scenario`와 같은 규칙(현재 디렉터리의 `configs/<ID>.toml`, 이름 정확히 일치)으로 푼다.
+- 에피소드 순서는 lineup(설정 순) → 시드 → 회전이다. 같은 시드의 회전이 이어진다(DD-29). 회전은 순환군이라 서로 다른 배치가 항상 `r = 0..d−1`이므로 `seat_rotations()` 목록의 위치가 곧 회전 번호다.
+- 출력에 `episodes.csv`(에피소드 한 줄: experiment, episode, lineup, rotation, seed, policies, status, 에피소드 지표)를 더했다. 쌍 비교의 분석 단위가 에피소드 값이라 `paired.csv`를 손으로 검증할 수 있게 하려는 것이다. 실패한 에피소드도 status `failed`, 지표 빈 칸으로 들어간다.
+- `summary_by_policy.csv`는 긴 형식이다: `experiment, lineup, policy_id, metric, n, mean, std, median, min, max`(lineup×정책×숫자 지표 한 줄). 지표 14개 × 통계 6개를 열로 펴면 84열이 되어서다. T-F09-05의 "latency 열"은 이 파일에서는 latency 지표 행이다. `std`는 표본 표준편차(n − 1)이고 n < 2면 빈 칸이다.
+- `paired.csv`: `experiment, a, b, metric, n, mean_a, mean_b, mean_diff, std_diff, b_greater, ties, b_less, sign_test_p`. 한쪽이라도 그 시드의 회전 중 실패한 에피소드가 있으면 그 시드를 뺀다(회전 평균이 치우치지 않게). 동률을 뺀 n이 0이면 p = 1.0, 짝이 없으면 평균·p가 빈 칸이다.
+- `agents.csv`의 `seat`는 1부터다(`agent_01`이 좌석 1, DD-16). 완료한 에피소드만 들어간다.
+- `experiment_manifest.json`: `schema_version`(실험 형식 1), `experiment_id`, `created_at`, `engine_version`, `git_commit`, `git_dirty`, `python_version`, `platform`, `config_file`, `experiment`(설정 정규화), `scenario`(덮어쓰기까지 적용한 `ScenarioConfig.to_dict()`), `map_sha256`, `status`, `error`, `episodes`(`[{episode_id, lineup, rotation, seed, policies, status, error}]`). status는 `running` → `completed`(실패 없음) / `failed`(실패한 에피소드가 있음, 나머지는 끝까지 실행) / `aborted`(Ctrl-C 등 실험 자체가 멈춤, `error`에 원인). 에피소드 status는 `pending` → `completed`/`failed`이고, 실험이 멈출 때 진행 중이던 에피소드는 `aborted`(그 에피소드 자신의 F08 기록은 `failed`)다. 에피소드가 끝날 때마다 manifest를 임시 파일로 바꿔 끼운다. `start()`가 manifest 쓰기에 실패하면 방금 만든 실험 디렉터리를 지운다. `ExperimentRun` 하나는 한 번만 `run()`한다.
+- 실패 격리: 에피소드의 `Exception`(Runner 생성·실행·요약 읽기)은 그 에피소드를 `failed`로 남기고 다음으로 간다. `KeyboardInterrupt`·`SystemExit`는 manifest를 `aborted`로 바꾼 뒤 다시 던지고, CLI는 `SystemExit`을 종료 코드 1로 바꾼다(F07 `run`과 같다).
+- CLI: `experiment --config PATH [--dry-run] [--out DIR]`(기본 `runs`). 실험 디렉터리 충돌은 `ExperimentRun.start()`를 따로 불러 종료 코드 2로 가른다(F08 `run`과 같은 방식). 실행 중에는 에피소드마다 `[3/150] RGG-r0-s1000 완료 · Tick 120 · team_score 80 · 탈출 1/3` 한 줄, 끝에 lineup별 평균 표와 비교 요약, 마지막 줄 `기록 <경로>`. 실패한 에피소드는 stderr에 다시 나열한다.
 
 ```python
-def agent_metrics(events: Sequence[Mapping[str, object]], agent_id: str,
-                  final: Mapping[str, object], weights: ScoreWeights) -> dict[str, float | int | None]: ...
-def episode_metrics(events: Sequence[Mapping[str, object]], summary: Mapping[str, object]) -> dict[str, object]: ...
+# telemetry/metrics.py
+type MetricValue = int | float | str | None
+AGENT_METRICS: tuple[str, ...]; EPISODE_METRICS; PAIRED_METRICS; LATENCY_METRICS; INVALID_OUTCOMES
+def agent_metrics(events, agent_id, final, weights: ScoreWeights) -> dict[str, MetricValue]: ...
+def episode_values(summary) -> dict[str, Fraction]: ...        # 쌍 비교용 정확한 값
+def episode_metrics(summary) -> dict[str, MetricValue]: ...
+def compute_metrics(events, summary, weights) -> dict[str, object]: ...   # summary.json의 metrics
+def weights_from_manifest(manifest) -> ScoreWeights: ...
 
+# runner/experiment.py (runner 패키지에서 다시 내보내지 않는다: telemetry가 runner를 import해 순환이 된다)
 @dataclass(frozen=True)
 class ExperimentConfig:
-    name: str; scenario: str; seeds: tuple[int, ...]; rotate_seats: bool
-    record_observations: bool; lineups: tuple[Lineup, ...]; comparisons: tuple[Comparison, ...]
+    name: str; scenario: str; seeds: tuple[int, ...]; rotate_seats: bool; record_observations: bool
+    overrides: Mapping[str, object]; lineups: tuple[Lineup, ...]; comparisons: tuple[Comparison, ...]
+    scenario_config: ScenarioConfig        # 덮어쓰기까지 적용, 모든 에피소드가 같이 쓴다
+def load_experiment_config(path: Path, config_dir: Path) -> ExperimentConfig: ...
+def seat_rotations(policies, rotate: bool) -> list[tuple[str, ...]]: ...
+def plan_episodes(config) -> tuple[EpisodePlan, ...]: ...      # episode_id = <lineup>-r<r>-s<seed>
+class ExperimentRun:                       # start(): 디렉터리·manifest, run(): 실행과 집계
+    def __init__(self, config, exp_dir, *, config_file=None, created_at=None, on_episode=None): ...
+def run_experiment(config, exp_dir, *, created_at=None, on_episode=None) -> ExperimentResult: ...
+def make_experiment_id(name: str, now: datetime) -> str: ...   # exp_<name>_<UTC 시각>
+def paired_stats(pairs) -> PairedStats: ...; def sign_test_p(b_greater, b_less) -> float: ...
 
-def seat_rotations(policies: Sequence[str], rotate: bool) -> list[tuple[str, ...]]: ...
-def run_experiment(config: ExperimentConfig, out_root: Path) -> ExperimentResult: ...
+# scenarios/config.py (cli에서 옮김)
+def scenario_config_path(scenario_id: str, config_dir: Path) -> Path: ...
 ```
 
 ## 위험·미결정
 
-- 30시드 × (1 + 1 + 3) = 150 에피소드는 순차 실행으로 충분할 것으로 예상한다(F07 실측 × 150). 실측이 수 분을 넘으면 병렬화를 별도 기능으로 제안한다.
+- 30시드 × (1 + 1 + 3) = 150 에피소드는 순차 실행으로 충분할 것으로 예상한다(F07 실측 × 150). 실측이 수 분을 넘으면 병렬화를 별도 기능으로 제안한다. F09 실측: `baseline.toml` 150 에피소드 4.35초(기록 포함, 39MiB). 병렬화는 필요 없다.
 - 표준 라이브러리에는 Wilcoxon 부호순위 검정이 없어 부호 검정만 넣는다. 더 강한 검정이 필요해지면 scipy 도입을 별도 결정으로 다룬다.

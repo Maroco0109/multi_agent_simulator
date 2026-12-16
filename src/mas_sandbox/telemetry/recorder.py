@@ -7,7 +7,9 @@
   모두 계산해서, 준비 단계 오류로 빈 디렉터리가 남지 않게 한다.
 - `on_tick`: `events.jsonl`에 한 줄을 쓰고 flush한다. 프로세스가 죽어도 마지막으로 끝난 Tick까지
   읽을 수 있다. fsync는 하지 않으므로 전원 차단까지 막지는 않는다.
-- `on_end`: `summary.json`을 쓰고 manifest를 `completed`로 바꾼다.
+- `on_end`: `summary.json`(지표 `metrics` 포함, F09)을 쓰고 manifest를 `completed`로 바꾼다.
+  지표를 계산하려고 쓴 events 줄의 Agent 기록을 메모리에 들고 있다. 지표 계산이 실패하면
+  `on_error`와 같은 실패 기록을 남기고 예외를 다시 낸다(`running`으로 남지 않게).
 - `on_error`: events를 `last_tick`까지로 자르고 `summary.json`에 실패 정보를 쓴 뒤 manifest를
   `failed`로 바꾼다. 자르는 이유: 다른 리스너가 같은 Tick의 `on_tick`에서 실패했거나(이 기록기는
   이미 그 줄을 썼다), 쓰기와 flush 사이에 Ctrl-C가 왔거나, 디스크가 차서 반쯤 쓴 줄이 남았을 수
@@ -24,6 +26,7 @@ import platform
 import re
 import shutil
 import subprocess
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path
@@ -33,6 +36,7 @@ import mas_sandbox
 from mas_sandbox.core.canonical import JsonValue, static_hash
 from mas_sandbox.core.rng import SEED_LIMIT
 from mas_sandbox.runner import EpisodeResult, EpisodeRunner, TickFrame
+from mas_sandbox.scenarios.config import ScoreWeights
 from mas_sandbox.telemetry.schema import (
     SCHEMA_VERSION,
     completed_summary,
@@ -107,7 +111,7 @@ def git_revision() -> tuple[str | None, bool | None]:
     return commit, status.strip() != ""
 
 
-def _write_document(path: Path, document: JsonValue) -> None:
+def _write_document(path: Path, document: object) -> None:
     """임시 파일에 쓴 뒤 `os.replace`로 바꿔 끼운다. 읽는 쪽은 반쯤 쓴 파일을 보지 않는다."""
     temporary = path.with_name(path.name + ".tmp")
     temporary.write_text(dumps_document(document), encoding="ascii", newline="\n")
@@ -137,6 +141,9 @@ class RunRecorder:
         self._events: BinaryIO | None = None
         self._line_ends: list[int] = []
         """`_line_ends[t - 1]`은 Tick `t`의 줄까지 쓰고 flush를 마친 events 파일의 바이트 수."""
+        self._written: list[Mapping[str, object]] = []
+        """쓴 events 줄의 `tick`·`agents`. `on_end`에서 지표를 계산한다(F09)."""
+        self._weights = ScoreWeights()
         self._finished = False
 
     @property
@@ -197,6 +204,7 @@ class RunRecorder:
             raise
         self._manifest = manifest
         self._static_hash = spec_hash
+        self._weights = runner.scenario.score
 
     def on_tick(self, frame: TickFrame) -> None:
         if self._events is None:
@@ -210,11 +218,22 @@ class RunRecorder:
         self._events.flush()
         end = self._line_ends[-1] if self._line_ends else 0
         self._line_ends.append(end + len(data))
+        # 지표에는 Agent 기록만 필요하다. 상태·관측까지 들고 있으면 긴 에피소드에서 메모리가 커진다.
+        self._written.append({"tick": event["tick"], "agents": event["agents"]})
 
     def on_end(self, result: EpisodeResult) -> None:
+        if self._manifest is None or self._finished:
+            raise RuntimeError(f"시작하지 않았거나 이미 끝난 기록기다: {self.run_dir}")
+        try:
+            summary = completed_summary(result, self._written, self._weights)
+        except Exception as error:
+            # Runner는 on_end 실패를 on_error로 알리지 않는다(F07 리스너 계약). 지표 계산이
+            # 실패한 기록이 `running`으로 남지 않게 여기서 실패 기록을 쓴다.
+            self.on_error(error, len(self._line_ends))
+            raise
         self._begin_finish()
         self.close()  # flush가 실패하면 events가 끝나지 않았으므로 completed로 표시하지 않는다.
-        self._write_ending("completed", completed_summary(result), None)
+        self._write_ending("completed", summary, None)
 
     def on_error(self, error: BaseException, last_tick: int) -> None:
         if self._manifest is None or self._finished:
@@ -240,7 +259,7 @@ class RunRecorder:
         self._finished = True
 
     def _write_ending(
-        self, status: str, summary: dict[str, JsonValue], error: dict[str, JsonValue] | None
+        self, status: str, summary: Mapping[str, object], error: dict[str, JsonValue] | None
     ) -> None:
         assert self._manifest is not None  # _begin_finish가 확인했다.
         _write_document(self.run_dir / SUMMARY, summary)

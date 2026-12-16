@@ -15,6 +15,7 @@ import pytest
 import mas_sandbox.cli as cli_module
 import mas_sandbox.core.engine as engine_module
 import mas_sandbox.telemetry.recorder as recorder_module
+import mas_sandbox.telemetry.schema as schema_module
 from mas_sandbox.cli import main
 from mas_sandbox.core.actions import Action
 from mas_sandbox.core.canonical import canonical_json, sha256_hex, state_to_canonical, static_hash
@@ -145,6 +146,8 @@ def test_normal_recording(config: ScenarioConfig, tmp_path: Path) -> None:
     assert events[-1]["termination_reason"] == result.termination_reason
 
     summary = read_json(run_dir / "summary.json")
+    metrics = summary.pop("metrics")  # F09 지표는 test_metrics.py가 본다. 여기서는 위치만 확인.
+    assert list(metrics) == ["episode", "agents"]
     assert summary == {
         "schema_version": SCHEMA_VERSION,
         "status": "completed",
@@ -415,7 +418,7 @@ def test_start_write_failure_removes_the_new_directory(
     def failing(path: Path, document: object) -> None:
         if path.name == "initial_state.json":
             raise OSError(28, "No space left on device")
-        original(path, document)  # type: ignore[arg-type]
+        original(path, document)
 
     monkeypatch.setattr(recorder_module, "_write_document", failing)
 
@@ -703,3 +706,31 @@ def test_git_revision_reads_this_repository() -> None:
     ).stdout.strip()
     assert commit == head
     assert isinstance(dirty, bool)
+
+
+def test_metrics_failure_leaves_failed_record(
+    config: ScenarioConfig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`on_end`의 지표 계산(F09)이 실패해도 기록이 `running`으로 남지 않는다. Runner는 `on_end`
+    실패를 `on_error`로 알리지 않으므로 기록기가 스스로 실패 기록을 쓰고 예외를 다시 낸다."""
+
+    def failing(*args: object) -> dict[str, object]:
+        raise ValueError("metrics boom")
+
+    monkeypatch.setattr(schema_module, "compute_metrics", failing)
+    run_dir = tmp_path / "run"
+    runner = EpisodeRunner(
+        config, 42, ["random", "greedy", "greedy"],
+        listeners=[RunRecorder(run_dir, record_observations=False)],
+    )  # fmt: skip
+    with pytest.raises(ValueError, match="metrics boom"):
+        runner.run()
+
+    assert runner.result is not None  # 에피소드 자체는 끝났다. 실패한 것은 기록의 마무리다.
+    ticks = runner.result.ticks_run
+    manifest = read_json(run_dir / "manifest.json")
+    assert manifest["status"] == "failed"
+    assert manifest["error"] == {"type": "ValueError", "message": "metrics boom"}
+    summary = read_json(run_dir / "summary.json")
+    assert (summary["status"], summary["last_tick"]) == ("failed", ticks)
+    assert len(read_events(run_dir)) == ticks

@@ -151,6 +151,7 @@ TOML을 표준 라이브러리 `tomllib`로 읽고, frozen dataclass와 수동 �
 
 **DD-22 run_id와 디렉터리 — 채택**
 단일 실행: `runs/<UTC YYYYMMDD-HHMMSS>_<scenario>_s<seed>/`. 이미 있으면 덮어쓰지 않고 오류(종료 코드 2)를 낸다. 실험: `runs/exp_<name>_<UTC 시각>/episodes/<lineup_id>-r<rotation>-s<seed>/`이고 실험 디렉터리가 이미 있으면 같은 오류다. 시각이 초 단위라서 같은 실행을 연달아 하는 테스트는 `--out`을 서로 다르게 주거나 `make_run_id(now=...)`에 시각을 주입한다.
+F09 구현에서 더한 것: 실험도 `ExperimentRun.start()`(실험 디렉터리와 manifest 생성)를 실행과 따로 불러 `FileExistsError`만 종료 코드 2로 가른다. 에피소드 디렉터리는 갓 만든 실험 디렉터리 아래라 충돌하지 않는다. lineup id는 대소문자를 무시하고 중복을 막는다(macOS 기본 파일 시스템은 `RRR`과 `rrr`을 같은 디렉터리로 본다). 시드는 연속 범위라 겹치지 않고, 회전은 같은 배치를 하나만 남긴다. 실험 이름과 lineup id는 64자 이하라 디렉터리 이름이 파일 이름 한도에 닿지 않는다.
 F08 구현에서 더한 것: 디렉터리는 Runner의 `on_start`에서 만들지만, CLI는 Tick을 진행하기 전에 `EpisodeRunner.start()`를 따로 불러 `FileExistsError`만 종료 코드 2로 바꾼다. 그 밖의 시작 실패(권한, `--out`이 파일 등)는 실행 실패와 같은 1이다. 입력 오류(정책 수·설정 등)는 Runner를 만드는 단계에서 끝나 디렉터리가 생기지 않는다. 시작하지 못한 기록기는 `on_error`를 받지 않으므로(F07 리스너 계약) 이미 있던 디렉터리의 내용은 바뀌지 않는다. run_id의 시나리오 이름은 `[a-z0-9_]+`만 받는다(경로 구분자가 디렉터리 이름에 들어가지 않게).
 (영향: F08, F09)
 
@@ -181,6 +182,7 @@ MVP에서는 `time.perf_counter_ns()`로 판단 시간만 잰다. 동기 Python 
 
 **DD-29 좌석 교대 — 채택**
 lineup `(p1, …, pn)`의 회전 `r`에서 좌석 `i`(0부터)는 `lineup[(i + r) % n]`을 받는다. `r = 0..n-1` 중 같은 배치는 하나만 남긴다(RRR은 1개, RGG는 3개). 같은 시드의 모든 회전을 한 묶음으로 실행한다.
+F09 구현: 에피소드 순서는 lineup → 시드 → 회전이다. 디렉터리와 CSV의 `rotation`은 이 `r`이고, `agents.csv`의 `seat`는 1부터 센다(`agent_01`이 좌석 1, DD-16).
 (영향: F09, F12)
 
 ## 9. 환경과 도구

@@ -1,0 +1,30 @@
+# 기본 반복 실험 (F09, PLAN §3.2·§9.2). 형식은 docs/design/F09-metrics-experiment.md "실험 설정".
+# 실행: uv run python -m mas_sandbox experiment --config configs/experiments/baseline.toml [--dry-run]
+# 30개 시드 × (RRR 1 + GGG 1 + RGG 회전 3) = 150 에피소드.
+
+[experiment]
+name = "baseline"
+scenario = "resource_race"        # configs/resource_race.toml (run --scenario와 같은 ID)
+seeds = { start = 1000, count = 30 }
+rotate_seats = true               # 좌석 회전(DD-29). RGG → RGG, GGR, GRG
+record_observations = false       # 관측을 기록하면 에피소드당 수백 KiB가 늘어난다(DD-20)
+
+[experiment.overrides]            # 선택. 시나리오 설정 키를 점 경로로 덮어쓴다(F02가 검증)
+# "scenario.max_ticks" = 30
+
+[[lineups]]
+id = "RRR"
+policies = ["random", "random", "random"]
+
+[[lineups]]
+id = "GGG"
+policies = ["greedy", "greedy", "greedy"]
+
+[[lineups]]
+id = "RGG"
+policies = ["random", "greedy", "greedy"]
+
+[[comparisons]]                   # 같은 시드끼리 짝지은 차이(b − a)
+a = "RRR"
+b = "GGG"
+metrics = ["team_score", "extraction_rate"]

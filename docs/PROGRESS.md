@@ -576,3 +576,84 @@ uv run python -m mas_sandbox run --scenario resource_race --seed 42 --policies r
 - F09 지표와 반복 실험 (#10)과 F10 리플레이와 체크섬 검증 (#11). 둘 다 F08에만 의존하므로 이 PR이 develop에 머지되면 어느 쪽이든 시작할 수 있다. 번호 순서상 F09가 먼저다.
   - F09: `summary.json`에 `metrics` 블록을 더할 때 `telemetry/schema.py`의 `completed_summary()`를 넓히고 `SCHEMA_VERSION`을 올릴지 정한다. 실험 디렉터리(`runs/exp_<name>_<시각>/episodes/<lineup_id>-r<rotation>-s<seed>/`)는 `RunRecorder(run_dir=...)`를 그대로 쓰면 된다(`make_run_id`는 단일 실행용). `git_revision()`은 프로세스당 한 번이라 에피소드마다 하위 프로세스가 늘지 않는다.
   - F10: `tests/integration/test_recorder_determinism.py`의 `_spec()`·`_state()`가 기록에서 `WorldSpec`·`WorldState`를 다시 만드는 최소 형태다. F10의 `load_run()`은 여기에 DD-23 검사(키·int 타입 엄격 확인, `Rules`·`PublicRules`의 `from_dict()`)를 더하면 된다.
+
+## 2026-12-16 F09 지표와 반복 실험
+
+이슈 #10 · PR #38 · 브랜치 `feature/12_metrics-experiment` · 설계 `docs/design/F09-metrics-experiment.md`, DD-02·06·19·20·22·29
+
+### 바뀐 구조
+
+- `src/mas_sandbox/telemetry/metrics.py` 새 모듈: `agent_metrics`, `episode_values`(쌍 비교용 `Fraction`), `episode_metrics`, `compute_metrics`(`summary.json`의 `metrics` 블록), `weights_from_manifest`, 지표 이름 목록(`AGENT_METRICS`, `EPISODE_METRICS`, `PAIRED_METRICS`, `LATENCY_METRICS`, `INVALID_OUTCOMES`)
+- `src/mas_sandbox/telemetry/schema.py`·`recorder.py`: `completed_summary(result, events, weights)`가 `metrics`를 넣는다. 기록기는 쓴 events 줄을 관측을 뺀 채 메모리에 두었다가 `on_end`에서 계산한다. `dumps_document`·`_write_document`는 float이 들어간 문서를 받도록 인자 타입을 `object`로 넓혔다(`JsonValue`는 체크섬용이라 float이 없다).
+- `src/mas_sandbox/runner/experiment.py` 새 모듈: 설정 로더(`load_experiment_config`), `seat_rotations`, `plan_episodes`, `ExperimentRun`(`start()`·`run()`), `run_experiment`, `write_aggregates`, `paired_stats`, `sign_test_p`, `make_experiment_id`. `runner/__init__`에서는 다시 내보내지 않는다(telemetry가 runner를 import해서 순환이 된다).
+- `src/mas_sandbox/cli.py`: `experiment --config PATH [--dry-run] [--out DIR]`. 시나리오 ID를 푸는 코드는 `scenarios/config.py`의 `scenario_config_path()`로 옮겨 `run`과 같이 쓴다.
+- `configs/experiments/baseline.toml`: 시드 1000~1029 × RRR·GGG·RGG(회전 3) = 150 에피소드, RRR vs GGG 비교.
+- 테스트: `tests/unit/test_metrics.py`(T-F09-01, 지표 정의 세부, 기록기 `metrics`와 파일 재계산 일치), `tests/unit/test_experiment.py`(T-F09-02·03·07, dry-run), `tests/integration/test_experiment_runs.py`(T-F09-04·05·06, 부분 회전 실패, 디렉터리 충돌, 중단). F08 테스트 둘(`summary.json` 비교)은 `metrics`와 판단 시간 지표를 반영해 고쳤다.
+- 문서: F09 설계의 인터페이스를 구현된 형태와 형식 세부로 갱신, DD-22·DD-29에 F09 구현 내용. PLAN §13 Phase 2 "`resource_race` 시나리오 점수 계산"·"기본 반복 실험 및 CSV 집계", §14.2 "탈출 성공한 Agent의 수집품만 확정 점수에 반영된다"를 체크했다(F02와 함께). 이로써 Phase 2 체크박스가 모두 찼다.
+
+### 결정과 이유
+
+- 쌍 비교 값은 분수(`Fraction`)로 계산한다. 탈출률(1/3, 2/3)을 float으로 회전 평균 내면 수학적으로 같은 값끼리도 끝자리가 달라질 수 있어, "b가 같은 시드 수"(부호 검정에서 빼는 동률)가 흔들린다. 그래서 `summary.json`의 float 대신 Agent 상태·인벤토리·점수에서 다시 계산한 정확한 값을 쓰고, 파일에 쓸 때만 float으로 바꾼다.
+- 한쪽이라도 그 시드의 회전 중 실패한 에피소드가 있으면 그 시드를 짝에서 뺀다. 남은 회전만으로 평균 내면 좌석 효과를 줄이려는 회전의 뜻이 깨진다.
+- `summary.json`에 `metrics`를 넣으면서 `SCHEMA_VERSION`은 올리지 않았다. 있던 필드의 뜻은 그대로이고 F09 전 기록에는 `metrics`가 없을 뿐이다. 올리면 아직 없는 F10 리더가 F08 기록 전체를 버전 불일치로 거절하게 된다.
+- 기록기가 events 줄을 메모리에 들고 있다가 지표를 계산한다(파일을 다시 읽지 않는다). 관측은 빼고 둔다. 줄 dict는 파일에 쓴 것과 같은 함수(`event_to_dict`)로 만든 것이라, 파일에서 읽어 다시 계산한 값과 판단 시간까지 같다(테스트로 확인).
+- 집계는 저장된 `summary.json`을 다시 읽어서 한다. CSV가 디스크의 기록과 어긋날 수 없고, 나중에 기록 디렉터리만으로 다시 집계하는 기능을 붙이기 쉽다.
+- 설계에 없던 `episodes.csv`(에피소드 한 줄)를 더했다. 분석 단위가 에피소드 값이라 `paired.csv`를 손으로 검증하려면 이 표가 필요하다. 실패한 에피소드도 status와 함께 들어간다.
+- `summary_by_policy.csv`는 긴 형식(lineup × 정책 × 지표 한 줄)이다. 숫자 지표 14개 × 통계 6개를 열로 펴면 84열이다. T-F09-05의 "latency 열"은 이 파일에서는 latency 지표 행이다.
+- 에피소드 순서는 lineup → 시드 → 회전이다. 같은 시드의 회전이 이어진다(DD-29). 실험이 중간에 멈췄을 때 쌍이 덜 맞는 단점은 있지만, 지금은 이어서 돌리는 기능이 없고 150 에피소드가 4초라 다시 돌리면 된다.
+- 에피소드의 `Exception`만 격리한다. `KeyboardInterrupt`·`SystemExit`는 manifest를 `aborted`로 바꾼 뒤 다시 던진다(Ctrl-C로 실험 전체를 멈출 수 있어야 한다). CLI는 `SystemExit`을 종료 코드 1로 바꾼다(F07 `run`과 같다).
+- 비교 지표는 숫자 에피소드 지표 4개(`extraction_rate`, `total_secured_loot`, `team_score`, `ticks_run`)만 받는다. Agent 지표는 한 에피소드 안에서 독립이 아니라 쌍 비교 단위로 쓰지 않는다.
+- 실험 설정에 정책 파라미터(`policy_params`)는 넣지 않았다. F09 설계에 없고 F12에도 필요 없다. F13에서 파라미터가 있는 정책이 생기면 그때 `[policy_params.<id>]`를 더하고 lineup 전체에 대해 한 번 검사한다(F07 알려진 문제).
+- 리뷰 반영(아래): 대소문자만 다른 lineup id는 중복, 실험 이름·lineup id는 64자 이하, 같은 비교 두 번은 오류. 기록기는 지표 계산이 실패하면 스스로 실패 기록을 쓴다. 실험이 멈출 때 진행 중이던 에피소드는 `aborted`, `start()` 실패 시 실험 디렉터리를 지우고, `run()`은 한 번만 된다.
+
+### 실행 명령과 결과 (이 Mac, `UV_PYTHON_DOWNLOADS=never`, `.venv` = Python 3.12.14)
+
+```text
+uv run pytest                    → 602 passed (F08 532개에서 70개 늘었다)
+uv run ruff check .              → All checks passed!
+uv run ruff format --check .     → 56 files already formatted
+uv run mypy src                  → Success: no issues found in 27 source files
+uv run mypy --strict tests       → Success: no issues found in 29 source files
+
+# Python 버전 간 재현 확인(DD-11): 임시 venv에 PATH의 3.14.7로 같은 lock을 설치
+UV_PROJECT_ENVIRONMENT=<임시 폴더>/venv uv run --frozen --python "$(command -v python3)" pytest -q
+                                 → Python 3.14.7, 602 passed, uv.lock 변경 없음
+
+# 기본 실험(30개 시드 × RRR·GGG·RGG = 150 에피소드)
+uv run python -m mas_sandbox experiment --config configs/experiments/baseline.toml --dry-run
+                                 → 에피소드 150개 (RRR 30 · GGG 30 · RGG 90)
+uv run python -m mas_sandbox experiment --config configs/experiments/baseline.toml --out <임시>
+                                 → 종료 코드 0, 4.25초(기록 포함), 39MiB, 실패 0
+lineup  episodes  team_score  extraction_rate  secured_loot
+RRR           30        0.67            0.011          0.00
+GGG           30       13.33            0.089          0.80
+RGG           90        9.67            0.063          0.59
+GGG − RRR team_score: 차이 평균 +12.667 (n=30, 큼 8 · 같음 21 · 작음 1, 부호 검정 p=0.0391)
+
+# 같은 실험을 PYTHONHASHSEED=0·4242 두 프로세스로
+episodes.csv·paired.csv 바이트 동일, agents.csv(latency 열 제외)·summary_by_policy.csv(latency 행 제외) 동일,
+150 에피소드 최종 체크섬 모두 동일
+```
+
+- 이 수치는 기능 확인용이다. Random·Greedy 정식 비교와 해석은 F12에서 한다. 두 정책 모두 탈출률이 10% 아래이고 30개 시드 중 21개에서 GGG와 RRR의 점수가 같았다(둘 다 0). F06·F07에서 본 "기억 없는 Greedy가 탈출구를 다시 못 찾는다"가 그대로 보인다.
+- 실제 실행에서 invalid·fallback은 0건이다(Random은 `legal_actions`에서만 고르고 두 정책 모두 예외가 없다). 그 경로는 손으로 만든 이벤트(T-F09-01, POLICY_ERROR 테스트)로만 확인했다.
+- 변형 테스트(지표·실험·CLI·기록기 코드를 일부러 틀리게 바꿔 테스트가 실패하는지 확인, 바이트코드 없이) 46가지가 모두 실패했다: BAD_RETURN을 invalid에서 뺌, conflict 분모를 결정 수로, fallback을 POLICY_ERROR만, secured_loot를 상태와 무관하게, 백분위 floor, 방문에서 시작 칸 제외, Invalid에서 BLOCKED_OCCUPIED 제외, 미탈출 인벤토리를 확정 수집품에 포함, 탈출률 분모 고정, 회전 방향 반대, 회전 중복 제거 없음, 에피소드 순서 시드 우선, 부분 실패 시드도 짝에 포함, 단측 부호 검정, 차이 a − b, 쌍·요약 표준편차를 모집단 식으로, 요약 평균을 n − 1로, min·max 뒤바꿈, `b_greater`·`b_less` 열 뒤바꿈, 쌍 방향 뒤집기, 회전 평균 대신 첫 회전, 기대 회전 수가 `rotate_seats` 무시, 모르는 키·중복 lineup(대소문자 포함)·정책 수·없는 lineup·중복 비교·이름 길이 검사 제거, 에피소드 실패를 격리하지 않음, `record_observations`·overrides 무시, 최종 status 항상 completed, 중단 시 manifest 갱신 안 함, 진행 중 에피소드 표시 안 함, `run()` 두 번 허용, 시작 실패 시 디렉터리 남김, seat 0부터, episodes.csv에서 실패 제외, 실패가 있어도 종료 코드 0, 디렉터리 충돌을 1로, dry-run이 실행, 기록기 가중치 기본값, 기록기가 지표용 줄을 모으지 않음, 지표 실패 시 실패 기록 안 씀.
+
+- 독립 코드 리뷰(code-reviewer 에이전트, 의견만, 차단 0·중간 3·낮음 11)를 반영했다. 리뷰어는 지표 15개와 `paired.csv`·`summary_by_policy.csv`를 따로 짠 스크립트로 150 에피소드 전체에 다시 계산해 불일치 0을 확인했다.
+  - 중간 1: lineup `RRR`과 `rrr`을 같이 쓰면 macOS(대소문자 무시 파일 시스템)에서 에피소드 디렉터리가 겹쳐 `rrr` 쪽이 모두 `FileExistsError`로 실패하고 종료 코드 1이었다(리뷰어 재현). 중복 검사를 `casefold()`로 바꿔 설정 오류(종료 코드 2)로 만들고 DD-22 문장을 고쳤다.
+  - 중간 2: 통합 테스트의 소규모 실험(설계 T-F09-04의 `max_ticks = 30`)은 모든 에피소드 점수가 0이라 `paired.csv`가 늘 0/2/0, p = 1.0이었다. 쌍 방향 뒤집기, 첫 회전만 쓰기, 모집단 표준편차, 평균을 n − 1로, min·max 뒤바꿈, 승/패 열 뒤바꿈, `rotate_seats` 무시 7가지 변형이 전체 테스트를 통과했다(리뷰어 재현). `tests/unit/test_aggregates.py`(손으로 정한 점수의 가짜 결과로 평균·표준편차·승/무/패를 손계산 값과 비교, `rotate_seats = false` 포함)를 더하고, T-F09-05를 200 Tick·시드 4개 설정의 하위 프로세스 두 개(`PYTHONHASHSEED` 0·12345)로 바꾸고, 실제 실행의 `paired.csv`를 `episodes.csv`로 따로 계산해 맞추는 테스트를 더했다. 위 7가지 변형은 이제 모두 실패한다.
+  - 중간 3: `on_end`의 지표 계산이 예외를 내면 Runner는 `on_error`를 부르지 않으므로 기록이 `running`으로 남았다. 지표를 먼저 계산하고, 실패하면 기록기가 `on_error`와 같은 실패 기록(`last_tick` = 쓴 줄 수)을 쓴 뒤 예외를 다시 낸다.
+  - 반영한 낮음: 이름·lineup id 길이 제한(300자 이름이 실행 중 `OSError`로 종료 코드 1이던 것), `start()`의 manifest 쓰기 실패 시 디렉터리 지우기, 중단 시 진행 중 에피소드 `aborted`, 기록기 메모리를 `tick`·`agents`만(긴 에피소드에서 Tick당 약 7.7KB → Agent 기록만), 중복 비교 거절, `run()` 두 번 거절, 결정론 테스트를 하위 프로세스로.
+  - 반영하지 않은 낮음: ① 진행 출력 콜백의 예외(예: `| head -1`의 `BrokenPipeError`)가 실험을 `aborted`로 멈춘다. 출력할 곳이 없어진 실험을 계속 돌리는 것보다 멈추는 편이 자연스럽다고 보고 두었다. ② `agent_metrics`가 점수 식을 다시 계산한다(`final["score"]`를 쓰지 않음). 설계 인터페이스(`weights` 인자)대로 두고, 기본값이 아닌 가중치에서 Runner 점수와 같은지 테스트로 고정했다. ③ overrides 오류의 `ConfigError.key`가 `experiment.overrides.` 접두어 없이 F02 키다. 메시지에는 시나리오 파일과 `experiment.overrides`가 함께 나온다. ④ `dumps_document`·`_write_document`의 인자 타입을 `object`로 넓혀 manifest·초기 상태의 `JsonValue` 정적 검사가 약해졌다. float 허용 문서 타입을 따로 두는 것은 F10에서 기록을 읽는 타입을 정할 때 같이 본다. ⑤ `_write_document`가 기록기와 실험 모듈에 같은 세 줄로 있다(기록기의 것은 테스트가 바꿔 끼우는 비공개 함수라 공개로 바꾸지 않았다).
+
+### 알려진 문제
+
+- 실험은 순차 실행이고 이어서 돌리는 기능이 없다. 중간에 멈추면(`aborted`) 처음부터 다시 돌린다. 150 에피소드 4초라 지금은 문제가 아니다. LLM 정책(F15)처럼 에피소드가 비싸지면 manifest의 에피소드 상태로 이어 돌리기를 붙인다.
+- 쌍 비교 검정은 정확 부호 검정뿐이다(동률을 버려서 검정력이 낮다. 기본 실험은 30개 시드 중 21개가 동률). Wilcoxon 부호순위 검정 등이 필요해지면 scipy 도입을 별도 결정으로 다룬다(설계 "위험·미결정").
+- `summary.json`에 `metrics`가 생겼지만 `SCHEMA_VERSION`은 1이다. F10 리더는 `metrics`를 선택 키로 읽고 모르는 키를 거절하지 않아야 한다.
+- 실험 설정에 정책 파라미터가 없다(위 결정). F07의 `policy_params` 오타 미검출, F06의 `make_policy()` `TypeError` 감싸기, `params` float 표현(F13)은 그대로다.
+
+### 다음 후보
+
+- F10 리플레이와 체크섬 검증 (#11). F08에만 의존하고 이미 풀렸다. `load_run()`은 F08 "다음 후보"에 적은 대로 `test_recorder_determinism.py`의 `_spec()`·`_state()`에서 시작하고, `summary.json`의 `metrics`는 선택 키로 읽는다.
+- F12 E01 기준선 실험 (#13). F09에 의존하므로 이 PR이 develop에 머지되면 시작할 수 있다. `configs/experiments/baseline.toml`을 `e01_baseline.toml`로 옮기고 파일럿(시드 1000~1004)을 더하면 된다. F10이 먼저 머지되면 모든 에피소드를 `verify_run()`으로 검증한다.
