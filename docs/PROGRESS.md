@@ -344,7 +344,7 @@ Tick 1 우선순위 agent_02, agent_03, agent_01 → Tick 100에 전원 EXHAUSTE
 
 ## 2026-12-16 F06 정책 인터페이스, Random·Greedy, BFS
 
-이슈 #7 · PR (이 PR) · 브랜치 `feature/09_policies` · 설계 `docs/design/F06-policies.md`, DD-01·05·09·24·25·30
+이슈 #7 · PR #32 · 브랜치 `feature/09_policies` · 설계 `docs/design/F06-policies.md`, DD-01·05·09·24·25·30
 
 ### 바뀐 구조
 
