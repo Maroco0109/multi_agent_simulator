@@ -2,7 +2,8 @@
 
 종료 코드 규약(F00): 0 성공, 1 실행 중 실패(실험은 실패한 에피소드가 하나라도 있으면), 2 사용법·
 입력·설정 오류(기록 디렉터리 충돌 포함, DD-22). `replay`는 0 검증 일치, 1 불일치, 2 기록을 읽을 수
-없음(DD-23)이다.
+없음(DD-23)이다. `--view`(F11)는 `viewer` 의존성이 없으면 2, 창을 정상으로 닫으면 0, Viewer 실행 중
+오류면 1이다.
 """
 
 from __future__ import annotations
@@ -37,6 +38,7 @@ from mas_sandbox.scenarios.config import (
 from mas_sandbox.telemetry import RunRecorder, make_run_id
 from mas_sandbox.telemetry.metrics import episode_values
 from mas_sandbox.telemetry.replay import RunLogError, load_run, verify_run
+from mas_sandbox.viewer.controller import LiveSource, ReplaySource, ViewerController
 
 PROG = "mas_sandbox"
 CONFIG_DIR = Path("configs")
@@ -125,15 +127,24 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--max-ticks", type=_count, metavar="N", help="설정의 scenario.max_ticks를 덮어쓴다"
     )
-    run.add_argument(
+    screen = run.add_mutually_exclusive_group()
+    screen.add_argument(
         "--headless",
         action="store_true",
-        help="화면 없이 실행한다. 관찰 Viewer(--view)가 생기기 전까지는 항상 headless다",
+        help="화면 없이 실행한다(기본값)",
+    )
+    screen.add_argument(
+        "--view",
+        action="store_true",
+        help=(
+            "Pygame 창에서 Tick 단위로 관찰한다(viewer 의존성 필요). 실행 기록은 남기지 않는다. "
+            "기록하면서 보려면 --view 없이 run한 뒤 replay RUN_DIR --view"
+        ),
     )
     run.add_argument(
         "--out",
         type=Path,
-        default=DEFAULT_OUT,
+        default=None,  # 기본값은 DEFAULT_OUT. --view와 함께 준 것을 알아보려고 None으로 둔다.
         metavar="DIR",
         help=f"실행 기록을 DIR/<run_id>/에 남긴다 (기본 {DEFAULT_OUT}, 이미 있으면 종료 코드 2)",
     )
@@ -141,7 +152,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--record-observations",
         action=argparse.BooleanOptionalAction,
-        default=True,
+        default=None,  # 주지 않으면 켜짐. --out과 같은 이유로 None으로 둔다.
         help="Tick마다 Agent가 받은 관측을 events.jsonl에 넣는다 (기본 켜짐)",
     )
 
@@ -188,6 +199,14 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="중단된 실행(마지막 줄이 잘렸거나 status running)을 마지막 정상 Tick까지 검증한다",
     )
+    replay.add_argument(
+        "--view",
+        action="store_true",
+        help=(
+            "검증하지 않고 기록된 상태를 Pygame 창에서 재생한다(viewer 의존성 필요). "
+            "엔진과 정책을 부르지 않고 기록 파일을 바꾸지 않는다"
+        ),
+    )
     return parser
 
 
@@ -206,8 +225,8 @@ def _lineup(text: str) -> tuple[str, ...]:
     return lineup
 
 
-def _load(args: argparse.Namespace) -> tuple[ScenarioConfig, EpisodeRunner, Path | None]:
-    """설정과 Runner를 만든다. 기록하면 기록 디렉터리 경로도 돌려준다(아직 만들지는 않는다)."""
+def _scenario(args: argparse.Namespace) -> ScenarioConfig:
+    """`run`의 설정 파일과 `--max-ticks` 덮어쓰기로 시나리오 설정을 읽는다."""
     overrides = {} if args.max_ticks is None else {"scenario.max_ticks": args.max_ticks}
     config = load_scenario_config(_config_path(args.scenario, args.config), overrides)
     if args.config is not None and args.scenario is not None and args.scenario != config.name:
@@ -215,13 +234,21 @@ def _load(args: argparse.Namespace) -> tuple[ScenarioConfig, EpisodeRunner, Path
             f"--scenario {args.scenario!r}와 {args.config}의 "
             f"scenario.name({config.name!r})이 다르다"
         )
+    return config
+
+
+def _load(args: argparse.Namespace) -> tuple[ScenarioConfig, EpisodeRunner, Path | None]:
+    """설정과 Runner를 만든다. 기록하면 기록 디렉터리 경로도 돌려준다(아직 만들지는 않는다)."""
+    config = _scenario(args)
     run_dir: Path | None = None
     listeners: list[RunRecorder] = []
     if not args.no_record:
         now = _now()
-        run_dir = args.out / make_run_id(config.name, args.seed, now)
+        out = DEFAULT_OUT if args.out is None else args.out
+        run_dir = out / make_run_id(config.name, args.seed, now)
+        record_observations = args.record_observations is not False
         listeners.append(
-            RunRecorder(run_dir, record_observations=args.record_observations, created_at=now)
+            RunRecorder(run_dir, record_observations=record_observations, created_at=now)
         )
     runner = EpisodeRunner(
         config,
@@ -259,7 +286,83 @@ def _summary(config: ScenarioConfig, runner: EpisodeRunner, result: EpisodeResul
     return "\n".join(lines)
 
 
+def _load_viewer(prog: str) -> Callable[[ViewerController], None] | None:
+    """Pygame 창을 여는 함수. `viewer` 의존성이 없으면 안내를 출력하고 `None`(종료 코드 2)."""
+    try:
+        from mas_sandbox.viewer.pygame_viewer import run_viewer
+    except ImportError as err:
+        print(
+            f"{prog}: 오류: --view에는 `viewer` 의존성(pygame-ce)이 필요하다. "
+            f"`uv sync --extra viewer` 또는 `pip install 'mas-sandbox[viewer]'`로 설치한다 "
+            f"({type(err).__name__}: {err})",
+            file=sys.stderr,
+        )
+        return None
+    return run_viewer
+
+
+def _show(
+    prog: str, viewer: Callable[[ViewerController], None], controller: ViewerController
+) -> int:
+    """창을 닫을 때까지 보여 준다. Viewer 안의 오류(Runner 실패, 디스플레이 없음 등)는 1."""
+    try:
+        viewer(controller)
+    except (Exception, SystemExit) as err:
+        print(
+            f"{prog}: Viewer 실행 중 오류 (tick {controller.frame.tick}): "
+            f"{type(err).__name__}: {err}",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
+def _run_view(args: argparse.Namespace) -> int:
+    """`run --view`: 같은 설정·시드의 에피소드를 창에서 진행한다(기록하지 않는다, DD-28)."""
+    prog = f"{PROG} run"
+    if args.out is not None or args.record_observations is not None:
+        print(
+            f"{prog}: 오류: --view는 실행 기록을 남기지 않으므로 --out·--record-observations와 "
+            "함께 쓸 수 없다. 기록하면서 보려면 --view 없이 run한 뒤 replay RUN_DIR --view",
+            file=sys.stderr,
+        )
+        return 2
+    viewer = _load_viewer(prog)
+    if viewer is None:
+        return 2
+    try:
+        config = _scenario(args)
+        source = LiveSource(config, args.seed, _lineup(args.policies), policy_seed=args.policy_seed)
+    except ValueError as err:  # ConfigError·PolicyConfigError·MapError, 정책 수·시드 범위
+        print(f"{prog}: 오류: {err}", file=sys.stderr)
+        return 2
+    except Exception as err:
+        print(f"{prog}: 준비 중 오류: {type(err).__name__}: {err}", file=sys.stderr)
+        return 1
+    if not args.no_record:
+        print(
+            f"{prog}: 참고: --view는 실행 기록을 남기지 않는다. 기록하면서 보려면 --view 없이 "
+            "run한 뒤 replay RUN_DIR --view",
+            file=sys.stderr,
+        )
+    controller = ViewerController(source)
+    code = _show(prog, viewer, controller)
+    if code:
+        return code
+    runner = source.runner
+    if runner.result is not None:
+        print(_summary(config, runner, runner.result))
+    else:
+        print(
+            f"Viewer 종료 · tick {controller.frame.tick}/{config.rules.max_ticks}에서 닫았다 "
+            "(에피소드가 끝나지 않았다)"
+        )
+    return 0
+
+
 def _run(args: argparse.Namespace) -> int:
+    if args.view:
+        return _run_view(args)
     try:
         config, runner, run_dir = _load(args)
     except ValueError as err:  # ConfigError·PolicyConfigError·MapError, 정책 수·시드 범위
@@ -438,11 +541,29 @@ def _safe(text: object) -> str:
 
 def _replay(args: argparse.Namespace) -> int:
     prog = f"{PROG} replay"
+    viewer = _load_viewer(prog) if args.view else None
+    if args.view and viewer is None:
+        return 2
     try:
         run = load_run(args.run_dir, allow_partial=args.allow_partial)
     except RunLogError as err:
         print(_safe(f"{prog}: 기록을 읽을 수 없다: {err}"), file=sys.stderr)
         return 2
+    if viewer is not None:
+        # 보기는 검증하지 않는다(DD-21 "보기"). 검증에 실패하는 기록, 규칙이 바뀐 옛 기록도
+        # 재생된다.
+        try:
+            controller = ViewerController(ReplaySource(run))
+        except Exception as err:
+            print(_safe(f"{prog}: 재생 준비 중 오류: {type(err).__name__}: {err}"), file=sys.stderr)
+            return 1
+        code = _show(prog, viewer, controller)
+        if code == 0:
+            print(
+                _safe(f"기록 {args.run_dir} · Tick {len(run.ticks)} · Viewer 종료")
+                + " (검증하지 않았다. 검증은 --view 없이 replay)"
+            )
+        return code
     engine_version = run.manifest["engine_version"]
     if engine_version != __version__:
         print(

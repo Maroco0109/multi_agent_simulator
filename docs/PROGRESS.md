@@ -741,3 +741,83 @@ Tick 30 agent_02의 MOVE N(성공)을 WAIT으로 고친 기록
 
 - F11 관찰 Viewer (#12). F05·F10에 의존하고 둘 다 풀렸다(이 PR이 develop에 머지되면). `iter_frames()`가 Tick 0부터 상태·Agent 기록·기록된 관측을 주고, 관측이 없으면 `observation_at(run, tick, agent_id)`로 다시 계산한다. 직전 프레임에서 이미 비활성인 Agent는 `ValueError`이므로 관측 모드를 끄거나 마지막 관측을 보여 준다(F11 설계 4단계). Pygame 도입과 버전 고정은 F11에서 한다(DD-28).
 - F12 E01 기준선 실험 (#13). F09에 의존하고 이미 풀렸다. 모든 에피소드에 `verify_run()`을 돌린다(기본 실험 150 에피소드가 불일치 0인 것을 확인했다). F11과 서로 독립이라 어느 쪽이든 먼저 할 수 있다. 번호 순서상 F11이 먼저다.
+
+## 2026-12-16 F11 관찰 Viewer
+
+이슈 #12 · PR #42 · 브랜치 `feature/14_pygame-viewer` · 설계 `docs/design/F11-viewer.md`, DD-02·21·28
+
+### 바뀐 구조
+
+- `src/mas_sandbox/viewer/` 새 패키지. `__init__.py`는 Pygame을 불러오지 않는다.
+  - `controller.py`(Pygame 없음): `ViewFrame`, `Vision`(렌더링용 관측 요약), `SourceInfo`, `FrameSource` Protocol, `LiveSource`(Runner `step()`), `ReplaySource`(`load_run()` 기록을 `iter_frames()` 스냅샷 그대로), `ViewerController`(재생·정지·한 Tick·속도·리셋·Agent 선택·관측 모드, 경과 시간 누적기), `describe_events`, `vision_from_observation`·`vision_from_dict`, `action_text`.
+  - `pygame_viewer.py`: `PygameViewer`(PLAN §12.1 배치 렌더링, `handle_key`, `frame_once`, `run`), `run_viewer`.
+- `src/mas_sandbox/cli.py`: `run ... --view`(`--headless`와 상호 배타), `replay RUN_DIR --view`. `run`의 `--out`·`--record-observations` 기본값을 `None`으로 바꿔(동작은 그대로 `runs`·켜짐) `--view`와 함께 준 것을 알아본다. 시나리오 설정 읽기를 `_scenario()`로 떼어 `run`·`run --view`가 같이 쓴다.
+- `pyproject.toml`·`uv.lock`: `[project.optional-dependencies] viewer`와 dev 그룹에 `pygame-ce>=2.5.8`(lock 2.5.8).
+- 테스트: `tests/unit/test_viewer_controller.py`(T-F11-01~04, 관측 프레임 대응, 기록 관측 fallback, 이벤트 문구, 선택·속도), `tests/unit/test_viewer_render.py`(T-F11-05·06, 키, 관측 모드 픽셀, CLI `--view`).
+- 문서: DD-28에 라이브러리 확인 결과와 구현 규칙, F11 설계의 인터페이스를 구현된 형태로. PLAN §13 Phase 3 "Pygame 격자 렌더링 및 Agent·자원 표시"·"선택 Agent 정보, 이벤트 로그, 관측 범위 표시"·"Play/Pause/Step/Speed/Reset 제어", §14.2 "Viewer와 Headless의 상태 전이가 일치한다"를 체크했다. F12가 아직 머지되지 않아 §17 MVP 점검은 F12에서 한다.
+
+### 결정과 이유
+
+- 라이브러리는 pygame-ce 2.5.8(DD-28). 개발 Python 3.12.14에서는 pygame 2.6.1과 pygame-ce 2.5.8 모두 창·도형·글꼴·키 이벤트 예제가 돌았지만, PATH의 Python 3.14.7에 pygame 2.6.1은 cp314 휠이 없어 DD-11 교차 버전 확인이 깨진다. pygame-ce는 두 버전 모두 휠이 있다.
+- `run --view`는 기록하지 않는다. reset이 Runner를 새로 만들어 기록 하나가 화면의 실행과 맞지 않게 되고, 창을 중간에 닫으면 `running` 기록이 남는다. `--no-record`가 없으면 stderr로 알리고, `--out`·`--record-observations`를 함께 주면 조용히 무시하지 않고 종료 코드 2로 거절한다(리뷰 낮음 6). 기록하며 보려면 `run` 뒤 `replay --view`. Viewer 실행이 Headless와 같다는 것은 T-F11-01이 보증한다.
+- `replay --view`는 검증하지 않는다(DD-21 "보기"). 판정을 바꾼 기록, `engine_version`이 다른 기록도 끝까지 재생하고 0으로 끝난다(테스트). 검증은 `--view` 없이 `replay`.
+- 프레임 k의 관측은 Tick k에 결정하며 받은 관측(프레임 k-1 상태로 만든 것)이다. 패널의 "Last action (tk)"과 짝이 맞는다. 프레임 0은 Tick 1의 관측, Tick을 ACTIVE로 시작하지 않은 Agent는 마지막 관측(F11 설계 4단계의 "마지막 관측을 보여 준다"를 골랐다). 전체 보기는 지금 ACTIVE인 Agent의 시야만 칠하고 소진·탈출한 Agent의 마지막 시야는 관측 모드에서만 보인다(리뷰 낮음 1).
+- 전체 보기의 시야 마름모는 프레임 k 상태로 만든 Tick k+1의 관측(`ViewFrame.next_visions`)을 칠해 Agent가 그려진 위치가 중심이다. 처음에는 Tick k 관측을 칠해 이동한 Agent와 한 칸 어긋났고 PR #42 리뷰에서 고쳤다(아래). 관측 모드는 Tick k 관측 그대로라 패널의 Pos·Energy(Tick 뒤 상태)와 다를 수 있어 관측 줄에 관측 위치(`View OBSERVATION | t20 obs at (13, 4)`)를 쓴다. 전체 보기 줄은 `View WORLD | vision for t21`이다.
+- 재생은 기록된 관측을 먼저 쓴다. `load_run()`은 관측이 객체인지까지만 보므로 `vision_from_dict`가 형식, 격자 범위, tick, agent_id를 확인하고(자기 위치가 그 Tick 시작 상태와 같은지는 `ReplaySource`가 본다), 틀리면 `observation_at()`으로 다시 계산한다. 그것도 실패하면(규칙이 바뀐 옛 기록 등) 그 Agent의 관측을 비운다. 값이 엔진과 같은지는 `verify_run()`의 일이라 보지 않는다.
+- Live 프레임의 `records`는 기록기와 같은 `agent_to_dict()`로 만든다. 그래서 Live·Replay 패널 코드가 같은 dict를 읽고, 같은 실행의 events.jsonl과 `latency_ns`만 다르다(테스트).
+- 속도는 1·2·5·10·30 Tick/초(기본 5). `update()` 한 번에 따라잡는 Tick은 `speed`개까지이고 나머지는 버린다. 멈춘 동안의 시간은 따라잡지 않는다. `step()`은 재생을 멈추고 한 Tick, `reset()`은 멈추고 Tick 0이며 선택 Agent·관측 모드·속도는 유지한다. Live reset은 첫 Runner가 정리한 인자(lineup 사본, 파라미터 사본, policy_seed)로 다시 만들어, 부른 쪽이 넘긴 list·dict를 나중에 바꿔도 같은 실행이 나온다.
+- 화면 글자는 ASCII만 쓴다. Pygame 기본 글꼴에 한글이 없어 기록에서 온 ASCII 밖 글자는 `\uXXXX`로 보인다. 정책의 `reason_summary`는 지금 모두 ASCII다.
+- Pygame은 `display`와 `font`만 초기화한다(소리·조이스틱 이벤트를 받지 않게). `pygame_viewer`가 import 전에 `PYGAME_HIDE_SUPPORT_PROMPT=1`을 설정해 pygame-ce의 안내 문구가 CLI 출력에 섞이지 않는다.
+- Viewer 의존성 확인은 명령을 해석한 직후에 한다. Pygame이 없으면 설정을 읽기 전에 안내와 종료 코드 2로 끝난다. Viewer 안의 오류(디스플레이 없음, Runner 실패)는 1이다.
+
+### 실행 명령과 결과 (이 Mac, `UV_PYTHON_DOWNLOADS=never`, `.venv` = Python 3.12.14)
+
+```text
+uv run pytest                    → 817 passed (F10 727개에서 90개 늘었다, PR #42 리뷰 반영 7개 포함)
+uv run ruff check .              → All checks passed!
+uv run ruff format --check .     → 64 files already formatted
+uv run mypy src                  → Success: no issues found in 31 source files
+uv run mypy --strict tests       → Success: no issues found in 33 source files
+
+# Python 버전 간 확인(DD-11): 임시 venv에 PATH의 3.14.7로 같은 lock을 설치
+UV_PROJECT_ENVIRONMENT=<임시 폴더>/venv uv run --frozen --python "$(command -v python3)" pytest -q
+                                 → Python 3.14.7, pygame-ce 2.5.8, 817 passed, uv.lock 변경 없음
+
+# 처리량(PLAN §14.3, 시드 42 RGG 140 Tick, 5회 중앙값, SDL_VIDEODRIVER=dummy)
+Headless run()                   → 22.9ms (리뷰 반영 뒤 22.8ms)
+ViewerController.step()만        → 22.8ms (관측 요약·Agent 기록 dict를 만들어도 차이 없음)
+                                   리뷰 반영 뒤 31.3ms (전체 보기용 다음 Tick 관측을 Tick마다 한 번 더 만든다)
+그리기+flip 1프레임              → 전체 보기 0.88ms, 관측 모드 0.98ms (중앙값)
+```
+
+- 실제 창 확인(무인 작업, 사람이 화면을 보지는 못했다): 기본 cocoa 드라이버로 1000×680 창을 열고, 키 이벤트를 이벤트 큐에 넣어 실제 루프(`frame_once` + `Clock.tick(60)`)로 진행했다. Live: Space 재생(속도 5, 2초에 9~10 Tick) → `+` 속도 10(1초에 10 Tick) → Space 정지 → `→` 한 Tick(20) → `2` agent_02 → `V` 관측 모드 → Tab agent_03 → `R` Tick 0 → Esc 종료. Replay: 속도 30으로 140 Tick까지 약 5초, 상태 `ENDED: ALL_INACTIVE`, 소진된 agent_01의 관측 모드는 마지막 관측(t120, recorded). 저장한 화면 캡처로 격자·자원·Agent·시야 마름모·패널·조작 안내가 그려진 것을 확인했다. 실제 키보드 입력과 사람 눈으로 본 화면 품질은 사용자가 확인해야 한다.
+- 변형 테스트(Viewer·CLI 코드를 일부러 틀리게 바꿔 테스트가 실패하는지, 바이트코드 없이) 53가지가 모두 실패했다. 처음 돌린 41가지 중 7가지가 살아남아 테스트를 더했다: 따라잡기 상한(1~10배 구간을 시험하지 않았다), done 프레임을 받은 step에서 `ended`(한 번 더 물어도 결과가 같아 놓쳤다), 속도 변경 때 누적 시간 버리기, 관측 모드의 시야 밖 자원·Agent(어둡게 덮여 원래 색이 아니라서 "그리지 않음"과 "그렸다가 덮음"을 구분하지 못했다. 지금은 아무것도 없는 어두운 빈 칸과 같은 색인지 본다), `frame_once`의 시간 진행, 비활성 Agent의 관측 기록 무시(정상 기록에서는 결과가 같고 변조 기록에서만 갈린다). 상호 배타 그룹을 지운 변형은 테스트가 실제 이벤트 루프에 들어가 멈췄다. 창을 열면 안 되는 테스트는 루프를 예외로 바꿔 끼워 멈추지 않고 실패하게 했다.
+- 독립 코드 리뷰(code-reviewer 에이전트, 의견만, 차단 0·중간 2·낮음 7)를 반영했다. 리뷰어는 791개 테스트·mypy·ruff를 다시 돌리고 dummy 드라이버로 시나리오를 재현했다. 설계 선택(기록하지 않는 `run --view`, 무검증 `replay --view`, 프레임 k = Tick k 관측, 속도·리셋의 결정성, 레이어링)에는 동의했다.
+  - 중간 1: 기록된 관측의 좌표를 검사하지 않아, `visible_tiles`에 `[10**20, 0]`을 넣은 기록에서 `replay --view`가 Pygame `TypeError`로 종료 코드 1이 됐다(int64 안쪽의 격자 밖 좌표는 패널 위에 그려졌다). `vision_from_dict`가 격자 범위와 tick을 확인하고 틀리면 다시 계산한다. CLI 테스트도 더했다.
+  - 중간 2: 문서·PROGRESS가 커밋에 없었다(리뷰 시점에 작업 중). 같은 PR에 넣었다.
+  - 낮음 1: 관측 모드에서 그려진 위치(Tick 시작)와 패널 Pos(Tick 뒤)가 다르고, 소진된 Agent의 낡은 시야가 전체 보기에 남았다. 관측 줄에 관측 위치를 쓰고, 전체 보기는 ACTIVE Agent의 시야만 칠한다.
+  - 낮음 2: `replay . --view`에서 이름이 빈칸. manifest `run_id`(없으면 절대 경로의 이름)를 쓴다.
+  - 낮음 3: `set_mode` 실패 시 `display`가 초기화된 채 남았다. 생성자에서 정리하고 다시 던진다.
+  - 낮음 4: 패널 글자 자르기가 한 글자 폭보다 좁으면 끝나지 않을 수 있었다. 두 글자 이상일 때만 자른다.
+  - 낮음 6: `run --view --out X`가 안내만 하고 무시했다. 종료 코드 2로 거절한다.
+  - 낮음 7: 테스트 공백(검증 실패·버전이 다른 기록의 `--view` 재생, `--policy-seed`·`--max-ticks` 반영, 재생 중 파일을 다시 열지 않음, 하드코딩한 빈 칸 좌표)을 채웠다.
+  - 반영하지 않은 낮음 5: 관측이 없는 기록의 `rules.vision_radius`를 아주 크게 바꾸면 `ReplaySource`가 관측을 미리 계산하다 창이 뜨기 전에 멈춘다. F04 시야 계산과 F10 `load_run`(규칙 값의 범위를 보지 않는다)부터 있던 동작이고 `verify_run`도 같다. 알려진 문제에 남긴다.
+- PR #42 리뷰 댓글(사용자) 반영, 2026-12-16:
+  - ① 전체 보기의 시야 마름모가 이동한 Agent와 한 칸 어긋났다. 시드 42 RGG 재생에서 ACTIVE Agent-프레임 360개 중 314개가 어긋났고(예: Tick 30 agent_02는 (12, 6)에 그려지고 마름모 중심은 (13, 6)), 고친 뒤 0개다. `ViewFrame.next_visions`(프레임 상태로 만든 다음 Tick 관측, ACTIVE Agent만)와 `ViewerController.next_vision()`을 더하고 전체 보기는 이것을 칠한다. Live는 `build_all(result.state)`로 만든다(Runner가 다음 step에서 만드는 관측과 같다). 관측을 Tick마다 한 번 더 만들어 140 Tick의 `step()`이 22.8ms에서 31.3ms가 됐다(Tick당 약 0.06ms, 속도 30에서도 무시할 수준). Replay는 다음 프레임의 관측(기록 또는 `observation_at()`)을 그대로 쓰므로 관측을 더 만들지 않고, 기록된 다음 Tick이 없는 중단된 기록의 마지막 프레임만 그 상태로 `build_observation()`한다(`recomputed`). 끝난 에피소드의 마지막 프레임에는 ACTIVE Agent가 없어(엔진이 `max_ticks`에서 TIMED_OUT으로 바꾼다) 비어 있다. 기록된 관측의 자기 위치가 그 Tick 시작 상태와 다르면(격자 안이라 형식 검사는 통과) 다시 계산해, 변조된 기록에서도 마름모 중심이 Agent 위치다. 관측 모드는 그대로 Tick k에 결정한 관측이다. 테스트 7개를 더했다(Live·Replay 기록/재계산의 `next_visions` = 다음 프레임 관측·중심 = Agent 위치, 중단된 기록의 마지막 프레임, 자기 위치가 틀린 기록, Live·Replay 화면에서 새로 보이는 칸은 칠하고 벗어난 칸은 칠하지 않는 픽셀 확인). 새 코드를 7가지로 일부러 틀리게 바꿔(전체 보기에 결정 관측, Live·Replay 다음 관측을 이번 관측으로, 마지막 프레임 재계산 생략, 패널 줄의 Tick, 비활성 Agent 시야, 자기 위치 검사 제거) 모두 테스트가 실패하는 것을 확인했다. 독립 리뷰(code-reviewer, 차단 0·중간 0·낮음 4)의 처리량 문서, 끝난 프레임 설명, 기록된 자기 위치, docstring 지적을 반영했다. dummy 드라이버로 Tick 30 화면을 PNG로 저장해 눈으로 보니 전체 보기는 (12, 6)의 agent_02가 마름모 중심, 관측 모드는 Tick 시작 위치 (13, 6)이 중심이었다.
+  - ② summary의 `policy_id`를 manifest lineup·events와 대조하지 않아 `policy_id`와 `metrics`를 함께 바꾼 기록이 `replay` 검증을 통과한다 → 이슈 #43(F10 범위, 이번 PR에서 고치지 않음).
+  - ③ `latency_ns`가 매우 크면(`10**400`) `replay`가 `OverflowError` traceback으로 종료 코드 1이 된다 → 이슈 #44(F10 범위, 이번 PR에서 고치지 않음).
+
+### 알려진 문제
+
+- 관측이 없는 기록의 `rules.vision_radius`를 크게 변조하면 재생 준비(`ReplaySource`)와 검증(`verify_run`)이 오래 걸린다. `load_run`이 규칙 값을 시나리오 설정 범위(F02, 반경 1~20)로 확인하면 막힌다.
+- 화면 글자는 ASCII만 나온다. 정책이 한글 `reason_summary`를 내면 `\uXXXX`로 보인다(한글 글꼴을 찾아 쓰는 일은 플랫폼마다 달라 미뤘다).
+- 패널은 비례 글꼴이라 Agent 목록 열이 정확히 맞지 않는다.
+- `run --view`로는 기록을 남길 수 없다(의도, DD-28). 창을 닫을 때 끝난 에피소드는 요약을 출력하지만 파일은 없다.
+- 창 크기는 고정이다(격자 크기에 맞춰 칸 12~32px). 50×50보다 큰 맵은 칸이 12px로 작아진다.
+- 앞 기능에서 넘어온 문제(F10 manifest 연결 미검증, F07 `policy_params` 오타 미검출 등)는 그대로다. PR #42 리뷰에서 찾은 F10 문제는 이슈 #43(summary `policy_id` 미대조), #44(큰 `latency_ns`의 `OverflowError`)로 남겼다.
+
+### 다음 후보
+
+- F12 E01 기준선 실험과 보고 (#13). F09에 의존하고 이미 풀렸다. 모든 에피소드에 `verify_run()`을 돌리고 README 또는 `docs/EXPERIMENTS.md`에 결과를 쓴다. F11이 develop에 머지된 뒤라면 PLAN §17 MVP 완료 정의를 하나씩 점검해 이 파일에 적는다(F12 설계 "완료 기준").
+- F10 버그 #43(검증이 summary `policy_id`를 manifest lineup·events와 대조), #44(큰 `latency_ns`를 종료 코드 1의 traceback 대신 검증 실패로). 둘 다 `telemetry/replay.py` 안의 작은 수정이다.
+- 해 볼 만한 Viewer 개선(지금 범위 밖): 한 Tick 뒤로 가기(Replay), 마우스로 Agent 선택, 한글 글꼴.
