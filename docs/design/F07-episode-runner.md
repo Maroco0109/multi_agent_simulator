@@ -35,7 +35,9 @@ uv run python -m mas_sandbox run --scenario resource_race --seed 42 \
 ```
 
 - `--scenario ID`는 `configs/<ID>.toml`을 뜻하고, `--config`를 주면 그 파일을 쓴다.
+- `--scenario ID`의 `configs/`는 현재 디렉터리 기준이다. ID는 `configs/*.toml`의 실제 파일 이름과 정확히 같아야 한다(`../x` 같은 경로, macOS에서 대소문자만 다른 이름을 막는다). `--config`와 함께 주면 설정의 `scenario.name`이 ID와 같아야 한다.
 - `--headless`는 PLAN §12 명령과의 호환용이다. F11 전까지 `run`은 항상 headless다.
+- 시드와 `--max-ticks`는 ASCII 십진 숫자 19자리 이하만 받는다(`int()`가 받는 `+1`, `1_0`, 공백, 전각 숫자는 거절). 준비 코드의 그 밖의 예외와 실행 중 예외(정책의 `SystemExit` 포함)는 종료 코드 1이고, 실행 중이면 마지막으로 끝난 Tick을 알린다.
 - 입력 오류(알 수 없는 시나리오·정책, 정책 수 ≠ `scenario.agents`, 정수가 아니거나 범위 밖인 시드, 설정 오류)는 종료 코드 2(F00 CLI 규약).
 - 출력: Agent별 `agent_id, policy, status, inventory, score`, 종료 이유, Tick 수, 최종 체크섬.
 
@@ -58,7 +60,9 @@ T-F07-08의 5초는 느린 CI에서 불안정해지지 않게 둔 상한이다. 
 
 인수 테스트 전부, ruff, mypy 통과. PLAN §13 Phase 2의 "에피소드 Runner 및 정책 실패 fallback", §14.1 "같은 Tick 동일 스냅샷 관측"(F04와 함께), "잘못된 행동과 정책 예외의 안전한 fallback"(F03과 함께), §14.2 "동일 시드·정책·설정은 동일 체크섬"을 체크한다. Phase 2 완료 기준의 "30개 시드 예외 없이 실행·재현"은 T-F07-04, T-F07-05로 확인하되 "기록이 저장된다"는 F08 후에 체크한다.
 
-## 인터페이스 (초안)
+## 인터페이스 (구현됨)
+
+F07에서 구현한 형태다. 초안과 달라진 점: `EpisodeResult`·`AgentResult`를 구체화했고(F08 `summary.json`에 필요한 `survival_ticks`, F11 T-F11-01이 비교할 `checksums` 포함), `state`·`done`·`result`는 읽기 전용 속성이다. 리스너 호출 시점과 오류 규칙은 아래 "리스너 계약"에 있다.
 
 ```python
 FallbackReason = Literal["POLICY_ERROR", "BAD_RETURN"]
@@ -81,8 +85,26 @@ class AgentDecisionRecord:
 @dataclass(frozen=True)
 class TickFrame:
     result: TickResult
-    decisions: tuple[AgentDecisionRecord, ...]
+    decisions: tuple[AgentDecisionRecord, ...]   # 이 Tick을 ACTIVE로 시작한 Agent, agent_id 순
     observations: Mapping[str, Observation]
+
+@dataclass(frozen=True)
+class AgentResult:
+    agent_id: str
+    policy_id: str
+    status: AgentStatus
+    energy: int
+    inventory: int
+    score: int                     # F02 score()
+    survival_ticks: int            # ACTIVE로 결정한 Tick 수(DD-02)
+
+@dataclass(frozen=True)
+class EpisodeResult:
+    termination_reason: TerminationReason
+    ticks_run: int
+    final_checksum: str
+    checksums: tuple[str, ...]     # checksums[t - 1] = Tick t 뒤 상태의 체크섬
+    agents: tuple[AgentResult, ...]
 
 class TickListener(Protocol):
     def on_start(self, runner: "EpisodeRunner") -> None: ...
@@ -104,10 +126,22 @@ class EpisodeRunner:
     policy_seed: int                      # 생략 시 seed와 같음
     policies: Mapping[str, AgentPolicy]   # agent_id -> 인스턴스 (policy_id·version 기록용)
     policy_params: Mapping[str, Mapping[str, object]]  # 입력값 그대로. manifest params는 policies[id].params(기본값 포함, F06)
-    done: bool
+    done: bool                            # 읽기 전용 속성. state, result(끝나기 전 None)도 같다
     def step(self) -> TickFrame: ...
     def run(self) -> "EpisodeResult": ...
 ```
+
+- `policy_params`는 정책 id별(`{"greedy": {"low_energy": 25}}`)이고 그 정책을 쓰는 모든 좌석에 같은 값이 들어간다. 등록되지 않은 정책 id는 `PolicyConfigError`, 등록됐지만 이 lineup에 없는 정책의 파라미터는 검사하지 않는다(실험의 여러 lineup이 같은 설정을 나눠 쓴다).
+- 정책 수 ≠ `scenario.agents`는 `ValueError`, 알 수 없는 정책·파라미터는 `PolicyConfigError`(`ValueError` 하위), 범위 밖 시드는 `ValueError`다. CLI는 이 셋을 종료 코드 2로 바꾼다.
+- 엔진은 `engine.step`처럼 모듈 속성으로 부른다. F08 T-F08-02와 F09 T-F09-06이 `mas_sandbox.core.engine.step`을 바꿔 끼워 실패를 만든다.
+
+### 리스너 계약
+
+- `on_start(runner)`: 첫 `step()`이 Tick을 처리하기 전에 한 번. `run()` 없이 `step()`만 부르는 Viewer(F11)에서도 같다. 한 리스너의 `on_start`가 실패하면 앞서 시작한 리스너에만 `on_error(error, 0)`로 알리고 다시 던진다. 실패한 리스너 자신과 아직 시작하지 않은 리스너에는 알리지 않는다(시작하지 못한 기록기가 이미 있던 디렉터리에 실패 기록을 쓰지 않게, T-F08-03).
+- `on_tick(frame)`: Tick마다. 상태 갱신 전이라 `runner.state`는 아직 Tick 시작 상태다.
+- `on_end(result)`: 마지막 Tick의 `on_tick` 뒤에 한 번. 한 리스너가 실패해도 나머지 리스너의 `on_end`를 모두 부르고 첫 예외를 낸다(다른 실패는 note). `on_error`는 부르지 않는다(이미 `on_end`를 받은 리스너가 실패 알림을 또 받지 않게).
+- `on_error(error, last_tick)`: 관측 생성·엔진·`on_tick`에서 예외(`KeyboardInterrupt` 포함)가 나면 모든 리스너에 알린 뒤 다시 던진다. `last_tick`은 마지막으로 끝난 Tick(= `runner.state.tick`)이고, 실패한 Tick의 상태는 반영하지 않는다. 리스너 B의 `on_tick`이 실패하면 앞선 리스너 A는 이미 그 Tick을 받았으므로, A가 받은 마지막 Tick은 `last_tick + 1`일 수 있다. 한 리스너의 `on_error`가 예외를 내도 나머지 리스너에 알리고, 원래 예외에 note로 남긴다.
+- 실패한 Runner와 끝난 Runner의 `step()`·`run()`, 리스너 안에서 다시 부른 `step()`은 `RuntimeError`다.
 
 ## 위험·미결정
 

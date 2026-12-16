@@ -54,7 +54,7 @@ Runner 리스너로 동작해 `runs/<run_id>/`에 manifest·초기 상태·Tick 
 
 `observations`는 `record_observations`가 참일 때만 있다. `requested_action`은 정책이 낸 행동, `submitted_action`은 엔진에 넣은 행동(fallback이면 WAIT)이다. F10 검증은 `submitted_action`으로 엔진을 다시 돌린다(`applied_action`이 아니다. 그래야 충돌 해소도 함께 검증된다). `reason_summary`, `metadata`, `latency_ns`, `observations`는 체크섬 대상(`state`)에 들어가지 않는다.
 
-`summary.json`: `schema_version`, `status`(`completed`/`failed`), `termination_reason`, `ticks_run`, `final_checksum`, `agents`(`[{agent_id, policy_id, status, inventory, score, survival_ticks}]`), 실패 시 `error`, `last_tick`.
+`summary.json`: `schema_version`, `status`(`completed`/`failed`), `termination_reason`, `ticks_run`, `final_checksum`, `agents`(`[{agent_id, policy_id, status, inventory, score, survival_ticks}]`, 값은 `on_end`가 받는 F07 `EpisodeResult`의 `agents`), 실패 시 `error`, `last_tick`(`on_error`의 인자).
 
 ## 인수 테스트
 
