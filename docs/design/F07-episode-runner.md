@@ -103,7 +103,7 @@ class EpisodeRunner:
     seed: int
     policy_seed: int                      # 생략 시 seed와 같음
     policies: Mapping[str, AgentPolicy]   # agent_id -> 인스턴스 (policy_id·version 기록용)
-    policy_params: Mapping[str, Mapping[str, object]]
+    policy_params: Mapping[str, Mapping[str, object]]  # 입력값 그대로. manifest params는 policies[id].params(기본값 포함, F06)
     done: bool
     def step(self) -> TickFrame: ...
     def run(self) -> "EpisodeResult": ...

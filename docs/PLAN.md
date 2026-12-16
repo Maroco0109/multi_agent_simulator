@@ -610,8 +610,8 @@ flowchart LR
 
 **목표:** 3개 Agent가 자율적으로 움직이는 최소 실험 환경.
 
-- [ ] 공통 정책 인터페이스 및 Agent별 정책 인스턴스
-- [ ] RandomPolicy, GreedyPolicy, BFS
+- [x] 공통 정책 인터페이스 및 Agent별 정책 인스턴스
+- [x] RandomPolicy, GreedyPolicy, BFS
 - [ ] 에피소드 Runner 및 정책 실패 fallback
 - [ ] `resource_race` 시나리오 점수 계산
 - [ ] JSONL 이벤트 및 JSON 요약 저장
@@ -682,7 +682,7 @@ flowchart LR
 - [x] 시야 밖 자원 및 다른 Agent 내부 상태 비노출
 - [x] 관측 객체 변경이 원본 상태에 영향을 주지 않는지 확인
 - [ ] 잘못된 행동과 정책 예외의 안전한 fallback
-- [ ] BFS의 벽 회피, 경로 미발견 및 시작=목표 처리
+- [x] BFS의 벽 회피, 경로 미발견 및 시작=목표 처리
 - [x] 시드와 Agent 입력 순서에 대한 결정론 검증
 
 ### 14.2 통합 및 불변식 테스트
