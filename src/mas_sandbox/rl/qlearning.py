@@ -1,0 +1,189 @@
+"""Dependency-free tabular Q-learning on the real simulation core.
+
+The tiny curriculum teaches extraction, without loot. State uses observable position,
+energy and inventory; it is a compact, aliased representation of partial observations.
+Episode-index-derived RNG makes checkpoint resume identical to uninterrupted training.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import statistics
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+
+from mas_sandbox.core.actions import Action
+from mas_sandbox.core.engine import step
+from mas_sandbox.core.models import AgentStatus
+from mas_sandbox.core.observation import Observation, build_observation, public_rules_from
+from mas_sandbox.core.rng import DeterministicRng, derive_seed
+from mas_sandbox.policies.greedy import GreedyPolicy
+from mas_sandbox.scenarios.config import ScenarioConfig, load_scenario_config
+from mas_sandbox.scenarios.resource_race import generate_world, score
+
+
+def state_key(obs: Observation) -> str:
+    me = obs.self_state
+    return f"{me.position.x},{me.position.y},{me.energy},{me.inventory}"
+
+
+def action_key(action: Action) -> str:
+    return action.type.name + (":" + action.direction.name if action.direction else "")
+
+
+@dataclass
+class QLearner:
+    seed: int = 42
+    episodes: int = 0
+    table: dict[str, dict[str, float]] = field(default_factory=dict)
+
+    scenario: str | None = None
+
+    def choose(self, obs: Observation, rng: DeterministicRng, epsilon: float) -> Action:
+        legal = obs.legal_actions
+        values = self.table.get(state_key(obs), {})
+        if rng.randbelow(1_000_000) < epsilon * 1_000_000:
+            return rng.choice(legal)
+        best = max(values.get(action_key(a), 0.0) for a in legal)
+        return rng.choice([a for a in legal if values.get(action_key(a), 0.0) == best])
+
+    def update(
+        self,
+        obs: Observation,
+        action: Action,
+        reward: float,
+        next_obs: Observation,
+        terminated: bool,
+    ) -> None:
+        values = self.table.setdefault(state_key(obs), {})
+        key = action_key(action)
+        following = self.table.get(state_key(next_obs), {})
+        bootstrap = (
+            0.0
+            if terminated
+            else max(
+                (following.get(action_key(a), 0.0) for a in next_obs.legal_actions), default=0.0
+            )
+        )
+        old = values.get(key, 0.0)
+        values[key] = old + 0.25 * (reward + 0.99 * bootstrap - old)
+
+    def save(self, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "scenario": self.scenario,
+                    "encoding": "xy-energy-inventory",
+                    "alpha": 0.25,
+                    "gamma": 0.99,
+                    "seed": self.seed,
+                    "episodes": self.episodes,
+                    "table": self.table,
+                },
+                sort_keys=True,
+            )
+        )
+
+    @classmethod
+    def load(cls, path: Path) -> QLearner:
+        data = json.loads(path.read_text())
+        if data["version"] != 1:
+            raise ValueError("Unsupported checkpoint")
+        return cls(data["seed"], data["episodes"], data["table"], data["scenario"])
+
+
+def episode(
+    config: ScenarioConfig,
+    model: QLearner,
+    seed: int,
+    *,
+    training: bool = False,
+    greedy: bool = False,
+) -> dict[str, float]:
+    if config.agents != 1:
+        raise ValueError("Tabular curriculum requires one agent")
+    spec, state = generate_world(config, seed)
+    agent_id = spec.agent_ids[0]
+    rules = public_rules_from(spec, config.score.loot, config.score.extraction)
+    rng = DeterministicRng(derive_seed(model.seed, seed, "actions"))
+    baseline = GreedyPolicy()
+    baseline.reset(agent_id=agent_id, seed=derive_seed(model.seed, seed, "actions"))
+    total_reward = 0.0
+    while state.agent(agent_id).status is AgentStatus.ACTIVE:
+        obs = build_observation(spec, state, agent_id, rules)
+        epsilon = max(0.05, 0.8 * (0.999**model.episodes)) if training else 0.0
+        action = baseline.decide(obs).action if greedy else model.choose(obs, rng, epsilon)
+        result = step(spec, state, {agent_id: action})
+        state = result.state
+        agent = state.agent(agent_id)
+        terminated = agent.status in (AgentStatus.EXTRACTED, AgentStatus.EXHAUSTED)
+        reward = (
+            float(score(agent, config.score)) if agent.status is AgentStatus.EXTRACTED else -0.1
+        )
+        if agent.status is AgentStatus.EXHAUSTED:
+            reward -= 1
+        total_reward += reward
+        if training:
+            next_state = replace(state, agents=(replace(agent, status=AgentStatus.ACTIVE),))
+            next_obs = obs if terminated else build_observation(spec, next_state, agent_id, rules)
+            model.update(obs, action, reward, next_obs, terminated)
+    return {
+        "score": float(score(state.agent(agent_id), config.score)),
+        "extracted": float(state.agent(agent_id).status is AgentStatus.EXTRACTED),
+        "reward": total_reward,
+        "ticks": float(state.tick),
+    }
+
+
+def train(config: ScenarioConfig, model: QLearner, count: int) -> None:
+    fingerprint = json.dumps([config.map_sha256, config.to_dict()], sort_keys=True)
+    if model.scenario is not None and model.scenario != fingerprint:
+        raise ValueError("checkpoint configuration mismatch")
+    model.scenario = fingerprint
+    for _ in range(count):
+        # Repeated independent training worlds stay separate from validation worlds.
+        episode(config, model, 100_000 + model.episodes, training=True)
+        model.episodes += 1
+
+
+def evaluate(config: ScenarioConfig, model: QLearner, *, greedy: bool = False) -> dict[str, float]:
+    rows = [episode(config, model, seed, greedy=greedy) for seed in range(3000, 3030)]
+    return {k: statistics.fmean(row[k] for row in rows) for k in rows[0]}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", type=Path, default=Path("configs/resource_race_tiny.toml"))
+    parser.add_argument("--episodes", type=int, default=3000)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--checkpoint", type=Path, required=True)
+    parser.add_argument("--resume", action="store_true")
+    args = parser.parse_args()
+    if args.episodes < 0:
+        parser.error("episodes must be nonnegative")
+    if args.checkpoint.exists() and not args.resume:
+        parser.error("choose a new checkpoint or --resume")
+    config = load_scenario_config(args.config)
+    model = QLearner.load(args.checkpoint) if args.resume else QLearner(seed=args.seed)
+    before = evaluate(config, model)
+    train(config, model, args.episodes)
+    model.save(args.checkpoint)
+    print(
+        json.dumps(
+            {
+                "episodes": model.episodes,
+                "states": len(model.table),
+                "before": before,
+                "after": evaluate(config, QLearner.load(args.checkpoint)),
+                "greedy": evaluate(config, QLearner(seed=model.seed), greedy=True),
+            },
+            indent=2,
+        )
+    )
+
+
+if __name__ == "__main__":
+    main()
