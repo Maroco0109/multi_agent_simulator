@@ -414,3 +414,81 @@ Greedy 약 34µs, Random 약 0.7µs
 ### 다음 후보
 
 - F07 에피소드 Runner와 `run` 명령 (#8). F02·F05·F06이 모두 develop에 들어가면 시작할 수 있다. 이 PR이 머지되면 바로 가능하다. 통합 테스트의 루프(`build_all` → agent_id 순 `decide` → `step`)가 Runner의 핵심이고, 정책 시드는 F07 설계대로 `derive_seed(policy_root, "policy", agent_id)`를 쓴다. `PolicyConfigError`를 종료 코드 2로 바꾼다.
+
+## 2026-12-16 F07 에피소드 Runner와 `run` 명령
+
+이슈 #8 · PR #34 · 브랜치 `feature/10_episode-runner` · 설계 `docs/design/F07-episode-runner.md`, DD-12·14·18·24·26·30
+
+### 바뀐 구조
+
+- `src/mas_sandbox/runner/` 새 패키지
+  - `episode.py`: `EpisodeRunner`(`step()`, `run()`), `TickFrame`, `AgentDecisionRecord`, `Fallback`, `EpisodeResult`, `AgentResult`, `TickListener`(Protocol), `TEXT_LIMIT = 200`
+  - `__init__.py`: 위 이름 다시 내보내기
+- `src/mas_sandbox/cli.py`: `run` 하위 명령(`--scenario`, `--config`, `--seed`, `--policies`, `--policy-seed`, `--max-ticks`, `--headless`). 하위 명령 없이 실행하면 지금처럼 도움말과 0(F00에서 "F07에서 다시 정한다"고 남긴 항목. 바꿀 이유가 없어 그대로 두었다).
+- 테스트: `tests/unit/test_runner.py`(T-F07-01~03, 준비·리스너·오류 규칙), `tests/integration/test_runner_episodes.py`(T-F07-04·05·08), `tests/unit/test_cli.py`(T-F07-06·07, 실행 중 오류 종료 코드 1), `tests/integration/test_entrypoint.py`(하위 프로세스 `run`).
+- 문서: DD-24에 F07 구현에서 더한 규칙, F07 설계의 인터페이스를 구현된 형태와 "리스너 계약"으로 갱신, F08 설계의 `summary.json`이 `EpisodeResult`를 쓴다고 표시.
+- PLAN §13 Phase 2 "에피소드 Runner 및 정책 실패 fallback", §14.1 "동일 스냅샷 관측"(F04와 함께)·"잘못된 행동과 정책 예외의 fallback"(F03과 함께), §14.2 "동일 시드·정책·설정은 동일 체크섬"을 체크했다. Phase 2 완료 기준의 "기록이 저장된다"는 F08 뒤에 체크한다.
+
+### 결정과 이유
+
+- Tick 순서는 설계 그대로다: `build_all()`로 ACTIVE Agent 관측을 전부 만든 뒤 `decide()`를 agent_id 순으로 부르고, `engine.step()` → 리스너 `on_tick` → 상태 갱신. 상태 갱신을 리스너 뒤에 두어 `on_tick` 안에서 `runner.state`는 Tick 시작 상태이고, 리스너가 실패하면 그 Tick은 반영되지 않는다(기록기의 마지막 줄과 Runner 상태가 같은 Tick에 머문다).
+- 엔진은 `engine.step(...)`처럼 모듈 속성으로 부른다. F08 T-F08-02와 F09 T-F09-06이 `mas_sandbox.core.engine.step`을 바꿔 끼워 실패를 만들기 때문이다. `from ... import step`으로 바꾸면 그 테스트 방식이 조용히 무력해지므로 변형 테스트로 확인했다.
+- 리스너 호출 시점(설계 "리스너 계약"): `on_start`는 첫 `step()`에서 한 번이라 `run()` 없이 `step()`만 부르는 Viewer(F11)도 같은 순서를 받는다. `on_start`가 실패한 리스너 자신에게는 `on_error`를 부르지 않고 앞서 시작한 리스너에만 알린다. 시작하지 못한 기록기가 이미 있던 디렉터리에 실패 기록을 쓰면 T-F08-03("기존 파일 내용 그대로")을 어기기 때문이다. `on_end` 예외도 `on_error`로 알리지 않는다(이미 `on_end`를 받은 리스너가 실패 알림을 또 받으면 상태가 둘이 된다). 대신 나머지 리스너의 `on_end`는 모두 부른다. 관측 생성·엔진·`on_tick` 예외는 `KeyboardInterrupt`까지 모든 리스너에 알린 뒤 다시 던진다(Ctrl-C로 끊은 실행도 실패로 기록되게). 한 리스너의 `on_error`가 실패해도 나머지에 알리고 원래 예외에 note로 남긴다. 실패한 Runner는 `step()`이 `RuntimeError`다.
+- fallback(DD-24): `Exception`은 POLICY_ERROR, `PolicyDecision`이 아니거나 `action`이 `Action`이 아니면 BAD_RETURN. 여기에 `reason_summary`가 `str`·`None`이 아니어도 BAD_RETURN을 더했다(F08이 문자열로 기록하므로 기록 단계에서 깨지기 전에 거른다). 정책 코드가 만든 예외의 `__str__`, 반환값의 `__repr__`이 예외를 내도 Runner는 멈추지 않는다(`reprlib`, 메시지 읽기 실패 시 대체 문자열). fallback이면 `requested`·`reason_summary`는 `None`, `metadata`는 `{}`이고 엔진에는 WAIT이 들어간다.
+- `metadata`는 기록할 때 다시 검사하고 복사한다(`check_metadata()`). `PolicyDecision`이 생성 시 검사·복사하지만, 정책이 같은 결정 객체를 Tick마다 다시 쓰며 그 dict를 고치면 앞 Tick 기록이 따라 바뀌고(테스트로 재현), 검사를 통과하지 못할 값도 넣을 수 있다(리뷰 중간 1).
+- `EpisodeResult`에 설계에 없던 `checksums`(Tick별 체크섬 열)와 Agent별 `energy`·`survival_ticks`를 더했다. T-F07-04와 F11 T-F11-01이 체크섬 열을 비교하고, F08 `summary.json`의 `agents[].survival_ticks`를 Runner가 이미 세고 있어서다. `state`·`done`·`result`는 읽기 전용 속성이다.
+- `policy_params`는 정책 id별이다(`{"greedy": {"low_energy": 25}}`). 등록되지 않은 id는 `PolicyConfigError`이고, 등록됐지만 이 lineup에 없는 정책의 파라미터는 만들지 않으므로 검사하지 않는다. F09 실험에서 lineup 여러 개가 같은 파라미터 설정을 나눠 쓰기 때문이다.
+- CLI: `--scenario ID`는 현재 디렉터리의 `configs/<ID>.toml`이다(설치된 패키지 안이 아니라 저장소의 `configs/`를 쓰므로). ID는 `configs/*.toml`의 실제 파일 이름과 정확히 같아야 한다. `path.is_file()`로 보면 `../configs/resource_race`가 실제 파일로 풀리고, macOS(대소문자 무시 파일 시스템)에서는 `RESOURCE_RACE`도 통과해 Linux와 결과가 갈린다(둘 다 변형 테스트로 확인). `--config`와 함께 주면 설정의 `scenario.name`과 같아야 한다. 시드와 `--max-ticks`는 ASCII 십진 숫자 19자리 이하만 받는다(`int()`는 `+1`, `1_0`, 공백, 전각 숫자를 받고, 4300자리를 넘으면 argparse 내부 메시지로 실패한다). `--max-ticks`의 허용 범위(1~10000)는 설정 검증이 키·값과 함께 알려 준다. 입력 오류는 argparse가 잡는 것(정수 아님·범위 밖 시드, 모르는 옵션)은 argparse 형식으로, 설정·정책·정책 수 오류는 `mas_sandbox run: 오류: ...`로 stderr에 쓰고 둘 다 종료 코드 2다. 준비 코드의 그 밖의 예외(정책 `reset()` 버그 등)와 실행 중 예외는 종료 코드 1이다. 정책이 `SystemExit(0)`을 던지면 BaseException이라 fallback 대상이 아니지만, 종료 코드 0(성공)으로 끝나지 않게 CLI가 1로 바꾼다.
+- T-F07-01은 `core.observation.build_observation`을 감싸 "관측 생성"과 "decide" 사건을 한 로그에 남기고, Tick마다 관측 3개가 decide보다 먼저인지와 decide 순서가 agent_id 순인지 본다. 가짜 정책은 decide 때 `runner.state`(Tick 시작 상태)와 보이는 Agent 위치를 비교한다. 시야 반경 5의 7×5 맵이라 세 Agent가 늘 서로 보이고(비교 60번 이상 단언), 이동 행동을 골라 Tick마다 위치가 바뀐다.
+- 가짜 정책은 Runner 모듈의 `make_policy`를 바꿔 끼워 넣는다. 등록표는 읽기 전용이고, 테스트를 위해 공개 인터페이스에 팩토리 인자를 더하지 않았다.
+
+### 실행 명령과 결과 (이 Mac, `UV_PYTHON_DOWNLOADS=never`, `.venv` = Python 3.12.14)
+
+```text
+uv run pytest                    → 492 passed (F07 관련 4개 파일만 돌리면 83 passed)
+uv run ruff check .              → All checks passed!
+uv run ruff format --check .     → 45 files already formatted
+uv run mypy src                  → Success: no issues found in 22 source files
+uv run mypy --strict tests       → Success: no issues found in 23 source files
+
+# Python 버전 간 재현 확인(DD-11): 임시 venv에 PATH의 3.14.7로 같은 lock을 설치
+UV_PROJECT_ENVIRONMENT=<임시 폴더>/venv uv run --frozen --python "$(command -v python3)" pytest -q
+                                 → Python 3.14.7, 492 passed, uv.lock 변경 없음
+
+# T-F07-06
+uv run python -m mas_sandbox run --scenario resource_race --seed 42 --policies random,greedy,greedy
+                                 → 종료 코드 0, Tick 140 ALL_INACTIVE,
+                                   최종 체크섬 f0a1d14e42ffcefbe8e2b5a8d5bfd59ad2c30559ed47647652db78ba74c12702
+                                   (F06 README 예시의 손으로 짠 반복문과 같은 결과: 인벤토리 0·5·4)
+
+# T-F07-08 성능 (energy.initial = energy.max = 1000, max_ticks 200, 시드 42, 10회)
+random,random,random             → 200 Tick, 중앙값 21.4~22.1ms, 최대 26.9ms (PLAN §14.3 목표 1초)
+greedy,greedy,greedy             → 200 Tick, 중앙값 39.0~39.8ms, 최대 39.8ms
+(리뷰 반영 전후 두 번 측정한 범위. 반환값 재검사를 더한 뒤에도 차이는 1ms 안이다)
+
+# T-F07-05 범위 파일럿: 기본 설정, 시드 1000~1029 × RRR·GGG·RGG = 90 에피소드
+예외 0, 12,096 Tick, 2.03초(Tick당 약 168µs, 관측·정책·엔진·기록 포함)
+Greedy 150명: EXTRACTED 15 · EXHAUSTED 135, 평균 점수 5.3(최대 80)
+Random 120명: EXTRACTED 1 · EXHAUSTED 119, 평균 점수 0.2(최대 20)
+```
+
+- 변형 테스트(Runner·CLI 코드를 일부러 틀리게 바꿔 테스트가 실패하는지 확인) 42가지가 모두 실패했다(리뷰 반영 후 최종 코드 기준, 바이트코드 없이): 관측 생성과 decide를 번갈아 하기, agent_03 하나만 이전 Tick 상태로 관측(리뷰어가 만든 변형), decide 역순, `BaseException`까지 fallback으로 삼키기, reason·detail 자르기 제거, metadata 재검사·복사 제거, action·reason 타입 검사 제거, Action 다시 만들기 제거, 반환값 검사 중 예외 처리 제거, 메모리 주소 지우기 제거, 판단 시간에 검사 시간 포함, 정책 시드에 `--seed` 사용·라벨 누락, `on_error`의 `last_tick` + 1, `on_start` 실패를 모든 리스너에 알림·아무에게도 안 알림, `on_end` 첫 실패에서 멈춤, 리스너보다 먼저 상태 갱신, `engine.step`을 import한 이름으로 호출, 실패 후 계속 진행 허용, 재진입 방지 제거, `on_error` 실패가 원래 예외를 가림, 비활성 Agent까지 생존 Tick 증가, `on_end` 누락, fallback이 WAIT 아닌 행동 제출, 점수 가중치 무시, `policy_params` 무시, 알 수 없는 `policy_params` 정책 허용, 정책 수 검사 제거, metadata int 범위 검사 제거, CLI 숫자를 `int()`로 해석, 자릿수 검사 제거, `--max-ticks`를 `type=int`로, 시나리오를 `is_file()`로 확인, `SystemExit`을 잡지 않음, 준비 중 예외를 종료 코드로 바꾸지 않음, `--max-ticks`·`--policy-seed` 무시, `--scenario`·`--config` 이름 검사 제거, 실행 중 오류를 종료 코드 2로.
+- 변형 테스트 중 겪은 일: 처음 돌렸을 때 원래 코드로 되돌린 뒤에도 `test_run_failure_during_episode_exits_one`이 실패했다. 변형 `return 1` → `return 2`가 파일 크기를 바꾸지 않고 같은 초 안에 원복되어, `__pycache__`의 `.pyc`(소스 mtime 초 단위·크기로 무효화)가 변형된 바이트코드를 계속 썼다. 캐시를 지우고 `PYTHONDONTWRITEBYTECODE=1`로 다시 돌려 같은 결과를 확인했다. 앞으로 변형 테스트는 바이트코드를 쓰지 않고 돌린다.
+
+- 독립 코드 리뷰(code-reviewer 에이전트, 의견만, 차단 0·중간 2·낮음 16)를 반영했다.
+  - 중간 1: `PolicyDecision`은 만들 때 metadata를 검사하지만 dict 자체는 가변이라, 정책이 그 뒤에 float·`object()`를 넣으면 fallback 없이 기록에 들어가 F08의 정규화 JSON에서 에피소드가 실패한다(리뷰어 재현). 검사를 `policies.base.check_metadata()`로 빼서 생성자와 Runner가 같이 쓰고, Runner가 기록할 때 다시 검사해 `BAD_RETURN`으로 만든다. int는 64비트 범위로 제한했다(`10**5000`은 `json.dumps`가 거절).
+  - 중간 2: T-F07-01이 `decide()` 안에서 assert했는데, `AssertionError`도 `Exception`이라 Runner가 POLICY_ERROR로 삼켰다. Agent 하나의 관측만 이전 Tick 상태로 만든 변형으로도 테스트가 통과했다(리뷰어 재현). 어긋남을 목록에 모아 `run()` 뒤에 단언하고 fallback이 없었는지도 본다. 이 테스트를 근거로 PLAN §14.1 "동일 스냅샷"을 체크하므로 중요한 수정이다. F07 첫 구현 때 내가 쓴 다른 테스트(탈출 시나리오)도 같은 원인으로 처음에 이상하게 실패했다: 가짜 정책이 `observation.self_position`(메서드)을 호출하지 않고 넘겨 예외가 났는데, fallback이 WAIT으로 바꿔 "Agent가 움직이지 않음"으로만 보였다. fallback은 정책 버그를 조용한 행동 변화로 바꾼다. 가짜 정책 테스트는 fallback이 없었는지 함께 단언한다.
+  - 반영한 낮음: 리스너가 여럿일 때 `on_start` 실패 시 앞서 시작한 리스너에 `on_error`로 알림, `on_end` 실패 시에도 나머지 `on_end` 호출, 리스너 안의 `step()` 재진입 거절, `Fallback.detail`의 메모리 주소 제거(F08 T-F08-05 바이트 비교 대비), 생성자 검사를 우회한 Action·속성 접근이 예외를 내는 결정도 BAD_RETURN, 판단 시간을 `decide()`만으로, 정책의 `SystemExit(0)`을 종료 코드 1로, `--max-ticks` 엄격 해석, 시나리오 이름 정확 일치, 아주 긴 시드의 메시지, 준비 중 예외의 종료 코드 구분, 정책 수 오류 메시지가 문자열 아닌 항목에서 깨지던 것, 빠진 테스트들. `last_tick`이 일부 리스너가 이미 받은 Tick보다 하나 작을 수 있다는 지적(L3)은 리스너 계약에 적었다.
+
+### 알려진 문제
+
+- 시작 실패와 실행 실패를 CLI가 구분할 방법이 없다(리뷰 L14). F08 T-F08-03은 run 디렉터리가 이미 있으면 종료 코드 2를 원하는데, 지금은 `on_start`의 `FileExistsError`가 `runner.run()` 안에서 나서 종료 코드 1이 된다. F08에서 기록기가 디렉터리를 만드는 시점을 정하면서 Runner에 멱등 `start()`를 더하거나(CLI가 입력 오류 구간에서 부름), 시작 실패를 별도 예외로 감싼다.
+- metadata의 문자열 값 길이와 키 수에는 한도가 없다(리뷰 L6의 일부). 기록이 커질 수는 있지만 기록 단계에서 깨지지는 않는다. LLM 정책(F15)이 큰 텍스트를 metadata에 넣기 시작하면 그때 한도를 정한다.
+- `--scenario`는 현재 디렉터리의 `configs/`를 본다. 저장소 밖에서 실행하면 "configs에 설정 없음"으로 종료 코드 2이고 `--config`로 경로를 줘야 한다.
+- `policy_params`에서 이 lineup에 없는 정책의 파라미터 오타는 잡히지 않는다(실험의 lineup들이 설정을 나눠 쓰기 때문). F09에서 실험 설정을 읽을 때 lineup 전체에 대해 한 번 검사하면 된다.
+- F06에서 남긴 `params`의 float 표현 문제, `make_policy()`의 `TypeError` 감싸기는 그대로다.
+
+### 다음 후보
+
+- F08 실행 기록 (#9). F07에만 의존하므로 이 PR이 develop에 머지되면 시작할 수 있다. 위 `start()` 문제를 함께 정하고, `on_start`에서 `runner.spec`·`state`·`public_rules`·`policies`(manifest의 `lineup[].params`는 `policies[id].params`)를, `on_end`에서 `EpisodeResult.agents`(`survival_ticks` 포함)를 쓰면 된다.
+- F11 관찰 Viewer (#12)는 F10까지 필요하다. Runner 쪽 준비(`step()`만으로 같은 체크섬 열과 리스너 순서)는 테스트로 확인해 두었다.

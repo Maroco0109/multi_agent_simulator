@@ -1,6 +1,6 @@
 # Multi-Agent Simulation Sandbox
 
-제한된 자원·부분 관측·시간 제약이 있는 2D 격자에서 여러 자율 Agent가 독립적으로 판단하게 하고, 그 결과를 재현 가능하게 기록·비교하는 AI 의사결정 실험용 샌드박스. **현재 Phase 1(결정론적 시뮬레이션 코어)을 마치고 F06(정책 인터페이스, Random·Greedy, BFS)까지 구현했다. `run` 명령은 F07에서 들어간다.**
+제한된 자원·부분 관측·시간 제약이 있는 2D 격자에서 여러 자율 Agent가 독립적으로 판단하게 하고, 그 결과를 재현 가능하게 기록·비교하는 AI 의사결정 실험용 샌드박스. **현재 Phase 1(결정론적 시뮬레이션 코어)을 마치고 F07(에피소드 Runner와 `run` 명령)까지 구현했다. 명령 하나로 정책 3개가 맞붙는 에피소드를 끝까지 돌리고 결과와 체크섬을 볼 수 있다. 실행 기록 저장은 F08에서 들어간다.**
 
 ## 문제
 
@@ -54,7 +54,14 @@
   - `make_policy("greedy", {"low_energy": 25})` 등록표가 Runner와 실험이 정책을 만드는 입구다. 알 수 없는 정책이나 파라미터는 사용 가능한 목록을 담은 오류다.
   - 초안 맵 30개 시드 × 배치 3가지(90 에피소드)를 엔진에 붙여 돌린 결과, 예외와 불법 행동은 0건이었다. Greedy는 150명 중 32명(21%)이 탈출했고 평균 점수 11.9, Random은 120명 중 2명이 탈출했고 평균 점수 0.3이었다.
 
-CLI의 `run`·`replay`·`experiment` 명령은 실제 동작과 함께 F07·F10·F09에서 추가한다. 기능별 진행 상황은 [docs/PROGRESS.md](docs/PROGRESS.md)에 기록한다.
+- F07 에피소드 Runner와 `run` 명령(`src/mas_sandbox/runner/`, `cli.py`):
+  - `EpisodeRunner`가 Tick마다 ① Tick 시작 상태 하나에서 모든 Agent의 관측을 먼저 만들고 ② agent_id 순으로 정책을 부르며 판단 시간을 재고 ③ 엔진을 한 Tick 진행한다. 관측을 전부 만든 뒤에 정책을 부르므로 어떤 정책도 다른 정책의 결정이 반영된 상태를 보지 않는다.
+  - 정책이 예외를 던지면 `POLICY_ERROR`, 행동이 아닌 값을 돌려주면 `BAD_RETURN`으로 기록하고 그 Agent는 WAIT을 낸다. 에피소드는 멈추지 않는다. 벽으로 가는 것처럼 형식은 맞지만 실패하는 행동은 fallback이 아니라 엔진의 실패 결과(`BLOCKED_WALL`)로 남는다.
+  - Tick마다 결정 기록(요청 행동, 200자로 자른 이유, 메타데이터, fallback, 판단 시간)과 엔진 결과를 묶은 `TickFrame`을 리스너에 넘긴다. 실행 기록(F08)과 관찰 Viewer(F11)는 이 리스너와 `step()`만 쓰면 된다. 관측·엔진·리스너에서 난 예외는 리스너의 `on_error`에 마지막으로 끝난 Tick과 함께 알린 뒤 다시 던진다.
+  - `run` 명령은 시나리오·시드·정책 배치를 받아 에피소드를 끝까지 돌리고 Agent별 결과와 최종 체크섬을 출력한다. 정책 수·이름, 시드 형식·범위, 시나리오, 설정 오류는 원인 메시지와 함께 종료 코드 2, 실행 중 오류는 1이다.
+  - 같은 시드·정책이면 Tick별 체크섬 열과 점수가 같다. `PYTHONHASHSEED`가 다른 하위 프로세스 두 개에서도 같다. 3 Agent·200 Tick headless 실행은 이 Mac에서 Random 약 21ms, Greedy 약 39ms(PLAN 목표 1초)다.
+
+`replay`·`experiment` 명령은 실제 동작과 함께 F10·F09에서 추가한다. 기능별 진행 상황은 [docs/PROGRESS.md](docs/PROGRESS.md)에 기록한다.
 
 ### 설치
 
@@ -79,20 +86,32 @@ uv run python -m mas_sandbox --help
 uv run python -m mas_sandbox --version
 ```
 
-```text
-$ uv run python -m mas_sandbox --help
-usage: mas_sandbox [-h] [--version]
+에피소드 하나를 실행한다(F07). `--scenario resource_race`는 현재 디렉터리의 `configs/resource_race.toml`이다. 정책은 좌석 순서대로 쉼표로 적는다.
 
-결정론적 멀티 에이전트 시뮬레이션 실험 샌드박스
-
-options:
-  -h, --help  show this help message and exit
-  --version   버전을 출력하고 종료한다
+```bash
+uv run python -m mas_sandbox run --scenario resource_race --seed 1000 --policies random,greedy,greedy
 ```
+
+```text
+시나리오 resource_race · 시드 1000 · 정책 시드 1000
+agent_id  policy  status     inventory  score
+agent_01  random  EXHAUSTED          0      0
+agent_02  greedy  EXHAUSTED          1      0
+agent_03  greedy  EXTRACTED          6     80
+종료 이유 ALL_INACTIVE · Tick 120/200
+최종 체크섬 5291da419172abc8ab78c37841339086b31d814dd7053117357feded9365d4e6
+```
+
+선택 옵션: `--config PATH`(설정 파일 직접 지정), `--max-ticks N`(최대 Tick 덮어쓰기), `--policy-seed N`(정책 난수 시드, 생략하면 `--seed`), `--headless`(PLAN 명령과의 호환용, 지금은 항상 headless). 탈출(EXTRACTED)한 Agent만 점수를 얻는다: 10 × 수집품 + 20.
 
 종료 코드는 `0` 성공, `1` 실행 중 실패, `2` 사용법·입력·설정 오류다.
 
-`run` 명령(F07) 전까지는 초기 월드를 Python에서 만들어 볼 수 있다.
+```text
+$ uv run python -m mas_sandbox run --scenario resource_race --seed 42 --policies greedy,greedy
+mas_sandbox run: 오류: 정책 2개(greedy, greedy)가 scenario.agents(3)와 다르다
+```
+
+아래는 같은 과정을 Python에서 단계별로 보는 방법이다. 초기 월드:
 
 ```python
 from pathlib import Path
@@ -157,42 +176,26 @@ agent_03 NO_RESOURCE Position(x=2, y=17) 99
 100 ALL_INACTIVE ['EXHAUSTED', 'EXHAUSTED', 'EXHAUSTED']
 ```
 
-정책을 붙여 에피소드를 끝까지 돌릴 수 있다(F06). F07의 Runner가 이 반복문을 대신하게 된다.
+정책을 붙여 에피소드를 돌리는 반복(관측 → 정책 → 엔진)은 `EpisodeRunner`가 맡는다(F07). `step()`으로 한 Tick씩, `run()`으로 끝까지 진행한다.
 
 ```python
-from mas_sandbox.core.rng import derive_seed
-from mas_sandbox.policies import make_policy
-from mas_sandbox.scenarios.resource_race import score
+from mas_sandbox.runner import EpisodeRunner
 
-spec, state = generate_world(config, root_seed=42)
-lineup = dict(zip(spec.agent_ids, ["random", "greedy", "greedy"]))
-policies = {a: make_policy(p) for a, p in lineup.items()}
-for agent_id, policy in policies.items():
-    policy.reset(agent_id=agent_id, seed=derive_seed(42, "policy", agent_id))
-
-while True:
-    observations = build_all(spec, state, rules)
-    decisions = {a: policies[a].decide(o) for a, o in observations.items()}
-    if state.tick == 0:
-        for agent_id, d in decisions.items():
-            print(agent_id, d.action.to_dict(), d.reason_summary)
-    result = step(spec, state, {a: d.action for a, d in decisions.items()})
-    state = result.state
-    if result.terminated:
-        break
-print(result.tick, result.termination_reason)
-for a in state.agents:
-    print(a.agent_id, lineup[a.agent_id], a.status.name, a.inventory, score(a, config.score))
+runner = EpisodeRunner(config, 42, ["random", "greedy", "greedy"])
+frame = runner.step()  # Tick 1
+for d in frame.decisions:
+    print(d.agent_id, d.policy_id, d.requested, d.reason_summary, d.fallback)
+result = runner.run()  # 남은 Tick
+print(result.ticks_run, result.termination_reason, result.final_checksum[:16])
+print([(a.agent_id, a.status.name, a.inventory, a.score) for a in result.agents])
 ```
 
 ```text
-agent_01 {'type': 'MOVE', 'direction': 'W'} None
-agent_02 {'type': 'MOVE', 'direction': 'E'} rule3 LOOT (18,3) d=2
-agent_03 {'type': 'MOVE', 'direction': 'W'} rule5 MOVE W (no target)
-140 ALL_INACTIVE
-agent_01 random EXHAUSTED 0 0
-agent_02 greedy EXHAUSTED 5 0
-agent_03 greedy EXHAUSTED 4 0
+agent_01 random {'type': 'MOVE', 'direction': 'W'} None None
+agent_02 greedy {'type': 'MOVE', 'direction': 'E'} rule3 LOOT (18,3) d=2 None
+agent_03 greedy {'type': 'MOVE', 'direction': 'W'} rule5 MOVE W (no target) None
+140 ALL_INACTIVE f0a1d14e42ffcefb
+[('agent_01', 'EXHAUSTED', 0, 0), ('agent_02', 'EXHAUSTED', 5, 0), ('agent_03', 'EXHAUSTED', 4, 0)]
 ```
 
 시드 42에서는 Greedy 두 명이 수집품을 5개, 4개 모았지만 탈출구가 한 번도 시야(반경 3)에 들어오지 않아 소진되었다. Greedy는 기억이 없어서 지나온 탈출구도 모른다(지속 기억은 F13 Planner).
@@ -208,7 +211,7 @@ uv run ruff format --check .
 uv run mypy src
 ```
 
-확인한 결과(2026-12-16, macOS, Python 3.12.14, uv 0.13.15): pytest 415 passed, Ruff·mypy(strict) 오류 없음. 같은 lock을 Python 3.14.7 임시 환경에 설치해도 415 passed였다. 시드 파생·난수·체크섬과 시드 42 초기 월드의 골든 값이 두 버전에서 같다는 뜻이다. 정책을 붙인 30개 에피소드의 행동·체크섬 다이제스트도 두 버전과 `PYTHONHASHSEED` 0·1·999·random에서 같았다. F00 시점에 저장소를 새 폴더에 clone해 위 설치 명령과 `uv run pytest`만으로 통과하는 것도 확인했다.
+확인한 결과(2026-12-16, macOS, Python 3.12.14, uv 0.13.15): pytest 492 passed, Ruff·mypy(strict) 오류 없음. 같은 lock을 Python 3.14.7 임시 환경에 설치해도 492 passed였다. 시드 파생·난수·체크섬과 시드 42 초기 월드의 골든 값이 두 버전에서 같다는 뜻이다. 정책을 붙인 30개 에피소드의 행동·체크섬 다이제스트도 두 버전과 `PYTHONHASHSEED` 0·1·999·random에서 같았다. F00 시점에 저장소를 새 폴더에 clone해 위 설치 명령과 `uv run pytest`만으로 통과하는 것도 확인했다.
 
 ## 배운 점·한계
 
@@ -226,6 +229,8 @@ F05에서 배운 점: 결정론 테스트는 "순서가 결과를 바꿀 수 있
 
 F06에서 배운 점: 정책 격리를 "정책이 무엇을 import하는가"로만 검사하면 간접 경로를 놓친다. 허용된 모듈이 금지된 모듈을 import하면 직접 import 검사는 통과한다. 그래서 새 프로세스에서 정책 패키지만 import한 뒤 실제로 올라온 모듈 목록에 엔진·리졸버·시나리오가 없는지도 본다. 또 "같은 거리면 `(y, x)`가 작은 목표" 규칙은 BFS 발견 순서와 대부분 일치해서, 둘이 갈리는 입력(발견은 `(3,1)`이 먼저인데 `(y, x)`는 `(1,1)`이 작은 경우)을 일부러 골라야 테스트가 규칙을 실제로 검사한다. 정책 코드를 31가지로 일부러 틀리게 바꿔 보고 모두 테스트가 실패하는 것을 확인했다.
 
+F07에서 배운 점: 정책 예외를 WAIT으로 바꾸는 fallback은 에피소드를 지키지만, 같은 장치가 테스트의 실패도 삼킨다. 가짜 정책의 `decide()` 안에 쓴 `assert`가 던진 `AssertionError`도 `Exception`이라 Runner가 POLICY_ERROR로 처리했고, "같은 Tick의 모든 관측은 같은 스냅샷" 테스트가 Agent 하나의 관측을 이전 Tick으로 바꾼 변형 코드로도 통과했다(독립 리뷰가 재현). 지금은 어긋남을 목록에 모아 실행이 끝난 뒤 단언하고, fallback이 하나도 없었는지도 함께 본다. 또 `PolicyDecision`이 만들 때 metadata를 검사해도 dict 자체는 가변이라 정책이 그 뒤에 float를 넣을 수 있었다. "생성 시 검사"는 불변 객체에서만 경계가 된다. 그래서 Runner가 기록할 때 다시 검사한다. 변형 테스트를 돌리다 `.pyc` 캐시가 크기가 같은 변형(`return 1`↔`return 2`)을 같은 초 안에 되돌린 원본으로 착각해, 원래 코드에서 테스트가 실패하는 일도 겪었다. 변형 테스트는 바이트코드를 쓰지 않고 돌린다. Runner·CLI 코드를 42가지로 일부러 틀리게 바꿔 보고 모두 테스트가 실패하는 것을 확인했다.
+
 ## 관련 기술
 
-Python 3.12, 멀티 에이전트 시뮬레이션, 결정론적 시뮬레이션·재현성, BFS 경로 탐색·규칙 기반 Agent, Protocol 기반 플러그인 인터페이스, 이산 시간(Tick) 상태 전이·동시 행동 해소, 부분 관측(POMDP), 이벤트 소싱·리플레이, 실험 설계(쌍 비교), pytest·mypy·Ruff, uv, Pygame(예정), LLM Agent·강화학습(예정)
+Python 3.12, 멀티 에이전트 시뮬레이션, 결정론적 시뮬레이션·재현성, BFS 경로 탐색·규칙 기반 Agent, Protocol 기반 플러그인 인터페이스, 옵저버(리스너) 패턴·장애 격리(fallback), argparse CLI 설계, 이산 시간(Tick) 상태 전이·동시 행동 해소, 부분 관측(POMDP), 이벤트 소싱·리플레이, 실험 설계(쌍 비교), pytest·mypy·Ruff, uv, Pygame(예정), LLM Agent·강화학습(예정)
