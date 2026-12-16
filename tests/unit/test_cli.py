@@ -1,11 +1,20 @@
-"""F00 CLI 인수 테스트 (T-F00-01~03)와 버전 일관성 검사."""
+"""CLI 인수 테스트: F00(T-F00-01~03, 버전 일관성)과 F07 `run` 명령(T-F07-06·07)."""
 
+import re
+from collections.abc import Mapping
 from importlib.metadata import version
+from pathlib import Path
 
 import pytest
 
 import mas_sandbox
+import mas_sandbox.core.engine as engine_module
 from mas_sandbox.cli import main
+from mas_sandbox.core.actions import Action
+from mas_sandbox.core.engine import TickResult
+from mas_sandbox.core.models import WorldSpec, WorldState
+from mas_sandbox.runner import EpisodeRunner
+from mas_sandbox.scenarios.config import load_scenario_config
 
 
 def test_help_exits_zero_and_names_program(capsys: pytest.CaptureFixture[str]) -> None:
@@ -46,3 +55,138 @@ def test_no_arguments_prints_help_and_returns_zero(capsys: pytest.CaptureFixture
 def test_version_matches_installed_metadata() -> None:
     """__version__과 pyproject.toml의 version이 어긋나지 않는다."""
     assert mas_sandbox.__version__ == version("mas-sandbox")
+
+
+# F07 `run` 명령 (T-F07-06, T-F07-07) --------------------------------------------
+
+ROOT = Path(__file__).resolve().parents[2]
+CHECKSUM = re.compile(r"최종 체크섬 ([0-9a-f]{64})$", re.MULTILINE)
+RUN = ["run", "--scenario", "resource_race", "--seed", "42", "--policies", "random,greedy,greedy"]
+
+
+@pytest.fixture
+def in_repo(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`--scenario ID`는 현재 디렉터리의 `configs/<ID>.toml`이다."""
+    monkeypatch.chdir(ROOT)
+
+
+def exit_code(argv: list[str]) -> int:
+    """argparse 오류(SystemExit)와 main()의 반환값을 같은 종료 코드로 본다."""
+    try:
+        return main(argv)
+    except SystemExit as exc:
+        assert isinstance(exc.code, int)
+        return exc.code
+
+
+def test_run_prints_summary_with_checksum(
+    in_repo: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """T-F07-06: 종료 코드 0, 출력에 64자리 hex 체크섬과 Agent별 행이 있다."""
+    assert main(RUN) == 0
+
+    out = capsys.readouterr().out
+    match = CHECKSUM.search(out)
+    assert match is not None, out
+    config = load_scenario_config(ROOT / "configs" / "resource_race.toml")
+    result = EpisodeRunner(config, 42, ["random", "greedy", "greedy"]).run()
+    assert match.group(1) == result.final_checksum
+    assert "agent_id  policy  status     inventory  score" in out
+    for agent in result.agents:
+        assert re.search(
+            rf"^{agent.agent_id}\s+{agent.policy_id}\s+{agent.status.name}\s+"
+            rf"{agent.inventory}\s+{agent.score}$",
+            out,
+            re.MULTILINE,
+        ), out
+    assert f"종료 이유 {result.termination_reason} · Tick {result.ticks_run}/200" in out
+
+
+def test_run_options_reach_the_runner(in_repo: None, capsys: pytest.CaptureFixture[str]) -> None:
+    """--config, --max-ticks, --policy-seed, --headless가 실행에 반영된다."""
+    argv = [
+        "run",
+        "--config",
+        "configs/resource_race.toml",
+        "--seed",
+        "42",
+        "--policies",
+        "random, random ,random",
+        "--policy-seed",
+        "7",
+        "--max-ticks",
+        "30",
+        "--headless",
+    ]
+    assert main(argv) == 0
+
+    out = capsys.readouterr().out
+    config = load_scenario_config(
+        ROOT / "configs" / "resource_race.toml", {"scenario.max_ticks": 30}
+    )
+    expected = EpisodeRunner(config, 42, ["random"] * 3, policy_seed=7).run()
+    assert "시나리오 resource_race · 시드 42 · 정책 시드 7" in out
+    assert f"Tick {expected.ticks_run}/30" in out
+    assert expected.final_checksum in out
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"--policies": "greedy,greedy"}, "정책 2개(greedy, greedy)가 scenario.agents(3)와 다르다"),
+        ({"--policies": "foo,greedy,greedy"}, "알 수 없는 정책: 'foo'"),
+        ({"--seed": "abc"}, "argument --seed: 0 이상 2^63 미만의 정수여야 한다: 'abc'"),
+        ({"--seed": "-1"}, "argument --seed: 0 이상 2^63 미만의 정수여야 한다: '-1'"),
+        ({"--scenario": "nope"}, "알 수 없는 시나리오: 'nope' (configs/nope.toml 없음, 사용 가능:"),
+        ({"--seed": "9223372036854775808"}, "0 이상 2^63 미만"),
+        ({"--seed": "1_0"}, "0 이상 2^63 미만"),
+        ({"--policy-seed": "x"}, "argument --policy-seed"),
+        ({"--policies": "random,,greedy"}, "빈 정책 id"),
+        ({"--max-ticks": "0"}, "scenario.max_ticks = 0: 허용 범위 1~10000"),
+        ({"--max-ticks": "many"}, "argument --max-ticks"),
+        ({"--scenario": "../configs/resource_race"}, "알 수 없는 시나리오"),
+        ({"--config": "nope.toml"}, "설정 파일이 없다: nope.toml"),
+        (
+            {"--scenario": "other", "--config": "configs/resource_race.toml"},
+            "scenario.name('resource_race')이 다르다",
+        ),
+    ],
+    ids=lambda v: " ".join(f"{k}={val}" for k, val in v.items()) if isinstance(v, dict) else "",
+)
+def test_run_input_errors_exit_two_with_cause(
+    in_repo: None, capsys: pytest.CaptureFixture[str], change: dict[str, str], message: str
+) -> None:
+    """T-F07-07: 정책 수·이름, 시드 형식·범위, 시나리오, 설정 오류 → 종료 코드 2와 원인 메시지."""
+    options = dict(zip(RUN[1::2], RUN[2::2], strict=True)) | change
+    argv = ["run", *[item for pair in options.items() for item in pair]]
+
+    assert exit_code(argv) == 2
+    captured = capsys.readouterr()
+    assert message in captured.err
+    assert captured.out == ""
+
+
+def test_run_without_scenario_or_config_is_usage_error(
+    in_repo: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert exit_code(["run", "--seed", "1", "--policies", "random,random,random"]) == 2
+    assert "--scenario 또는 --config 중 하나가 필요하다" in capsys.readouterr().err
+
+
+def test_run_failure_during_episode_exits_one(
+    in_repo: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """실행 중 엔진 예외는 종료 코드 1(F00 규약)이고 마지막으로 끝난 Tick을 알린다."""
+    original = engine_module.step
+
+    def failing(spec: WorldSpec, state: WorldState, actions: Mapping[str, Action]) -> TickResult:
+        if state.tick == 4:
+            raise RuntimeError("boom")
+        return original(spec, state, actions)
+
+    monkeypatch.setattr(engine_module, "step", failing)
+
+    assert main(RUN) == 1
+    captured = capsys.readouterr()
+    assert "실행 중 오류 (tick 4): RuntimeError: boom" in captured.err
+    assert captured.out == ""
