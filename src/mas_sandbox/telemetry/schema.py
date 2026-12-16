@@ -6,11 +6,15 @@
 
 파일은 `dumps_*`로 쓴다. `ensure_ascii=True`라서 정책이 낸 문자열에 짝 없는 서로게이트가 있어도
 `\\ud800`처럼 이스케이프되어 UTF-8 쓰기에서 깨지지 않고, 파일은 항상 ASCII다.
+
+`summary.json`의 `metrics`(F09)만 float(비율·평균)을 담는다. 상태와 체크섬 쪽(DD-13)은 그대로
+float이 없다.
 """
 
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping, Sequence
 from dataclasses import fields
 from typing import cast
 
@@ -19,9 +23,15 @@ from mas_sandbox.core.engine import AgentTickRecord, ResourceChange
 from mas_sandbox.core.models import Position, TileType, WorldSpec, WorldState
 from mas_sandbox.core.observation import PublicRules
 from mas_sandbox.runner import AgentDecisionRecord, EpisodeResult, Fallback, TickFrame
+from mas_sandbox.scenarios.config import ScoreWeights
+from mas_sandbox.telemetry.metrics import compute_metrics
 
 SCHEMA_VERSION = 1
-"""기록 파일 형식의 버전. 필드의 뜻이나 구조가 바뀌면 올린다(읽는 쪽은 F10 DD-23)."""
+"""기록 파일 형식의 버전. 필드의 뜻이나 구조가 바뀌면 올린다(읽는 쪽은 F10 DD-23).
+
+F09에서 `summary.json`에 `metrics` 키를 더했지만 올리지 않았다. 있던 필드의 뜻은 그대로이고,
+F09 전 기록에는 `metrics`가 없을 뿐이다(읽는 쪽은 없으면 지표를 다시 계산하면 된다).
+"""
 
 _TILE_CHARS = {TileType.WALL: "#", TileType.EMPTY: ".", TileType.EXIT: "E"}
 """`initial_state.json`의 격자 문자. 맵 파일(DD-16)과 같지만 시작점 숫자와 고르지 않은 탈출구
@@ -143,9 +153,14 @@ def event_to_dict(
     return event
 
 
-def completed_summary(result: EpisodeResult) -> dict[str, JsonValue]:
-    """정상 종료한 실행의 `summary.json`."""
-    return {
+def completed_summary(
+    result: EpisodeResult, events: Sequence[Mapping[str, object]], weights: ScoreWeights
+) -> dict[str, object]:
+    """정상 종료한 실행의 `summary.json`. `metrics`는 `events`(이 실행의 events 줄 dict)로 계산한다.
+
+    `metrics`는 파일에서 읽은 줄로 `compute_metrics()`를 다시 불러도 같은 값이다(F09).
+    """
+    summary: dict[str, object] = {
         "schema_version": SCHEMA_VERSION,
         "status": "completed",
         "termination_reason": result.termination_reason,
@@ -163,6 +178,8 @@ def completed_summary(result: EpisodeResult) -> dict[str, JsonValue]:
             for agent in result.agents
         ],
     }
+    summary["metrics"] = compute_metrics(events, summary, weights)
+    return summary
 
 
 def error_to_dict(error: BaseException) -> dict[str, JsonValue]:
@@ -189,6 +206,9 @@ def dumps_line(obj: JsonValue) -> str:
     return json.dumps(obj, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
 
 
-def dumps_document(obj: JsonValue) -> str:
-    """manifest·초기 상태·요약 파일 내용. 사람이 읽기 쉽게 들여 쓴 ASCII JSON과 끝 줄바꿈."""
+def dumps_document(obj: object) -> str:
+    """manifest·초기 상태·요약 파일 내용. 사람이 읽기 쉽게 들여 쓴 ASCII JSON과 끝 줄바꿈.
+
+    `JsonValue`와 달리 float을 받는다(`summary.json`의 지표). NaN·inf는 `allow_nan=False`로 막는다.
+    """
     return json.dumps(obj, ensure_ascii=True, allow_nan=False, indent=2) + "\n"

@@ -311,3 +311,19 @@ def load_scenario_config(
         exit_count=ints["exits.count"],
         score=ScoreWeights(loot=ints["score.loot"], extraction=ints["score.extraction"]),
     )
+
+
+def scenario_config_path(scenario_id: str, config_dir: Path) -> Path:
+    """시나리오 ID(`run --scenario`, 실험의 `experiment.scenario`)를 `config_dir/<ID>.toml`로 푼다.
+
+    ID는 `config_dir`에 실제로 있는 `*.toml` 파일 이름과 정확히 같아야 한다. `path.is_file()`로 보면
+    macOS(대소문자 무시 파일 시스템)에서는 `RESOURCE_RACE`도 통과하고 `../x` 같은 경로도 풀린다.
+    없으면 사용 가능한 ID를 담은 `ConfigError`다.
+    """
+    known = sorted(p.stem for p in config_dir.glob("*.toml") if p.is_file())
+    if scenario_id not in known:
+        raise ConfigError(
+            f"알 수 없는 시나리오: {scenario_id!r} ({config_dir / f'{scenario_id}.toml'} 없음, "
+            f"사용 가능: {', '.join(known) or f'{config_dir}에 설정 없음'})"
+        )
+    return config_dir / f"{scenario_id}.toml"

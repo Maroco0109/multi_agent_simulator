@@ -1,6 +1,6 @@
 # Multi-Agent Simulation Sandbox
 
-제한된 자원·부분 관측·시간 제약이 있는 2D 격자에서 여러 자율 Agent가 독립적으로 판단하게 하고, 그 결과를 재현 가능하게 기록·비교하는 AI 의사결정 실험용 샌드박스. **현재 Phase 1(결정론적 시뮬레이션 코어)을 마치고 F08(실행 기록)까지 구현했다. 명령 하나로 정책 3개가 맞붙는 에피소드를 끝까지 돌리고, 그 실행을 `runs/<run_id>/`에 기록한다. 기록만으로 엔진을 다시 돌리면 모든 Tick의 체크섬이 같게 나온다. `replay` 명령은 F10에서 들어간다.**
+제한된 자원·부분 관측·시간 제약이 있는 2D 격자에서 여러 자율 Agent가 독립적으로 판단하게 하고, 그 결과를 재현 가능하게 기록·비교하는 AI 의사결정 실험용 샌드박스. **현재 Phase 2(Agent와 Headless 실행)를 마쳤다(F09 지표와 반복 실험까지). 명령 하나로 정책 3개가 맞붙는 에피소드를 끝까지 돌려 `runs/<run_id>/`에 기록하고, `experiment` 명령으로 시드 × 정책 배치 × 좌석 회전 반복 실험을 돌려 CSV로 집계한다. 기록만으로 엔진을 다시 돌리면 모든 Tick의 체크섬이 같게 나온다. `replay` 명령은 F10에서 들어간다.**
 
 ## 문제
 
@@ -67,7 +67,14 @@
   - 같은 시드로 두 번 기록하면 판단 시간(`latency_ns`)만 빼고 events가 바이트 단위로 같다(`PYTHONHASHSEED`가 달라도). 기록된 초기 상태에서 각 줄의 제출 행동으로 엔진을 다시 돌리면 모든 Tick의 체크섬이 같다. 30개 시드 × 정책 배치 3가지 = 90 에피소드를 기록하고 이렇게 다시 돌려 모두 일치했다.
   - 같은 기록 디렉터리가 이미 있으면 덮어쓰지 않고 종료 코드 2다. manifest에는 인증정보나 환경 변수를 넣지 않는다(키 목록을 테스트로 고정).
 
-`replay`·`experiment` 명령은 실제 동작과 함께 F10·F09에서 추가한다. 기능별 진행 상황은 [docs/PROGRESS.md](docs/PROGRESS.md)에 기록한다.
+- F09 지표와 반복 실험(`src/mas_sandbox/telemetry/metrics.py`, `src/mas_sandbox/runner/experiment.py`):
+  - 기록된 이벤트에서 Agent·에피소드 지표를 계산해 `summary.json`의 `metrics`에 넣는다. 탈출 여부, 확정 수집품, 점수, 생존 Tick, Invalid·Conflict·Fallback 비율, 판단 시간(평균·p50·p95), 같은 칸 재방문 비율이고 정의는 설계 문서 표 그대로다. 실행 중에도, 저장된 파일에서 다시 계산해도 같은 함수를 쓰므로 값이 같다.
+  - `experiment` 명령이 TOML 설정의 시드 목록 × lineup × 좌석 회전(RGG → RGG, GGR, GRG)을 순서대로 돌려 에피소드마다 F08 기록을 남기고, `agents.csv`(Agent × 에피소드), `episodes.csv`, `summary_by_policy.csv`(lineup × 정책별 n·평균·표준편차·중앙값·최솟값·최댓값), `paired.csv`(같은 시드끼리 짝지은 차이, 승/무/패, 정확 부호 검정 p값)로 집계한다.
+  - 한 에피소드의 Agent 3명은 같은 자원을 두고 경쟁해 독립 표본이 아니다. 그래서 쌍 비교는 에피소드 값(회전이 여러 개면 그 시드의 회전 평균)을 단위로 하고, 분수로 계산해 같은 값끼리의 차이가 정확히 0이 되게 했다.
+  - 실패한 에피소드는 기록하고 다음으로 넘어가며, 끝에 하나라도 실패가 있으면 종료 코드 1이다. 설정 오류(모르는 키, 정책 수, 중복 lineup, 없는 lineup을 가리키는 비교 등)는 키 경로와 함께 종료 코드 2다.
+  - 기본 실험(`configs/experiments/baseline.toml`, 30개 시드 × RRR·GGG·RGG = 150 에피소드)이 이 Mac에서 4.4초(기록 포함)에 끝난다.
+
+`replay` 명령은 실제 동작과 함께 F10에서 추가한다. 기능별 진행 상황은 [docs/PROGRESS.md](docs/PROGRESS.md)에 기록한다.
 
 ### 설치
 
@@ -130,6 +137,39 @@ runs/20261216-030121_resource_race_s1000/
 선택 옵션: `--config PATH`(설정 파일 직접 지정), `--max-ticks N`(최대 Tick 덮어쓰기), `--policy-seed N`(정책 난수 시드, 생략하면 `--seed`), `--headless`(PLAN 명령과의 호환용, 지금은 항상 headless), `--out DIR`·`--no-record`·`--no-record-observations`(기록, 위 설명). 탈출(EXTRACTED)한 Agent만 점수를 얻는다: 10 × 수집품 + 20.
 
 종료 코드는 `0` 성공, `1` 실행 중 실패, `2` 사용법·입력·설정 오류(기록 디렉터리 충돌 포함)다.
+
+반복 실험(F09)은 설정 파일 하나로 돌린다. `--dry-run`은 실행하지 않고 에피소드 목록만 보여 준다.
+
+```bash
+uv run python -m mas_sandbox experiment --config configs/experiments/baseline.toml --dry-run
+uv run python -m mas_sandbox experiment --config configs/experiments/baseline.toml
+```
+
+```text
+[  1/150] RRR-r0-s1000 완료 · Tick 100 · team_score 0 · 탈출 0
+...
+[150/150] RGG-r2-s1029 완료 · Tick 180 · team_score 0 · 탈출 0
+실험 baseline · 에피소드 150개 · 완료 150 · 실패 0
+lineup  episodes  team_score  extraction_rate  secured_loot
+RRR           30        0.67            0.011          0.00
+GGG           30       13.33            0.089          0.80
+RGG           90        9.67            0.063          0.59
+비교 GGG − RRR team_score: 차이 평균 +12.667 (n=30, 큼 8 · 같음 21 · 작음 1, 부호 검정 p=0.03906)
+비교 GGG − RRR extraction_rate: 차이 평균 +0.078 (n=30, 큼 8 · 같음 21 · 작음 1, 부호 검정 p=0.03906)
+기록 runs/exp_baseline_20261216-034349
+```
+
+설정 형식(`[experiment]`의 이름·시나리오·시드·좌석 회전·덮어쓰기, `[[lineups]]`, `[[comparisons]]`)은 `configs/experiments/baseline.toml`의 주석과 [F09 설계](docs/design/F09-metrics-experiment.md)에 있다. 위 수치는 기능 확인용 실행이다. Random과 Greedy의 정식 비교와 해석은 F12(E01 기준선 실험)에서 한다.
+
+```text
+runs/exp_baseline_20261216-034349/
+  experiment_manifest.json   설정, 시나리오 최종값, 코드 버전, 에피소드 목록과 상태(pending/completed/failed)
+  episodes/<lineup>-r<회전>-s<시드>/   에피소드마다 F08 기록 4개(summary.json에 metrics 포함)
+  agents.csv                 Agent × 에피소드 한 줄: lineup, rotation, seed, seat, agent_id, policy_id, 지표
+  episodes.csv               에피소드 한 줄: 상태, 탈출률, 확정 수집품 합, team_score, 종료 이유, Tick 수
+  summary_by_policy.csv      lineup × 정책 × 지표: n, mean, std, median, min, max
+  paired.csv                 비교 × 지표: n, a·b 평균, 차이 평균·표준편차, b가 큰/같은/작은 시드 수, 부호 검정 p
+```
 
 ```text
 $ uv run python -m mas_sandbox run --scenario resource_race --seed 42 --policies greedy,greedy
@@ -236,7 +276,7 @@ uv run ruff format --check .
 uv run mypy src
 ```
 
-확인한 결과(2026-12-16, macOS, Python 3.12.14, uv 0.13.15): pytest 532 passed, Ruff·mypy(strict) 오류 없음. 같은 lock을 Python 3.14.7 임시 환경에 설치해도 532 passed였다. 시드 파생·난수·체크섬과 시드 42 초기 월드의 골든 값이 두 버전에서 같다는 뜻이다. 정책을 붙인 30개 에피소드의 행동·체크섬 다이제스트도 두 버전과 `PYTHONHASHSEED` 0·1·999·random에서 같았다. F00 시점에 저장소를 새 폴더에 clone해 위 설치 명령과 `uv run pytest`만으로 통과하는 것도 확인했다.
+확인한 결과(2026-12-16, macOS, Python 3.12.14, uv 0.13.15): pytest 602 passed, Ruff·mypy(strict) 오류 없음. 같은 lock을 Python 3.14.7 임시 환경에 설치해도 602 passed였다. 시드 파생·난수·체크섬과 시드 42 초기 월드의 골든 값이 두 버전에서 같다는 뜻이다. 정책을 붙인 30개 에피소드의 행동·체크섬 다이제스트도 두 버전과 `PYTHONHASHSEED` 0·1·999·random에서 같았다. F00 시점에 저장소를 새 폴더에 clone해 위 설치 명령과 `uv run pytest`만으로 통과하는 것도 확인했다.
 
 ## 배운 점·한계
 
@@ -258,8 +298,10 @@ F07에서 배운 점: 정책 예외를 WAIT으로 바꾸는 fallback은 에피�
 
 F08에서 배운 점: "기록만으로 엔진을 다시 돌려 체크섬이 같다"는 테스트도 기록의 모든 필드를 검사하지는 않는다. 기록기가 `submitted_action`(낸 행동) 자리에 `applied_action`(적용된 행동)을 쓰게 바꿔도 그 테스트는 통과했다. 실패한 행동은 WAIT으로 적용되므로, 적용된 행동으로 다시 돌려도 결과 상태가 같기 때문이다. 리플레이 검증(F10)이 충돌 해소까지 확인하려면 낸 행동이 남아야 하므로, 일부러 맵 밖으로 나가려는 정책으로 두 필드가 갈리는 사례를 만들어 따로 검사한다. 또 실행 시작 실패(기록 디렉터리 충돌)와 실행 중 실패를 CLI가 다른 종료 코드로 알리려면 Runner가 둘을 나눠 부를 수 있어야 했다. 그래서 리스너 시작만 하는 `start()`를 더했다. 기록·CLI·Runner 코드를 37가지로 일부러 틀리게 바꿔 보았고, 36가지에서 테스트가 실패했다. 남은 하나는 동작이 같은 변형이다. 독립 리뷰가 찾은 두 문제도 고쳤다. 하나는 `start()`로 시작하면 리스너 안의 재진입이 막히지 않던 것이다. 다른 하나는 쓰기와 flush 사이에 Ctrl-C가 오거나 디스크가 차면 실패 기록의 events 줄 수가 `last_tick`과 어긋나던 것이다. 지금은 Tick마다 flush를 마친 위치를 기억해 두었다가 실패하면 그 위치까지로 자른다.
 
-한계: 기록은 flush만 하고 fsync는 하지 않아 전원 차단까지 막지는 않는다. 관측까지 기록하면 140 Tick 에피소드 하나가 약 690KiB라, 반복 실험(F09)은 관측을 끄고 기록한다. 기록을 읽고 검증하는 `replay` 명령은 아직 없다(F10).
+F09에서 배운 점: 집계 테스트는 입력 값이 모두 같으면 아무것도 검사하지 않는다. 설계의 소규모 실험(최대 30 Tick)은 모든 에피소드의 점수가 0이라, 쌍 비교의 방향을 `a − b`로 뒤집거나, 회전 평균 대신 첫 회전만 쓰거나, 표준편차를 모집단 식으로 바꿔도 588개 테스트가 모두 통과했다(독립 리뷰가 변형으로 재현). 지금은 점수를 손으로 정한 가짜 에피소드 결과로 평균·표준편차·승/무/패를 손계산 값과 비교하고, 실제 실행도 탈출자가 나오는 200 Tick 설정에서 `paired.csv`를 `episodes.csv`로 따로 계산해 맞춘다. 또 동률 판정을 float으로 하면 1/3 + 2/3과 1/3 × 3 같은 회전 평균이 끝자리에서 갈릴 수 있어 쌍 비교는 분수로 계산한다. 리뷰가 찾은 다른 두 문제도 고쳤다. 하나는 macOS 파일 시스템이 대소문자를 가리지 않아 lineup `RRR`과 `rrr`의 에피소드 디렉터리가 겹치던 것이다(지금은 설정 오류). 다른 하나는 지표 계산이 실패하면 기록이 `running`으로 남던 것이다(지금은 기록기가 실패 기록을 쓴다).
+
+한계: 기록은 flush만 하고 fsync는 하지 않아 전원 차단까지 막지는 않는다. 관측까지 기록하면 140 Tick 에피소드 하나가 약 690KiB라, 반복 실험은 관측을 끄고 기록한다(150 에피소드 39MiB). 실험은 순차 실행이고 중간에 멈추면 처음부터 다시 돌린다(150 에피소드 4초라 이어서 돌리는 기능은 아직 없다). 쌍 비교 검정은 표준 라이브러리만으로 되는 정확 부호 검정뿐이다. 기록을 읽고 검증하는 `replay` 명령은 아직 없다(F10).
 
 ## 관련 기술
 
-Python 3.12, 멀티 에이전트 시뮬레이션, 결정론적 시뮬레이션·재현성, BFS 경로 탐색·규칙 기반 Agent, Protocol 기반 플러그인 인터페이스, 옵저버(리스너) 패턴·장애 격리(fallback), argparse CLI 설계, 이산 시간(Tick) 상태 전이·동시 행동 해소, 부분 관측(POMDP), 이벤트 소싱·리플레이, JSONL 이벤트 로그·원자적 파일 교체(`os.replace`)·실행 메타데이터(manifest), 실험 설계(쌍 비교), pytest·mypy·Ruff, uv, Pygame(예정), LLM Agent·강화학습(예정)
+Python 3.12, 멀티 에이전트 시뮬레이션, 결정론적 시뮬레이션·재현성, BFS 경로 탐색·규칙 기반 Agent, Protocol 기반 플러그인 인터페이스, 옵저버(리스너) 패턴·장애 격리(fallback), argparse CLI 설계, 이산 시간(Tick) 상태 전이·동시 행동 해소, 부분 관측(POMDP), 이벤트 소싱·리플레이, JSONL 이벤트 로그·원자적 파일 교체(`os.replace`)·실행 메타데이터(manifest), 실험 설계(시드·좌석 회전, 쌍 비교), 비모수 통계 검정(정확 부호 검정)·`fractions` 정확 산술, CSV 집계, 변형 테스트(mutation testing), pytest·mypy·Ruff, uv, Pygame(예정), LLM Agent·강화학습(예정)

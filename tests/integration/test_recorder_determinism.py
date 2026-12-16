@@ -26,6 +26,8 @@ from mas_sandbox.core.models import (
 
 ROOT = Path(__file__).resolve().parents[2]
 LATENCY = re.compile(rb'"latency_ns":\d+')
+SUMMARY_LATENCY = re.compile(rb'"(latency_(?:mean|p50|p95)_ns)": [0-9.]+')
+"""`summary.json` 지표(F09)의 판단 시간. 실제로 잰 값이라 실행마다 다르다."""
 TILES = {"#": TileType.WALL, ".": TileType.EMPTY, "E": TileType.EXIT}
 
 
@@ -48,7 +50,8 @@ def record_in_subprocess(out: Path, hash_seed: str, *extra: str) -> Path:
 
 def test_same_seed_records_are_byte_identical_except_latency(tmp_path: Path) -> None:
     """T-F08-05: 같은 시드 두 실행(서로 다른 `--out`, 서로 다른 `PYTHONHASHSEED`)의 events에서
-    `latency_ns`만 빼면 바이트 단위로 같다. manifest는 `run_id`·`created_at`만 다르다."""
+    `latency_ns`만 빼면 바이트 단위로 같다. manifest는 `run_id`·`created_at`만 다르다.
+    summary는 판단 시간 지표(F09 `latency_*_ns`)만 빼면 바이트 단위로 같다."""
     first = record_in_subprocess(tmp_path / "a", "0")
     second = record_in_subprocess(tmp_path / "b", "12345")
 
@@ -58,8 +61,12 @@ def test_same_seed_records_are_byte_identical_except_latency(tmp_path: Path) -> 
     # latency는 실제로 재는 값이라 두 실행에서 대개 다르다. 같으면 위 비교가 latency 제거 없이도
     # 통과한 것이라 검사가 약해지므로, 적어도 한 값은 달랐는지 본다.
     assert events[0] != events[1]
-    for name in ("initial_state.json", "summary.json"):
-        assert (first / name).read_bytes() == (second / name).read_bytes(), name
+    initial = [(d / "initial_state.json").read_bytes() for d in (first, second)]
+    assert initial[0] == initial[1]
+    summaries = [(d / "summary.json").read_bytes() for d in (first, second)]
+    assert len(SUMMARY_LATENCY.findall(summaries[0])) == 3 * 3  # Agent 3명 × 지표 3개
+    masked = [SUMMARY_LATENCY.sub(rb'"\1": 0', s) for s in summaries]
+    assert masked[0] == masked[1]
 
     manifests = [
         json.loads((d / "manifest.json").read_text(encoding="ascii")) for d in (first, second)
