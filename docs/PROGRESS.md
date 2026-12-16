@@ -492,3 +492,87 @@ Random 120명: EXTRACTED 1 · EXHAUSTED 119, 평균 점수 0.2(최대 20)
 
 - F08 실행 기록 (#9). F07에만 의존하므로 이 PR이 develop에 머지되면 시작할 수 있다. 위 `start()` 문제를 함께 정하고, `on_start`에서 `runner.spec`·`state`·`public_rules`·`policies`(manifest의 `lineup[].params`는 `policies[id].params`)를, `on_end`에서 `EpisodeResult.agents`(`survival_ticks` 포함)를 쓰면 된다.
 - F11 관찰 Viewer (#12)는 F10까지 필요하다. Runner 쪽 준비(`step()`만으로 같은 체크섬 열과 리스너 순서)는 테스트로 확인해 두었다.
+
+## 2026-12-16 F08 실행 기록
+
+이슈 #9 · PR #(작성 후 기입) · 브랜치 `feature/11_run-recorder` · 설계 `docs/design/F08-run-recorder.md`, DD-13·20·22
+
+### 바뀐 구조
+
+- `src/mas_sandbox/telemetry/` 새 패키지
+  - `schema.py`: `SCHEMA_VERSION = 1`, `spec_to_dict`, `initial_state_to_dict`, `agent_to_dict`, `event_to_dict`, `completed_summary`, `failed_summary`, `error_to_dict`, `dumps_line`(events 한 줄), `dumps_document`(나머지 파일)
+  - `recorder.py`: `RunRecorder`(TickListener), `make_run_id`, `git_revision`
+  - `__init__.py`: `SCHEMA_VERSION`, `RunRecorder`, `make_run_id` 다시 내보내기
+- `src/mas_sandbox/runner/episode.py`: `EpisodeRunner.start()`(리스너 `on_start`만 부르는 멱등 메서드). F07 알려진 문제 "시작 실패와 실행 실패를 CLI가 구분할 방법이 없다"를 이것으로 풀었다.
+- `src/mas_sandbox/cli.py`: `run`에 `--out DIR`(기본 `runs`), `--no-record`, `--record-observations/--no-record-observations`(기본 켜짐). 기본으로 기록하고, 정상 종료면 stdout 마지막 줄에 `기록 <경로>`, 실행 실패면 stderr에 `mas_sandbox run: 기록 <경로>`를 쓴다.
+- 테스트: `tests/unit/test_recorder.py`(T-F08-01~04·06, 기록기 계약, run_id·git 정보), `tests/integration/test_recorder_determinism.py`(T-F08-05, 기록만으로 엔진을 다시 돌려 체크섬 일치), `tests/unit/test_runner.py`(`start()`), `tests/unit/test_cli.py`·`tests/integration/test_entrypoint.py`(기록 위치를 임시 폴더로 돌려 저장소에 `runs/`를 남기지 않게).
+- 문서: F08 설계의 인터페이스를 구현된 형태와 형식 세부로 갱신, DD-22에 종료 코드 규칙, F07 설계의 인터페이스·리스너 계약에 `start()`. PLAN §13 Phase 2 "JSONL 이벤트 및 JSON 요약 저장"을 체크했다. Phase 2 완료 기준의 "기록이 저장된다"도 충족했다(아래 90 에피소드 확인). 이 문장은 체크박스가 아니라 PLAN은 고치지 않았다. 같은 완료 기준의 나머지는 F07(T-F07-04·05)에서 확인했다.
+
+### 결정과 이유
+
+- 디렉터리 충돌의 종료 코드(F07에서 넘어온 문제): Runner에 `start()`를 더하고 CLI가 Tick 진행 전에 따로 부른다. `FileExistsError`만 종료 코드 2(DD-22), 그 밖의 시작 실패(권한, `--out`이 파일 등)는 1이다. 디스크 가득 참 같은 실행 환경 문제를 입력 오류로 부르지 않으려고 좁게 잡았다. 시작 실패를 별도 예외로 감싸는 방법(F07이 적은 다른 안)보다 Runner 계약이 단순하다. 입력 오류(정책 수·설정)는 Runner를 만드는 단계에서 끝나므로 디렉터리가 생기지 않는다.
+- `on_start`는 manifest·초기 상태 내용을 모두 계산한 뒤에 디렉터리를 만든다. 준비 중 예외로 빈 디렉터리가 남지 않는다. 시작하지 못한 기록기는 `on_error`를 받지 않으므로(F07 리스너 계약) 이미 있던 디렉터리는 그대로다.
+- 파일 쓰기 순서: 끝날 때 events를 닫고 summary를 쓴 뒤 manifest를 마지막에 바꾼다. manifest·summary는 `<이름>.tmp`에 쓴 뒤 `os.replace`. manifest status가 `completed`·`failed`면 나머지 파일도 끝난 상태라는 뜻이 된다.
+- 모든 파일은 `ensure_ascii=True` ASCII JSON이다. 정책이 낸 `reason_summary`·`metadata` 문자열에 짝 없는 서로게이트가 있으면 UTF-8 쓰기에서 `UnicodeEncodeError`가 나 기록기가 멈추는데, 이스케이프하면 그런 일이 없다(테스트에 `\ud800` 포함). events는 공백 없는 한 줄, 나머지는 들여쓰기 2칸이다.
+- `metadata`는 키 순으로 정렬해 쓴다. 정책이 dict를 만든 순서(집합 순회 등)가 기록 바이트에 닿지 않게 하려는 것이다. 나머지 키 순서는 설계 문서 순서 그대로다.
+- 실패한 실행의 `summary.json`은 `{schema_version, status, error, last_tick}`만 갖는다. 끝나지 않은 에피소드에는 종료 이유·최종 체크섬·점수가 없어서 `null`로 채우지 않았다. `error`는 `{type, message}`이고 manifest `error`에도 같은 값을 넣는다. 메시지를 만드는 `__str__`이 예외를 내도 기록은 남긴다.
+- `git_commit`·`git_dirty`: 엔진 코드(`mas_sandbox` 패키지 위치)의 저장소를 본다. 현재 디렉터리를 보면 다른 저장소 안에서 실행했을 때 엉뚱한 commit이 남는다. `--no-optional-locks`로 사용자의 git 작업과 index 잠금을 다투지 않는다. dirty는 추적 중인 파일의 변경과 추적하지 않는 새 파일을 모두 센다. 처음에는 `--untracked-files=no`(`git describe --dirty`와 같은 기준)로 했으나, 커밋하지 않은 새 모듈로 돌린 실행이 깨끗하다고 남는다는 리뷰 지적을 받아 바꿨다. 무시된 `runs/`·`.venv/`는 어느 쪽이든 보이지 않는다. 프로세스에서 한 번만 묻는다(`functools.cache`). 실험(F09)에서 에피소드마다 하위 프로세스 두 개를 띄우지 않으려는 것이고, 실행 중인 코드는 import한 시점의 것이라 첫 조회가 오히려 더 가깝다.
+- `created_at`은 초 단위 UTC(`2026-12-16T03:04:05+00:00`)이고 CLI가 run_id를 만든 시각을 그대로 넘긴다. 둘이 서로 다른 순간을 가리키지 않게 하려는 것이다.
+- `make_run_id`는 시간대 없는 `datetime`을 거절하고(로컬 시각이 UTC로 잘못 기록되지 않게), 시나리오 이름은 `[a-z0-9_]+`만 받는다(경로 구분자나 `..`가 디렉터리 이름에 들어가지 않게).
+- F06에서 넘어온 `params` float 문제: 지금 값 타입은 `str | int | bool`이라 manifest에 그대로 쓴다. float 파라미터를 들일지는 F13에서 정한다. `allow_nan=False`라 NaN·inf는 쓰기에서 막힌다.
+- 기존 CLI 테스트는 `cli.DEFAULT_OUT`을 `tmp_path/runs`로 바꿔 돌린다. 기본값(기록 켜짐)을 그대로 지나가면서 저장소에 `runs/`를 남기지 않고, 같은 초에 두 테스트가 같은 run_id로 부딪히지도 않는다.
+- 실패 기록의 events 줄 수 = `summary.last_tick`(리뷰 중간 2): events를 바이너리로 열고 Tick마다 flush를 마친 바이트 수를 기억해 두었다가 `on_error`에서 `last_tick`까지로 자른다. 뒤 리스너가 같은 Tick에서 실패한 경우, 쓰기와 flush 사이의 Ctrl-C, 디스크가 차서 반쯤 쓴 줄을 한 가지 장치로 처리한다. 실패 경로에서는 닫기 예외를 삼키고 실패 기록을 먼저 남기고, 정상 종료에서는 닫기가 실패하면 `completed`로 표시하지 않는다.
+- 시작 파일 쓰기 실패(리뷰 낮음 3): `on_start`가 디렉터리를 만든 뒤 manifest·초기 상태 쓰기에서 실패하면 그 디렉터리를 지운다. `exist_ok=False`로 방금 만든 것이라 다른 내용이 없다.
+
+### 실행 명령과 결과 (이 Mac, `UV_PYTHON_DOWNLOADS=never`, `.venv` = Python 3.12.14)
+
+```text
+uv run pytest                    → 532 passed (F07 492개에서 40개 늘었다)
+uv run ruff check .              → All checks passed!
+uv run ruff format --check .     → 50 files already formatted
+uv run mypy src                  → Success: no issues found in 25 source files
+uv run mypy --strict tests       → Success: no issues found in 25 source files
+기록·Runner·CLI 테스트를 -W error::ResourceWarning로 → 통과(파일 핸들 누수 없음)
+
+# Python 버전 간 재현 확인(DD-11): 임시 venv에 PATH의 3.14.7로 같은 lock을 설치
+UV_PROJECT_ENVIRONMENT=<임시 폴더>/venv uv run --frozen --python "$(command -v python3)" ...
+                                 → Python 3.14.7, 532 passed, uv.lock 변경 없음
+
+# 기록 예시
+uv run python -m mas_sandbox run --scenario resource_race --seed 42 --policies random,greedy,greedy --out <임시>
+                                 → 종료 코드 0, 최종 체크섬 f0a1d14e…(F07과 같다), 파일 4개, events 140줄
+같은 명령을 1초 안에 다시       → 종료 코드 2 "기록 디렉터리가 이미 있다" (DD-22)
+
+# 기록 비용 (시드 42 RGG, 140 Tick, 10회 중앙값)
+기록 없음 22.8ms · 관측 없이 기록 26.9ms(256KiB) · 관측 포함 31.7ms(692KiB)
+(관측 없이 기록의 최대 55.6ms는 첫 실행의 git 조회 두 번. 프로세스당 한 번이다)
+
+# 30개 시드 × RRR·GGG·RGG = 90 에피소드를 관측 없이 기록하고, 각 기록의 initial_state.json과
+# submitted_action만으로 engine.step을 다시 돌려 모든 Tick 체크섬 비교
+예외 0, 12,096 Tick(F07 파일럿과 같다), 모든 체크섬 일치, 기록·검증 합계 2.94초, 기록 22.3MiB
+```
+
+- 변형 테스트(기록·CLI·Runner 코드를 일부러 틀리게 바꿔 테스트가 실패하는지 확인, 바이트코드 없이) 37가지 중 36가지가 실패했다: 디렉터리 덮어쓰기 허용, flush 제거, `last_tick` + 1, 종료 시 manifest status 갱신 누락, 끝난 기록에 다시 쓰기, `created_at` 주입 무시, lineup params를 입력값으로, run_id에 UTC 변환 누락, 시나리오 이름 검사 제거, 임시 파일 교체 누락, manifest에 환경 변수 넣기, git 실패 시 예외, `submitted_action`에 적용 행동 쓰기, `requested_action`에 제출 행동 쓰기, 관측 옵션 무시, metadata 정렬 제거, `ensure_ascii` 끄기, 격자의 탈출구를 빈 칸으로, 초기 체크섬 자리에 static_hash, 실패 요약의 `last_tick` 누락, `collected` 누락, `resource_changes` 비우기, `survival_ticks` 자리에 인벤토리, 충돌을 종료 코드 1로, CLI의 `start()` 생략, 관측 기록 기본 꺼짐, `--no-record` 무시, run_id와 `created_at` 시각 따로, 기록 위치 출력 누락, `start()` 멱등 제거, `start()` 재진입 가드 제거, 실패 시 events 자르기 제거, 자르기 기준 `last_tick + 1`, 실패 경로에서 닫기 예외를 그대로 냄, 시작 실패 시 디렉터리 지우기 제거, 실패 후 `start()` 허용. 남은 하나("Tick 줄 끝 위치를 flush 전에 기억")는 동작이 같은 변형이다. Runner의 `last_tick`은 항상 완전히 쓴 Tick 수 이하라 마지막 항목이 쓰이지 않는다.
+- 처음 31가지 중 `created_at` 주입 무시가 살아남아 CLI 테스트에 run_id·`created_at` 비교를 더했다. `submitted_action`에 적용 행동을 쓰는 변형은 "기록만으로 엔진을 다시 돌려 체크섬 일치" 테스트를 통과한다(실패한 행동은 WAIT으로 적용되므로 결과 상태가 같다). 이 테스트만으로는 F10이 충돌 해소를 검증하는 데 필요한 필드를 지키지 못해서, 맵 밖으로 나가려는 정책으로 두 필드가 갈리는 사례를 따로 검사한다. 새 테스트를 빼고 이 변형을 돌려 60개가 통과하는 것을 확인했다.
+
+- 독립 코드 리뷰(code-reviewer 에이전트, 의견만, 차단 0·중간 2·낮음 5)를 반영했다.
+  - 중간 1: `start()`를 따로 부르면 `_in_step`이 거짓인 채로 `on_start`를 불러, `on_start` 안의 `step()`이 막히지 않았다(리뷰어 재현: 뒤 리스너가 `on_start`보다 `on_tick`을 먼저 받음). `start()`도 재진입 가드를 세운 채 `on_start`를 부르게 고치고, `start()`·`step()` 두 경로 모두 테스트한다.
+  - 중간 2: 쓰기와 flush 사이 Ctrl-C면 events N+1줄·`last_tick` N, 디스크가 차면 반쯤 쓴 줄이 남고 닫기 실패로 summary·manifest를 못 썼다(리뷰어 재현). 위 "실패 기록의 events 줄 수" 결정으로 고쳤고, 세 경우(Ctrl-C, 반쯤 쓴 줄, flush·닫기 모두 실패)와 뒤 리스너 실패를 테스트한다.
+  - 낮음 3(시작 쓰기 실패 시 표시 없는 디렉터리), 4(manifest가 `running`일 수 있는데 CLI가 "실패 기록"이라 안내 → `기록 <경로>`로), 5(`git_dirty`가 추적 안 된 새 모듈을 놓침)를 반영했다.
+  - 낮음 6(`--out`이 파일이거나 권한이 없으면 종료 코드 1)은 DD-22에 적은 대로 두었다. 디스크 가득 참 같은 실행 환경 문제와 같은 1로 묶는 편이 단순하다. 바꾸려면 DD-22를 먼저 고친다.
+  - 낮음 7: T-F08-06의 환경 변수 검사는 지금은 환경 변수를 읽는 코드가 없어 늘 통과한다. 회귀 방지용으로 둔다(변형 "manifest에 환경 변수 넣기"는 잡는다).
+
+### 알려진 문제
+
+- 기록은 flush만 하고 fsync는 하지 않는다. 프로세스가 죽는 경우는 막지만 전원 차단은 막지 못한다(설계 "위험·미결정").
+- 같은 명령을 1초 안에 두 번 실행하면 두 번째는 종료 코드 2다(run_id가 초 단위, DD-22의 의도). 연달아 돌리려면 `--out`을 다르게 준다.
+- 관측을 기록하면 140 Tick 에피소드 하나가 약 690KiB다. F09 실험은 관측을 끄는 것이 기본이다(DD-20).
+- 정상 종료(`on_end`)에서 summary·manifest 쓰기가 실패하면 manifest는 `running`으로 남는다. events는 끝까지 있으므로 F10이 `running`인데 summary가 없는 기록을 "중단된 실행"으로 읽으면 된다(DD-23).
+- `--out`이 파일이거나 쓸 권한이 없으면 종료 코드 1이다(위 리뷰 낮음 6).
+- F07의 `policy_params` 오타 미검출, F06의 `make_policy()` `TypeError` 감싸기, `params` float 표현(F13에서 결정)은 그대로다.
+
+### 다음 후보
+
+- F09 지표와 반복 실험 (#10)과 F10 리플레이와 체크섬 검증 (#11). 둘 다 F08에만 의존하므로 이 PR이 develop에 머지되면 어느 쪽이든 시작할 수 있다. 번호 순서상 F09가 먼저다.
+  - F09: `summary.json`에 `metrics` 블록을 더할 때 `telemetry/schema.py`의 `completed_summary()`를 넓히고 `SCHEMA_VERSION`을 올릴지 정한다. 실험 디렉터리(`runs/exp_<name>_<시각>/episodes/<lineup_id>-r<rotation>-s<seed>/`)는 `RunRecorder(run_dir=...)`를 그대로 쓰면 된다(`make_run_id`는 단일 실행용). `git_revision()`은 프로세스당 한 번이라 에피소드마다 하위 프로세스가 늘지 않는다.
+  - F10: `tests/integration/test_recorder_determinism.py`의 `_spec()`·`_state()`가 기록에서 `WorldSpec`·`WorldState`를 다시 만드는 최소 형태다. F10의 `load_run()`은 여기에 DD-23 검사(키·int 타입 엄격 확인, `Rules`·`PublicRules`의 `from_dict()`)를 더하면 된다.

@@ -1,6 +1,6 @@
 # Multi-Agent Simulation Sandbox
 
-제한된 자원·부분 관측·시간 제약이 있는 2D 격자에서 여러 자율 Agent가 독립적으로 판단하게 하고, 그 결과를 재현 가능하게 기록·비교하는 AI 의사결정 실험용 샌드박스. **현재 Phase 1(결정론적 시뮬레이션 코어)을 마치고 F07(에피소드 Runner와 `run` 명령)까지 구현했다. 명령 하나로 정책 3개가 맞붙는 에피소드를 끝까지 돌리고 결과와 체크섬을 볼 수 있다. 실행 기록 저장은 F08에서 들어간다.**
+제한된 자원·부분 관측·시간 제약이 있는 2D 격자에서 여러 자율 Agent가 독립적으로 판단하게 하고, 그 결과를 재현 가능하게 기록·비교하는 AI 의사결정 실험용 샌드박스. **현재 Phase 1(결정론적 시뮬레이션 코어)을 마치고 F08(실행 기록)까지 구현했다. 명령 하나로 정책 3개가 맞붙는 에피소드를 끝까지 돌리고, 그 실행을 `runs/<run_id>/`에 기록한다. 기록만으로 엔진을 다시 돌리면 모든 Tick의 체크섬이 같게 나온다. `replay` 명령은 F10에서 들어간다.**
 
 ## 문제
 
@@ -61,6 +61,12 @@
   - `run` 명령은 시나리오·시드·정책 배치를 받아 에피소드를 끝까지 돌리고 Agent별 결과와 최종 체크섬을 출력한다. 정책 수·이름, 시드 형식·범위, 시나리오, 설정 오류는 원인 메시지와 함께 종료 코드 2, 실행 중 오류는 1이다.
   - 같은 시드·정책이면 Tick별 체크섬 열과 점수가 같다. `PYTHONHASHSEED`가 다른 하위 프로세스 두 개에서도 같다. 3 Agent·200 Tick headless 실행은 이 Mac에서 Random 약 21ms, Greedy 약 39ms(PLAN 목표 1초)다.
 
+- F08 실행 기록(`src/mas_sandbox/telemetry/`):
+  - 기록기는 Runner 리스너다. 실행 하나를 `runs/<UTC 시각>_<시나리오>_s<시드>/`에 파일 4개로 남긴다. `manifest.json`(설정 최종값, 맵 해시, 시드, 정책 id·버전·파라미터, 엔진 버전, git commit, Python 버전, 실행 상태), `initial_state.json`(격자·규칙·초기 상태와 체크섬), `events.jsonl`(Tick당 한 줄: Agent별 요청·제출·적용 행동, 결과, 전후 위치·에너지·인벤토리, 자원 변화, 그 Tick 뒤 상태와 체크섬, 선택적으로 관측), `summary.json`(종료 이유, Agent별 점수, 실패면 오류와 마지막 Tick).
+  - 매 Tick 한 줄을 쓰고 바로 flush해서, 프로세스가 죽어도 마지막으로 끝난 Tick까지 읽을 수 있다. manifest와 요약은 임시 파일에 쓴 뒤 통째로 바꿔 끼워 반쯤 쓴 파일이 보이지 않는다. 엔진 예외나 Ctrl-C로 끝난 실행은 `failed`로 남는다.
+  - 같은 시드로 두 번 기록하면 판단 시간(`latency_ns`)만 빼고 events가 바이트 단위로 같다(`PYTHONHASHSEED`가 달라도). 기록된 초기 상태에서 각 줄의 제출 행동으로 엔진을 다시 돌리면 모든 Tick의 체크섬이 같다. 30개 시드 × 정책 배치 3가지 = 90 에피소드를 기록하고 이렇게 다시 돌려 모두 일치했다.
+  - 같은 기록 디렉터리가 이미 있으면 덮어쓰지 않고 종료 코드 2다. manifest에는 인증정보나 환경 변수를 넣지 않는다(키 목록을 테스트로 고정).
+
 `replay`·`experiment` 명령은 실제 동작과 함께 F10·F09에서 추가한다. 기능별 진행 상황은 [docs/PROGRESS.md](docs/PROGRESS.md)에 기록한다.
 
 ### 설치
@@ -100,11 +106,30 @@ agent_02  greedy  EXHAUSTED          1      0
 agent_03  greedy  EXTRACTED          6     80
 종료 이유 ALL_INACTIVE · Tick 120/200
 최종 체크섬 5291da419172abc8ab78c37841339086b31d814dd7053117357feded9365d4e6
+기록 runs/20261216-030121_resource_race_s1000
 ```
 
-선택 옵션: `--config PATH`(설정 파일 직접 지정), `--max-ticks N`(최대 Tick 덮어쓰기), `--policy-seed N`(정책 난수 시드, 생략하면 `--seed`), `--headless`(PLAN 명령과의 호환용, 지금은 항상 headless). 탈출(EXTRACTED)한 Agent만 점수를 얻는다: 10 × 수집품 + 20.
+실행은 기본으로 `runs/<UTC 시각>_<시나리오>_s<시드>/`에 기록된다(F08). 위치는 `--out DIR`로 바꾸고, `--no-record`면 기록하지 않는다. `--no-record-observations`는 Agent 관측을 빼서 파일을 줄인다(위 실행은 관측 포함 약 600KiB, 관측 없이 약 230KiB).
 
-종료 코드는 `0` 성공, `1` 실행 중 실패, `2` 사용법·입력·설정 오류다.
+```text
+runs/20261216-030121_resource_race_s1000/
+  manifest.json        설정 최종값, 맵 해시, 시드, 정책 id·버전·파라미터, git commit, 실행 상태(running/completed/failed)
+  initial_state.json   격자(# 벽 . 빈 칸 E 탈출구), 규칙, 공개 규칙, 초기 상태와 체크섬
+  events.jsonl         Tick당 한 줄: Agent별 행동·결과·전후 상태, 자원 변화, Tick 뒤 상태와 체크섬, (선택) 관측
+  summary.json         종료 이유, Tick 수, 최종 체크섬, Agent별 점수·생존 Tick (실패면 오류와 마지막 Tick)
+```
+
+`events.jsonl`의 Agent 기록 하나(Tick 1의 agent_03):
+
+```json
+{"agent_id": "agent_03", "policy_id": "greedy", "requested_action": {"type": "MOVE", "direction": "E"}, "submitted_action": {"type": "MOVE", "direction": "E"}, "fallback": null, "applied_action": {"type": "MOVE", "direction": "E"}, "outcome": "SUCCESS", "position_before": [2, 17], "position_after": [3, 17], "energy_before": 100, "energy_after": 99, "inventory_before": 0, "inventory_after": 0, "status_after": "ACTIVE", "collected": null, "reason_summary": "rule3 LOOT (3,19) d=3", "metadata": {}, "latency_ns": 43084}
+```
+
+`requested_action`은 정책이 낸 행동(정책 오류면 `null`), `submitted_action`은 엔진에 넣은 행동(정책 오류면 WAIT), `applied_action`은 실제로 적용된 행동(충돌·벽 등으로 실패하면 WAIT)이다. 같은 디렉터리가 이미 있으면 덮어쓰지 않고 종료 코드 2로 끝난다. 시각이 초 단위라 같은 명령을 1초 안에 두 번 실행해도 그렇다.
+
+선택 옵션: `--config PATH`(설정 파일 직접 지정), `--max-ticks N`(최대 Tick 덮어쓰기), `--policy-seed N`(정책 난수 시드, 생략하면 `--seed`), `--headless`(PLAN 명령과의 호환용, 지금은 항상 headless), `--out DIR`·`--no-record`·`--no-record-observations`(기록, 위 설명). 탈출(EXTRACTED)한 Agent만 점수를 얻는다: 10 × 수집품 + 20.
+
+종료 코드는 `0` 성공, `1` 실행 중 실패, `2` 사용법·입력·설정 오류(기록 디렉터리 충돌 포함)다.
 
 ```text
 $ uv run python -m mas_sandbox run --scenario resource_race --seed 42 --policies greedy,greedy
@@ -211,7 +236,7 @@ uv run ruff format --check .
 uv run mypy src
 ```
 
-확인한 결과(2026-12-16, macOS, Python 3.12.14, uv 0.13.15): pytest 492 passed, Ruff·mypy(strict) 오류 없음. 같은 lock을 Python 3.14.7 임시 환경에 설치해도 492 passed였다. 시드 파생·난수·체크섬과 시드 42 초기 월드의 골든 값이 두 버전에서 같다는 뜻이다. 정책을 붙인 30개 에피소드의 행동·체크섬 다이제스트도 두 버전과 `PYTHONHASHSEED` 0·1·999·random에서 같았다. F00 시점에 저장소를 새 폴더에 clone해 위 설치 명령과 `uv run pytest`만으로 통과하는 것도 확인했다.
+확인한 결과(2026-12-16, macOS, Python 3.12.14, uv 0.13.15): pytest 532 passed, Ruff·mypy(strict) 오류 없음. 같은 lock을 Python 3.14.7 임시 환경에 설치해도 532 passed였다. 시드 파생·난수·체크섬과 시드 42 초기 월드의 골든 값이 두 버전에서 같다는 뜻이다. 정책을 붙인 30개 에피소드의 행동·체크섬 다이제스트도 두 버전과 `PYTHONHASHSEED` 0·1·999·random에서 같았다. F00 시점에 저장소를 새 폴더에 clone해 위 설치 명령과 `uv run pytest`만으로 통과하는 것도 확인했다.
 
 ## 배운 점·한계
 
@@ -231,6 +256,10 @@ F06에서 배운 점: 정책 격리를 "정책이 무엇을 import하는가"로�
 
 F07에서 배운 점: 정책 예외를 WAIT으로 바꾸는 fallback은 에피소드를 지키지만, 같은 장치가 테스트의 실패도 삼킨다. 가짜 정책의 `decide()` 안에 쓴 `assert`가 던진 `AssertionError`도 `Exception`이라 Runner가 POLICY_ERROR로 처리했고, "같은 Tick의 모든 관측은 같은 스냅샷" 테스트가 Agent 하나의 관측을 이전 Tick으로 바꾼 변형 코드로도 통과했다(독립 리뷰가 재현). 지금은 어긋남을 목록에 모아 실행이 끝난 뒤 단언하고, fallback이 하나도 없었는지도 함께 본다. 또 `PolicyDecision`이 만들 때 metadata를 검사해도 dict 자체는 가변이라 정책이 그 뒤에 float를 넣을 수 있었다. "생성 시 검사"는 불변 객체에서만 경계가 된다. 그래서 Runner가 기록할 때 다시 검사한다. 변형 테스트를 돌리다 `.pyc` 캐시가 크기가 같은 변형(`return 1`↔`return 2`)을 같은 초 안에 되돌린 원본으로 착각해, 원래 코드에서 테스트가 실패하는 일도 겪었다. 변형 테스트는 바이트코드를 쓰지 않고 돌린다. Runner·CLI 코드를 42가지로 일부러 틀리게 바꿔 보고 모두 테스트가 실패하는 것을 확인했다.
 
+F08에서 배운 점: "기록만으로 엔진을 다시 돌려 체크섬이 같다"는 테스트도 기록의 모든 필드를 검사하지는 않는다. 기록기가 `submitted_action`(낸 행동) 자리에 `applied_action`(적용된 행동)을 쓰게 바꿔도 그 테스트는 통과했다. 실패한 행동은 WAIT으로 적용되므로, 적용된 행동으로 다시 돌려도 결과 상태가 같기 때문이다. 리플레이 검증(F10)이 충돌 해소까지 확인하려면 낸 행동이 남아야 하므로, 일부러 맵 밖으로 나가려는 정책으로 두 필드가 갈리는 사례를 만들어 따로 검사한다. 또 실행 시작 실패(기록 디렉터리 충돌)와 실행 중 실패를 CLI가 다른 종료 코드로 알리려면 Runner가 둘을 나눠 부를 수 있어야 했다. 그래서 리스너 시작만 하는 `start()`를 더했다. 기록·CLI·Runner 코드를 37가지로 일부러 틀리게 바꿔 보았고, 36가지에서 테스트가 실패했다. 남은 하나는 동작이 같은 변형이다. 독립 리뷰가 찾은 두 문제도 고쳤다. 하나는 `start()`로 시작하면 리스너 안의 재진입이 막히지 않던 것이다. 다른 하나는 쓰기와 flush 사이에 Ctrl-C가 오거나 디스크가 차면 실패 기록의 events 줄 수가 `last_tick`과 어긋나던 것이다. 지금은 Tick마다 flush를 마친 위치를 기억해 두었다가 실패하면 그 위치까지로 자른다.
+
+한계: 기록은 flush만 하고 fsync는 하지 않아 전원 차단까지 막지는 않는다. 관측까지 기록하면 140 Tick 에피소드 하나가 약 690KiB라, 반복 실험(F09)은 관측을 끄고 기록한다. 기록을 읽고 검증하는 `replay` 명령은 아직 없다(F10).
+
 ## 관련 기술
 
-Python 3.12, 멀티 에이전트 시뮬레이션, 결정론적 시뮬레이션·재현성, BFS 경로 탐색·규칙 기반 Agent, Protocol 기반 플러그인 인터페이스, 옵저버(리스너) 패턴·장애 격리(fallback), argparse CLI 설계, 이산 시간(Tick) 상태 전이·동시 행동 해소, 부분 관측(POMDP), 이벤트 소싱·리플레이, 실험 설계(쌍 비교), pytest·mypy·Ruff, uv, Pygame(예정), LLM Agent·강화학습(예정)
+Python 3.12, 멀티 에이전트 시뮬레이션, 결정론적 시뮬레이션·재현성, BFS 경로 탐색·규칙 기반 Agent, Protocol 기반 플러그인 인터페이스, 옵저버(리스너) 패턴·장애 격리(fallback), argparse CLI 설계, 이산 시간(Tick) 상태 전이·동시 행동 해소, 부분 관측(POMDP), 이벤트 소싱·리플레이, JSONL 이벤트 로그·원자적 파일 교체(`os.replace`)·실행 메타데이터(manifest), 실험 설계(쌍 비교), pytest·mypy·Ruff, uv, Pygame(예정), LLM Agent·강화학습(예정)
