@@ -1,0 +1,30 @@
+# ADV-02 open 설정 (F02, PLAN §6.1). 키와 허용 범위는 docs/design/F02-scenario-world.md "설정 키".
+# 우선순위: 코드 기본값 < 이 파일 < CLI·실험의 덮어쓰기. 아래 값은 코드 기본값과 같다.
+
+[scenario]
+name = "resource_race"
+map = "maps/resource_race_open.txt"  # 이 파일 기준 상대 경로
+agents = 3                         # 1 ≤ n ≤ 맵의 시작 표식 수
+max_ticks = 200                    # 1~10000
+
+[energy]
+initial = 100                      # 1 ≤ initial ≤ max
+max = 100                          # ≤ 10000
+per_tick = 1                       # 행동마다 소모 (≥ 1)
+supply_gain = 20                   # SUPPLY 수집 시 회복 (≥ 1)
+
+[vision]
+radius = 3                         # 맨해튼 거리, 1~20
+
+[resources]
+supply_cells = 8                   # SUPPLY를 놓을 칸 수 (DD-15)
+supply_stack = 1                   # 칸마다 수량
+loot_cells = 12
+loot_stack = 1
+
+[exits]
+count = 1                          # 탈출구 후보 중 시드로 고를 개수 (DD-17)
+
+[score]
+loot = 10                          # 탈출 시 확정 수집품 1개당 점수
+extraction = 20                    # 탈출 성공 점수

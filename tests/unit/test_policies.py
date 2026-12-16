@@ -548,7 +548,13 @@ def test_greedy_is_deterministic_per_seed_and_reset_replays() -> None:
 
 
 def test_registry_lists_policies() -> None:
-    assert available_policies() == ("greedy", "random")
+    assert available_policies() == (
+        "frontier_greedy",
+        "frontier_memory_greedy",
+        "greedy",
+        "memory_greedy",
+        "random",
+    )
     assert policy_param_names("random") == ()
     assert policy_param_names("greedy") == ("low_energy", "return_loot", "critical_energy")
 
@@ -580,7 +586,7 @@ def test_unknown_policy_lists_available() -> None:
     with pytest.raises(PolicyConfigError, match="planner") as excinfo:
         make_policy("planner")
 
-    assert "greedy, random" in str(excinfo.value)
+    assert ", ".join(available_policies()) in str(excinfo.value)
     assert isinstance(excinfo.value, ValueError)  # CLI(F07)가 종료 코드 2로 바꾼다
 
 
@@ -602,3 +608,32 @@ def test_unknown_policy_lists_available() -> None:
 def test_bad_params_raise(policy_id: str, params: dict[str, object], message: str) -> None:
     with pytest.raises(PolicyConfigError, match=message):
         make_policy(policy_id, params)
+
+
+@pytest.mark.parametrize("name", ["memory_greedy", "frontier_memory_greedy"])
+def test_exit_memory_only_after_sighting_and_before_reset(name: str) -> None:
+    policy = make_policy(name)
+    rows = ["X........."]
+    far = observe(me_at(5, 0, inventory=3), {P(6, 0): LOOT}, rows)
+    policy.reset(agent_id="me", seed=13)
+    assert policy.decide(far).action == Action.move(E)
+    policy.decide(observe(me_at(2, 0), rows=rows))
+    assert policy.decide(far).action == Action.move(W)
+    blocked = observe(me_at(5, 0, inventory=3), {P(6, 0): LOOT}, rows, others=[P(4, 0)])
+    assert policy.decide(blocked).action == Action.move(E)
+    policy.reset(agent_id="me", seed=13)
+    assert policy.decide(far).action == Action.move(E)
+
+
+def test_frontier_forgets_exit_identity_and_avoids_occupied_path() -> None:
+    policy = make_policy("frontier_greedy")
+    policy.reset(agent_id="me", seed=13)
+    rows = ["X........."]
+    policy.decide(observe(me_at(2, 0), rows=rows))
+    far = observe(me_at(5, 0, inventory=3), {P(6, 0): LOOT}, rows)
+    assert policy.decide(far).action == Action.move(E)
+    assert policy.decide(observe(me_at(5, 0), rows=rows)).action == Action.move(E)
+    blocked = observe(me_at(5, 0), rows=rows, others=[P(6, 0)])
+    assert policy.decide(blocked).action == Action.move(W)
+    policy.reset(agent_id="me", seed=13)
+    assert policy.decide(observe(me_at(5, 0), rows=rows)).action == Action.move(W)

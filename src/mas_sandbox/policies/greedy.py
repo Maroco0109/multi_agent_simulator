@@ -20,10 +20,10 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Final
+from typing import ClassVar, Final
 
 from mas_sandbox.core.actions import Action, ActionType
-from mas_sandbox.core.models import Direction, Position, ResourceType, TileType
+from mas_sandbox.core.models import Direction, Position, ResourceType, TileType, yx_key
 from mas_sandbox.core.observation import Observation
 from mas_sandbox.core.rng import DeterministicRng
 from mas_sandbox.policies.base import MetadataValue, PolicyDecision, PolicyNotResetError
@@ -50,7 +50,9 @@ def _direction_to(here: Position, step: Position) -> Direction:
 class GreedyPolicy:
     """설명 가능한 기준선. 임계값 세 개가 파라미터이고 manifest에 기록된다(DD-25)."""
 
-    policy_id: Final = "greedy"
+    policy_id: ClassVar[str] = "greedy"
+    remember_exits: ClassVar[bool] = False
+    explore: ClassVar[bool] = False
     version: Final = "1"
 
     def __init__(
@@ -60,6 +62,9 @@ class GreedyPolicy:
         self._return_loot = _check_threshold("return_loot", return_loot)
         self._critical_energy = _check_threshold("critical_energy", critical_energy)
         self._rng: DeterministicRng | None = None
+        self._exits: set[Position] = set()
+        self._seen: set[Position] = set()
+        self._floor: set[Position] = set()
 
     @property
     def params(self) -> Mapping[str, MetadataValue]:
@@ -71,6 +76,9 @@ class GreedyPolicy:
 
     def reset(self, *, agent_id: str, seed: int) -> None:
         self._rng = DeterministicRng(seed)
+        self._exits.clear()
+        self._seen.clear()
+        self._floor.clear()
 
     def decide(self, observation: Observation) -> PolicyDecision:
         if self._rng is None:
@@ -92,6 +100,17 @@ class GreedyPolicy:
         loots = [r.position for r in observation.visible_resources if r.type is ResourceType.LOOT]
         exits = [t.position for t in observation.visible_tiles if t.tile is TileType.EXIT]
 
+        if self.remember_exits:
+            self._exits.update(exits)
+        if self.explore:
+            # 과거 지도에는 출구와 일반 바닥을 구분하지 않는다.
+            for tile in observation.visible_tiles:
+                self._seen.add(tile.position)
+                if tile.tile in PASSABLE_TILES:
+                    self._floor.add(tile.position)
+                else:
+                    self._floor.discard(tile.position)
+
         target: Position | None = None
         rule, kind = 0, ""
         # 에너지가 가득이면 SUPPLY 수집은 SUPPLY_FULL이다(DD-05). low_energy를 max_energy 이상으로
@@ -102,11 +121,34 @@ class GreedyPolicy:
             me.inventory >= self._return_loot or me.energy <= self._critical_energy
         ):
             target, rule, kind = tree.nearest(exits), 2, "EXIT"
+            if not exits and self._exits:
+                # 현재 관측 안의 경로만 사용한다. 가까워질 수 없으면 기존 규칙으로 복귀.
+                def distance(p: Position) -> int:
+                    return min(abs(p.x - q.x) + abs(p.y - q.y) for q in self._exits)
+
+                waypoint = min(
+                    tree.distance, key=lambda p: (distance(p), tree.distance[p], yx_key(p))
+                )
+                if distance(waypoint) < distance(here):
+                    target, kind = waypoint, "REMEMBERED_EXIT"
         if target is None:
             target, rule, kind = tree.nearest(loots), 3, "LOOT"
 
         if target is None:
-            return self._wander(observation, self._rng)
+            if self.explore:
+                tree = bfs_tree((self._floor - occupied).__contains__, here)
+                frontier = [
+                    p
+                    for p in tree.distance
+                    if p != here
+                    and any(
+                        observation.in_bounds(q := p.moved(d)) and q not in self._seen
+                        for d in Direction
+                    )
+                ]
+                target, rule, kind = tree.nearest(frontier), 5, "FRONTIER"
+            if target is None:
+                return self._wander(observation, self._rng)
 
         reason = f"rule{rule} {kind} ({target.x},{target.y}) d={tree.distance[target]}"
         if target == here:
@@ -124,3 +166,18 @@ class GreedyPolicy:
         action = rng.choice(moves)
         assert action.direction is not None
         return PolicyDecision(action, f"rule5 MOVE {action.direction.name} (no target)")
+
+
+class MemoryGreedy(GreedyPolicy):
+    policy_id = "memory_greedy"
+    remember_exits = True
+
+
+class FrontierGreedy(GreedyPolicy):
+    policy_id = "frontier_greedy"
+    explore = True
+
+
+class FrontierMemoryGreedy(FrontierGreedy):
+    policy_id = "frontier_memory_greedy"
+    remember_exits = True
