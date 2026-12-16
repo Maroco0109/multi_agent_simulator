@@ -660,7 +660,7 @@ episodes.csv·paired.csv 바이트 동일, agents.csv(latency 열 제외)·summa
 
 ## 2026-12-16 F10 리플레이와 체크섬 검증
 
-이슈 #11 · PR (이 PR) · 브랜치 `feature/13_replay-verify` · 설계 `docs/design/F10-replay.md`, DD-02·10·21·23
+이슈 #11 · PR #40 · 브랜치 `feature/13_replay-verify` · 설계 `docs/design/F10-replay.md`, DD-02·10·21·23
 
 ### 바뀐 구조
 
