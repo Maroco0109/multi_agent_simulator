@@ -3,6 +3,7 @@
 월드 상태로 하는 정적 실패 판정(T-F03-02)은 `test_resolver.py`에 있다.
 """
 
+import json
 from collections.abc import Mapping
 
 import pytest
@@ -37,6 +38,12 @@ def test_action_round_trip(data: dict[str, str]) -> None:
 
     assert action.to_dict() == data
     assert Action.from_dict(action.to_dict()) == action
+
+
+def test_all_candidates_round_trip_through_json() -> None:
+    """T-F03-01: 후보 7개 모두 `to_dict` → JSON 문자열 → `from_dict` 왕복이 같은 행동이다."""
+    for action in CANDIDATE_ACTIONS:
+        assert Action.from_dict(json.loads(json.dumps(action.to_dict()))) == action
 
 
 def test_move_east_parses_to_direction() -> None:
@@ -77,6 +84,14 @@ def test_action_parse_rejects_non_mapping_or_non_str_key(data: object) -> None:
     """LLM 응답처럼 매핑이 아닌 값이나 str이 아닌 키도 `ActionParseError`다."""
     with pytest.raises(ActionParseError):
         Action.from_dict(data)  # type: ignore[arg-type]
+
+
+def test_action_parse_error_message_is_bounded() -> None:
+    """긴 값(예: LLM이 낸 긴 문자열)이 와도 오류 메시지가 짧게 줄어든다."""
+    with pytest.raises(ActionParseError) as excinfo:
+        Action.from_dict({"type": "X" * 100_000})
+
+    assert len(str(excinfo.value)) < 200
 
 
 def test_action_parse_error_is_value_error() -> None:

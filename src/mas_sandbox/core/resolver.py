@@ -92,6 +92,9 @@ def resolve(
     Agent도 제자리를 점유한다. "ACTIVE Agent 전원이 정확히 한 번" 계약(DD-08)은 엔진 `step()`이
     검사한다. 결과는 agent_id 순 dict이고, `actions`의 삽입 순서는 결과에 닿지 않는다.
     """
+    # 문자열 하나가 들어오면 글자 단위 id가 되므로 먼저 막는다(WorldSpec.agent_ids와 같은 규칙).
+    if isinstance(priority, str):
+        raise TypeError(f"priority는 agent_id의 시퀀스여야 한다: {priority!r}")
     active = set(state.active_ids())
     ordered_ids = sorted(actions)
     for agent_id in ordered_ids:

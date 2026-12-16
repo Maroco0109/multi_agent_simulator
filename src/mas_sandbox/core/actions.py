@@ -9,10 +9,11 @@
 
 from __future__ import annotations
 
+import reprlib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
-from typing import Protocol
+from typing import Protocol, final
 
 from mas_sandbox.core.models import Direction, Position, Resource, ResourceType, TileType
 
@@ -28,14 +29,24 @@ class ActionParseError(ValueError):
     """`Action.from_dict()`가 받은 값이 행동 형식에 맞지 않는다."""
 
 
-_TYPES_BY_NAME = {t.value: t for t in ActionType}
+_TYPES_BY_NAME = {t.name: t for t in ActionType}
 _DIRECTIONS_BY_NAME = {d.name: d for d in Direction}
 _ALLOWED_KEYS = frozenset({"type", "direction"})
 
 
+def _short(value: object) -> str:
+    """오류 메시지용 repr. 긴 LLM 응답이 메시지·기록을 부풀리지 않게 길이를 줄인다."""
+    return reprlib.repr(value)
+
+
+@final
 @dataclass(frozen=True)
 class Action:
-    """Agent가 한 Tick에 내는 행동. MOVE만 direction을 가진다."""
+    """Agent가 한 Tick에 내는 행동. MOVE만 direction을 가진다.
+
+    `@final`: 하위 클래스 인스턴스는 같은 행동이어도 `==`가 False가 되어(dataclass `__eq__`는
+    클래스까지 비교) legal_actions 비교와 기록이 어긋난다.
+    """
 
     type: ActionType
     direction: Direction | None = None
@@ -48,7 +59,7 @@ class Action:
         if self.type is ActionType.MOVE and self.direction is None:
             raise ValueError("MOVE에는 direction이 필요하다")
         if self.type is not ActionType.MOVE and self.direction is not None:
-            raise ValueError(f"{self.type.value}에는 direction을 줄 수 없다")
+            raise ValueError(f"{self.type.name}에는 direction을 줄 수 없다")
 
     @classmethod
     def move(cls, direction: Direction) -> Action:
@@ -67,8 +78,8 @@ class Action:
         return cls(ActionType.EXTRACT)
 
     def to_dict(self) -> dict[str, str]:
-        """`{"type": "MOVE", "direction": "E"}` 또는 `{"type": "WAIT"}`. 방향은 이름으로 쓴다."""
-        data = {"type": self.type.value}
+        """`{"type": "MOVE", "direction": "E"}` 또는 `{"type": "WAIT"}`. Enum은 이름(DD-13)."""
+        data = {"type": self.type.name}
         if self.direction is not None:
             data["direction"] = self.direction.name
         return data
@@ -77,16 +88,16 @@ class Action:
     def from_dict(cls, data: Mapping[str, object]) -> Action:
         """`to_dict()`의 역. 형식이 조금이라도 다르면 `ActionParseError`."""
         if not isinstance(data, Mapping):
-            raise ActionParseError(f"행동은 객체(매핑)여야 한다: {data!r}")
+            raise ActionParseError(f"행동은 객체(매핑)여야 한다: {type(data).__name__}")
         for key in data:
             if not isinstance(key, str) or key not in _ALLOWED_KEYS:
-                raise ActionParseError(f"알 수 없는 키: {key!r} (허용: type, direction)")
+                raise ActionParseError(f"알 수 없는 키: {_short(key)} (허용: type, direction)")
         if "type" not in data:
             raise ActionParseError("type 키가 없다")
         type_name = data["type"]
         if not isinstance(type_name, str) or type_name not in _TYPES_BY_NAME:
             raise ActionParseError(
-                f"알 수 없는 행동 타입: {type_name!r} (허용: {', '.join(_TYPES_BY_NAME)})"
+                f"알 수 없는 행동 타입: {_short(type_name)} (허용: {', '.join(_TYPES_BY_NAME)})"
             )
         action_type = _TYPES_BY_NAME[type_name]
         if action_type is not ActionType.MOVE:
@@ -97,9 +108,7 @@ class Action:
             raise ActionParseError("MOVE에는 direction이 필요하다")
         direction_name = data["direction"]
         if not isinstance(direction_name, str) or direction_name not in _DIRECTIONS_BY_NAME:
-            raise ActionParseError(
-                f"알 수 없는 방향: {direction_name!r} (허용: {', '.join(_DIRECTIONS_BY_NAME)})"
-            )
+            raise ActionParseError(f"알 수 없는 방향: {_short(direction_name)} (허용: N, E, S, W)")
         return cls(action_type, _DIRECTIONS_BY_NAME[direction_name])
 
 
@@ -137,7 +146,11 @@ class LocalView(Protocol):
     def in_bounds(self, p: Position) -> bool: ...
 
     def tile_at(self, p: Position) -> TileType:
-        """`p`의 타일. 관측 뷰는 보이지 않는 칸이면 `KeyError`를 낸다."""
+        """`p`의 타일. 관측 뷰는 보이지 않는 칸이면 `KeyError`를 낸다.
+
+        맵 밖 `p`로는 부르지 않는다(호출자가 `in_bounds()`를 먼저 본다). 맵 밖에서의 동작은
+        구현마다 다를 수 있다(`WorldView`는 `IndexError`).
+        """
         ...
 
     def resource_at(self, p: Position) -> Resource | None: ...

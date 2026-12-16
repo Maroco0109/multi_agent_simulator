@@ -401,6 +401,14 @@ def test_resolve_rejects_non_action() -> None:
         resolve(spec, state, {"a": {"type": "WAIT"}}, priority=("a",))  # type: ignore[dict-item]
 
 
+def test_resolve_rejects_string_priority() -> None:
+    """문자열 하나를 priority로 주면 글자 단위 id가 되므로 `TypeError`다."""
+    spec, state = world([agent("a", 1, 2), agent("b", 3, 2)])
+
+    with pytest.raises(TypeError):
+        resolve(spec, state, {"a": Action.move(E), "b": Action.move(W)}, priority="ba")
+
+
 def test_resolve_empty_actions() -> None:
     spec, state = world([agent("a", 0, 0)])
 
@@ -459,13 +467,41 @@ def random_case(
     return spec, state, actions, priority
 
 
+def expected_failure(
+    spec: WorldSpec, state: WorldState, agent_id: str, action: Action
+) -> Outcome | None:
+    """`precondition_failure`를 쓰지 않고 상태에서 직접 계산한 정적 실패(T-F03-07의 독립 기준)."""
+    me = state.agent(agent_id)
+    here = me.position
+    if action.direction is not None:
+        target = here.moved(action.direction)
+        if not (0 <= target.x < spec.grid.width and 0 <= target.y < spec.grid.height):
+            return Outcome.OUT_OF_BOUNDS
+        if spec.grid.tiles[target.y][target.x] is TileType.WALL:
+            return Outcome.BLOCKED_WALL
+        others = [a for a in state.agents if a.agent_id != agent_id]
+        if any(a.position == target and a.status is AgentStatus.ACTIVE for a in others):
+            return Outcome.BLOCKED_OCCUPIED
+        return None
+    if action == Action.collect():
+        if here not in state.resources:
+            return Outcome.NO_RESOURCE
+        is_supply = state.resources[here].type is ResourceType.SUPPLY
+        return Outcome.SUPPLY_FULL if is_supply and me.energy == 100 else None
+    if action == Action.extract():
+        return None if spec.grid.tiles[here.y][here.x] is TileType.EXIT else Outcome.NOT_ON_EXIT
+    return None
+
+
 def test_random_resolution_properties() -> None:
     """T-F03-07: 무작위 5×5 상태·행동 500개에서 충돌 해소의 성질을 확인한다.
 
     - 성공한 이동의 목적지는 서로 다르다.
     - 성공한 이동은 벽·맵 밖·Tick 시작 시 다른 ACTIVE Agent가 있던 칸으로 가지 않는다.
-    - Invalid Outcome은 `precondition_failure` 결과와 같고, COLLISION_LOST는 같은 칸을 노린
-      priority 더 높은 성공자가 있을 때만 나온다. applied는 성공이면 제출 행동, 아니면 WAIT.
+    - Invalid Outcome은 상태에서 직접 계산한 실패 이유(`expected_failure`)와 같고, SUCCESS·
+      COLLISION_LOST는 정적 실패가 없을 때만 나온다. 성공한 COLLECT는 자원 위, EXTRACT는
+      탈출구 위다. COLLISION_LOST는 같은 칸을 노린 priority 더 높은 성공자가 있을 때만 나온다.
+    - applied는 성공이면 제출 행동, 아니면 WAIT.
     """
     rng = DeterministicRng(20261216)
     seen: Counter[Outcome] = Counter()
@@ -487,18 +523,24 @@ def test_random_resolution_properties() -> None:
             seen[r.outcome] += 1
             assert r.submitted == actions[agent_id]
             assert r.applied == (r.submitted if r.outcome is Outcome.SUCCESS else WAIT)
-            failure = precondition(WorldView(spec, state, agent_id), r.submitted)
+            failure = expected_failure(spec, state, agent_id, r.submitted)
             if r.outcome in (Outcome.SUCCESS, Outcome.COLLISION_LOST):
                 assert failure is None
             else:
                 assert r.outcome is failure
-            if r.outcome is Outcome.SUCCESS and agent_id in targets:
+            if r.outcome is not Outcome.SUCCESS:
+                continue
+            if agent_id in targets:
                 target = targets[agent_id]
                 assert target not in winners, "성공한 이동의 목적지가 겹친다"
                 winners[target] = agent_id
                 assert spec.grid.in_bounds(target)
                 assert spec.grid.tile_at(target) is not TileType.WALL
                 assert target not in active_cells
+            elif r.submitted == Action.collect():
+                assert start[agent_id] in state.resources
+            elif r.submitted == Action.extract():
+                assert spec.grid.tile_at(start[agent_id]) is TileType.EXIT
 
         for agent_id, r in result.items():
             if r.outcome is Outcome.COLLISION_LOST:
