@@ -657,3 +657,87 @@ episodes.csv·paired.csv 바이트 동일, agents.csv(latency 열 제외)·summa
 
 - F10 리플레이와 체크섬 검증 (#11). F08에만 의존하고 이미 풀렸다. `load_run()`은 F08 "다음 후보"에 적은 대로 `test_recorder_determinism.py`의 `_spec()`·`_state()`에서 시작하고, `summary.json`의 `metrics`는 선택 키로 읽는다.
 - F12 E01 기준선 실험 (#13). F09에 의존하므로 이 PR이 develop에 머지되면 시작할 수 있다. `configs/experiments/baseline.toml`을 `e01_baseline.toml`로 옮기고 파일럿(시드 1000~1004)을 더하면 된다. F10이 먼저 머지되면 모든 에피소드를 `verify_run()`으로 검증한다.
+
+## 2026-12-16 F10 리플레이와 체크섬 검증
+
+이슈 #11 · PR (이 PR) · 브랜치 `feature/13_replay-verify` · 설계 `docs/design/F10-replay.md`, DD-02·10·21·23
+
+### 바뀐 구조
+
+- `src/mas_sandbox/telemetry/replay.py` 새 모듈: `load_run`(형식 검사, DD-23), `verify_run`(엔진 재실행 비교, DD-21), `iter_frames`·`observation_at`(재생 데이터), `RunLogError`, `RecordedRun`, `VerifyReport`, `ReplayFrame`. 설계 초안에 `RecordedRun.run_dir`·`public_rules`·`initial`·`states`, `VerifyReport.fields`, `ReplayFrame.observations`, `observation_at()`을 더했다.
+- `src/mas_sandbox/telemetry/schema.py`: 엔진이 정하는 Agent 필드를 `record_to_dict()`·`ENGINE_AGENT_KEYS`로 떼어 내고 `_resource_change`를 `resource_change_to_dict`로 공개했다. 기록기와 검증이 같은 함수로 형식을 만든다. `agent_to_dict`의 키 순서와 기록 바이트는 그대로다(T-F08-05 통과).
+- `src/mas_sandbox/cli.py`: `replay RUN_DIR [--allow-partial]`. 종료 코드 일치 0, 불일치 1, 읽기 오류 2. manifest `engine_version`이 현재와 다르면 stderr 경고 후 계속.
+- 테스트: `tests/unit/test_replay.py`(T-F10-01~08, 필드별 변조, 형식 오류 세부, 관측 재계산), `tests/integration/test_replay_runs.py`(시드 10개 × 배치 3가지, 실험 에피소드, 다른 `PYTHONHASHSEED` 프로세스의 CLI).
+- 문서: F10 설계에 구현된 인터페이스와 읽기·검증 규칙, DD-21·DD-23에 F10 구현 내용, F11 설계에 `observation_at`. PLAN §13 Phase 3 "기록 기반 리플레이 및 체크섬 검증", §14.2 "리플레이 최종 상태 및 Tick별 체크섬이 원본과 일치한다"·"손상되거나 버전이 다른 리플레이 파일을 명시적으로 처리한다"를 체크했다. §15 MVP "실행 결과 저장 및 리플레이 가능"은 화면 재생(F11)까지 포함하는 뜻으로 보고 두었다.
+
+### 결정과 이유
+
+- 읽기와 검증을 나눴다. `load_run`은 형식(키·타입, 표준 JSON, Tick 연속, summary와 줄 수의 일관성)만 보고 체크섬·`static_hash`는 계산하지 않는다. 엔진 규칙이 바뀌면 옛 기록의 검증은 실패해야 하지만 재생(DD-21 "보기")은 계속 되어야 하므로, 엔진 코드에 기대는 검사는 모두 `verify_run`에 둔다. 충돌 우선순위 규칙을 바꾼 테스트에서 검증은 Tick 1 `priority` 불일치, `iter_frames`는 141 프레임 그대로다.
+- 검증은 상태·체크섬(설계 2단계)에 더해 엔진이 정하는 필드 전부(충돌 우선순위, Agent별 적용 행동·결과·전후 값·수집, 자원 변화, 종료 여부·이유)를 비교한다. 상태만 보면 `outcome`만 바꾼 기록이나 실패한 행동(OUT_OF_BOUNDS)의 `submitted_action`을 WAIT으로 바꾼 기록을 놓친다(적용 결과가 같아 상태가 같다). 정책·Runner가 정하는 필드(`policy_id`, `requested_action`, `fallback`, `reason_summary`, `metadata`, `latency_ns`)는 엔진으로 다시 만들 수 없어 Tick 비교에 넣지 않는다.
+- 기록된 관측도 검증한다(리뷰 중간 2). 관측은 Tick 시작 상태의 순수 함수(DD-10)이고 F11이 기록된 관측을 그대로 보여 줄 것이라, 검증을 통과한 기록에서 변조된 관측이 화면에 나오면 안 된다. 관측을 기록한 140 Tick 실행 하나의 검증이 약 9ms에서 약 28ms(10회 중앙값)로 늘지만 실험은 관측을 기록하지 않는다.
+- 끝난 실행의 summary도 검증한다(리뷰 중간 3). F12 집계가 `summary.json`(Agent 점수와 `metrics`)을 읽으므로 Tick만 맞고 점수가 바뀐 기록이 "검증 통과"면 안 된다. 최종 상태로 Agent 결과를, events로 지표를 다시 계산해 비교하고, 모든 Tick이 맞았으므로 `first_mismatch`는 `None`, 필드는 `summary.agents`·`summary.metrics`처럼 쓴다. 점수 가중치는 `public_rules`에서 가져온다(엔진 쪽 기록이고 Runner가 같은 시나리오 값으로 만든다).
+- 비교는 JSON 값으로 하되 타입까지 같아야 한다. 파이썬에서는 `0 == 0.0 == False`라 `==`만 쓰면 `inventory_before: false`를 놓친다. 기록에만 있는 키(WAIT의 `direction` 등)도 불일치다.
+- 초기 상태는 Tick 0으로 따로 비교한다(`static_hash`, 정규화 상태, 체크섬). `first_mismatch == 0`이면 초기 상태부터 다르다는 뜻이고 `ticks_checked`는 일치를 확인한 Tick 수(불일치면 `first_mismatch - 1`)다.
+- 엔진이 기록된 행동을 받지 않으면(ACTIVE Agent 기록 누락 등 DD-08 위반) 예외 대신 그 Tick의 `agents` 불일치로 보고한다. 손상된 기록에 대해 `replay`가 traceback 없이 종료 코드 1로 끝나게 하려는 것이다.
+- "잘린 줄"은 줄바꿈 없이 끝난 마지막 조각이다. 기록기는 `줄 + "\n"`을 한 번에 쓰고 flush하므로, 쓰다 멈춘 줄에는 줄바꿈이 없다. 줄바꿈까지 쓴 줄이 깨졌으면 마지막 줄이라도 손상으로 본다(`--allow-partial`로도 넘어가지 않는다).
+- manifest가 `running`인 기록(줄은 완전하지만 끝맺지 못한 실행)도 중단된 실행으로 본다. F08 알려진 문제("summary·manifest 쓰기가 실패하면 `running`으로 남는다")의 처리다. `failed` 실행은 기록된 Tick이 모두 완전하므로 `--allow-partial` 없이 읽고 검증한다.
+- 파일 최상위의 모르는 키는 받고, 엔진 입력(`spec`·`rules`·`public_rules`·`state`)은 키가 정확히 같아야 한다. F09가 `summary.json`에 `metrics`를 버전을 올리지 않고 더했으므로 최상위는 열어 둔다. 엔진 입력의 모르는 키는 그 뜻을 버린 채 검증하게 되므로 막는다.
+- 표준 JSON만 받는다. 파이썬 `json`은 기본으로 `NaN`·`Infinity`를 받고 중복 키를 뒤 값으로 조용히 덮어쓰는데, 기록기는 둘 다 쓰지 않으므로 손상으로 본다.
+- 오류·불일치 메시지는 "필드: 기대, 실제" 형식으로 썼다. "{필드}는"처럼 조사를 붙이면 필드 이름에 따라 "값는", "type는"처럼 틀린다.
+- F09에서 넘어온 "float 허용 문서 타입" 문제: 읽는 쪽은 `Mapping[str, object]`로 두고 필요한 키만 좁혀 읽는다. 쓰는 쪽(`dumps_document`) 타입은 바꾸지 않았다.
+- 엔진 예외는 `ValueError`·`TypeError`(입력 계약 위반)만 불일치로 바꾸고 그 밖의 예외는 그대로 낸다(리뷰 낮음 6). 엔진 자체 버그가 "기록 불일치"로 가려지지 않게 하려는 것이다.
+
+### 실행 명령과 결과 (이 Mac, `UV_PYTHON_DOWNLOADS=never`, `.venv` = Python 3.12.14)
+
+```text
+uv run pytest                    → 727 passed (F09 602개에서 125개 늘었다)
+uv run ruff check .              → All checks passed!
+uv run ruff format --check .     → 59 files already formatted
+uv run mypy src                  → Success: no issues found in 28 source files
+uv run mypy --strict tests       → Success: no issues found in 31 source files
+
+# Python 버전 간 재현 확인(DD-11): 임시 venv에 PATH의 3.14.7로 같은 lock을 설치
+UV_PROJECT_ENVIRONMENT=<임시 폴더>/venv uv run --frozen --python "$(command -v python3)" pytest -q
+                                 → Python 3.14.7, 727 passed, uv.lock 변경 없음
+
+# 검증 예시 (README의 시드 1000 RGG 실행)
+uv run python -m mas_sandbox replay runs/<run_id>
+                                 → 종료 코드 0, "검증 통과 · 초기 상태와 Tick 120개 모두 기록과 같다", 최종 체크섬 5291da41…
+Tick 30 agent_02의 MOVE N(성공)을 WAIT으로 고친 기록
+                                 → 종료 코드 1, "첫 불일치 tick 30 · 다른 필드 state, checksum, agents · 일치한 Tick 29개"
+마지막 줄을 잘라 낸 기록         → 종료 코드 2 "중단된 실행, 마지막 정상 tick=139", --allow-partial이면 139 Tick 검증
+없는 디렉터리                    → 종료 코드 2
+
+# 30개 시드(1000~1029) × RRR·GGG·RGG = 90 에피소드를 기록하고 모두 검증
+관측 없이: 12,096 Tick, 불일치 0, 읽기+검증 1.36초
+관측 포함: 12,096 Tick, 불일치 0, 읽기+검증 3.39초(관측 재계산 비교 포함)
+기본 실험(baseline.toml, 150 에피소드)의 에피소드 디렉터리 전부 → 불일치 0
+```
+
+- 변형 테스트(리플레이·CLI·schema 코드를 일부러 틀리게 바꿔 테스트가 실패하는지 확인, 바이트코드 없이) 59가지가 모두 실패했다. 검증 쪽: `applied_action`으로 재실행, 초기 상태 비교 생략, 타입 무시 비교, checksum·priority·resource_changes·Agent 기록·관측 비교 생략, 정책 필드까지 비교, 기록에만 있는 키 무시, 목록 길이 무시, `ticks_checked = tick`, 엔진 예외를 잡지 않음, summary 검증 생략, 생존 Tick 시작값 1, 점수 가중치 뒤바꿈, 지표 비교 생략, 지표의 policy_id 비움, 지표 계산 예외 처리 없음, 관측 재계산 실패 처리 없음, 경로 키 이스케이프 생략. 읽기 쪽: Tick 연속·줄 schema_version·state.tick·초기 tick 0 검사 생략, 잘린 줄 무시, 줄바꿈 있는 깨진 마지막 줄을 잘림으로, running을 끝난 실행으로, partial 항상 거짓, ticks_run·last_tick·final_checksum·summary status 검사 생략, completed인데 summary 없음 허용, 종료 뒤 줄 허용, bool을 정수로, 모르는 키 허용, public_rules 일관성·중복 키·NaN·중복 자원 칸·Agent 구성·중복 agent 항목·submitted_action 형식·격자 범위 검사 생략, stat 오류를 그대로, 일반 파일 검사 생략(FIFO 테스트가 멈춰 시간 초과로 판정), 끝난 실행 뒤 조각 허용. 재생 쪽: 관측을 Tick 뒤 상태로, frame 0 생략, 관측 누락, `observation_at` 범위 검사 생략. CLI: 불일치를 0으로, 읽기 오류를 1로, 버전 경고 없음, `--allow-partial` 무시, 출력 이스케이프 생략, summary 불일치 문구. schema: 엔진 키 순서 바뀜.
+- 처음 44가지 중 2가지가 살아남아 테스트를 더했다: "기록에만 있는 키 무시"(처음 넣은 사례가 마침 MOVE라 값 차이로 잡혔을 뿐 여분 키를 시험하지 못했다. 방향이 없는 행동을 골라 `direction`을 붙이는 테스트로 바꿨다)와 "실패 실행의 `last_tick` 검사 생략". 리뷰 반영 뒤 더한 15가지 중 "summary 불일치 CLI 문구"가 살아남아 CLI 테스트를 더했다.
+
+- 독립 코드 리뷰(code-reviewer 에이전트, 의견만, 차단 0·중간 3·낮음 7)를 반영했다. 리뷰어는 develop의 기록기와 이 브랜치의 기록기가 시드 20개 × 관측 유무 5,880줄을 바이트까지 같게 쓰는 것, fallback 131건이 든 실행·실패 기록 3종·실험 에피소드에서 오탐이 없는 것, 4300자리 넘는 정수·깊은 중첩·디렉터리로 된 manifest가 모두 `RunLogError`로 끝나는 것을 확인했다.
+  - 중간 1: 부모 디렉터리 권한이 없거나 이름이 너무 길면 `Path.exists()`가 `OSError`를 그대로 내 CLI가 traceback과 종료 코드 1로 끝났다(리뷰어 재현). `stat`으로 바꾸고 "없음" 말고는 `RunLogError`로 만든다.
+  - 중간 2(기록된 관측 미검증), 중간 3(summary 미검증): 위 결정대로 둘 다 검증한다.
+  - 낮음 1: 기록의 키에 짝 없는 서로게이트가 있으면 `replay`가 출력에서 `UnicodeEncodeError`로 죽었다. 경로 키를 repr로 쓰고 CLI 출력을 이스케이프한다.
+  - 낮음 2: 끝난 실행 뒤에 붙은 조각을 "중단된 실행"으로 보고 `--allow-partial`로 summary 검사를 건너뛰었다. 줄 수가 이미 summary와 맞으면 손상으로 본다.
+  - 낮음 3: `events.jsonl`이 FIFO면 무한히 기다렸다. 읽기 전에 일반 파일인지 본다.
+  - 낮음 4: 격자 밖 좌표를 읽기에서 받아 `observation_at`이 문서에 없는 예외를 냈다. 좌표 범위를 읽을 때 본다. 모르는 agent_id의 `KeyError`는 `build_observation()`과 같은 동작이라 두었다.
+  - 낮음 6: 엔진 예외 범위를 `ValueError`·`TypeError`로 좁혔다.
+  - 낮음 7(절차): 첫 커밋에 문서가 없다는 지적. 문서는 같은 PR의 다음 커밋으로 넣었다.
+  - 반영하지 않은 낮음 5: manifest의 시드·정책 배치·시나리오와 초기 상태의 연결은 보지 않는다. 확인하려면 manifest 설정과 맵 파일로 월드를 다시 만들어야 해 이번 범위를 넘는다. 점수 가중치는 summary 검증이 `public_rules`로 점수를 다시 계산하므로 `public_rules`를 바꾸면 잡힌다. 알려진 문제에 남긴다.
+
+### 알려진 문제
+
+- manifest(시드, 정책 배치, 시나리오 설정)를 바꿔도 검증은 통과한다(리뷰 낮음 5). manifest 설정과 맵 파일로 월드를 다시 만들어 `initial_state.json`과 비교하는 검사를 붙이면 막을 수 있다.
+- 검증은 기록이 엔진과 맞는지만 본다. 엔진으로 처음부터 다시 만든 기록(일관된 위조)은 막지 못한다.
+- 엔진 규칙이나 지표 정의(F09)를 바꾸면 옛 기록의 검증은 실패한다(재생은 스냅샷으로 계속 된다). 그런 PR에는 "이전 기록 검증 불가"를 적는다.
+- 이전 `schema_version` 변환기는 없다(설계의 범위 밖, 스키마가 처음 바뀔 때).
+- `RecordedRun`의 dict는 파일에서 읽은 그대로라 바꿀 수 있다(읽기 전용으로 감싸지 않았다).
+- F07의 `policy_params` 오타 미검출, F06의 `make_policy()` `TypeError` 감싸기, `params` float 표현(F13)은 그대로다.
+
+### 다음 후보
+
+- F11 관찰 Viewer (#12). F05·F10에 의존하고 둘 다 풀렸다(이 PR이 develop에 머지되면). `iter_frames()`가 Tick 0부터 상태·Agent 기록·기록된 관측을 주고, 관측이 없으면 `observation_at(run, tick, agent_id)`로 다시 계산한다. 직전 프레임에서 이미 비활성인 Agent는 `ValueError`이므로 관측 모드를 끄거나 마지막 관측을 보여 준다(F11 설계 4단계). Pygame 도입과 버전 고정은 F11에서 한다(DD-28).
+- F12 E01 기준선 실험 (#13). F09에 의존하고 이미 풀렸다. 모든 에피소드에 `verify_run()`을 돌린다(기본 실험 150 에피소드가 불일치 0인 것을 확인했다). F11과 서로 독립이라 어느 쪽이든 먼저 할 수 있다. 번호 순서상 F11이 먼저다.
