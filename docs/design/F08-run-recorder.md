@@ -63,7 +63,7 @@ F08 구현: 실패한 실행의 요약은 `{schema_version, status: "failed", er
 - `observations`의 값은 F04 `Observation.to_dict()`이고 그 Tick을 ACTIVE로 시작한 Agent만 agent_id 순으로 담는다.
 - `manifest.json`과 `summary.json`은 임시 파일(`<이름>.tmp`)에 쓴 뒤 `os.replace`로 바꿔 끼운다. 종료할 때 events를 닫고 summary를 쓴 다음 manifest를 마지막에 바꾸므로, manifest status가 `completed`·`failed`면 나머지 파일도 끝난 상태다.
 - `created_at`은 `2026-12-16T03:04:05+00:00` 형식(초 단위)이고 CLI가 run_id를 만든 시각과 같다.
-- `git_commit`·`git_dirty`는 엔진 코드(`mas_sandbox` 패키지 위치)의 저장소에서 `git --no-optional-locks rev-parse HEAD`, `status --porcelain --untracked-files=no`로 얻는다. dirty는 추적 중인 파일의 변경만 본다. 프로세스에서 한 번만 묻는다(실험의 에피소드마다 하위 프로세스를 띄우지 않으려고).
+- `git_commit`·`git_dirty`는 엔진 코드(`mas_sandbox` 패키지 위치)의 저장소에서 `git --no-optional-locks rev-parse HEAD`, `status --porcelain`으로 얻는다. dirty는 추적 중인 파일의 변경과 추적하지 않는 새 파일을 모두 센다(무시된 `runs/`·`.venv/`는 git이 보이지 않는다). 커밋하지 않은 새 모듈로 실행한 기록이 깨끗하다고 남지 않게 하려는 것이다. 프로세스에서 한 번만 묻는다(실험의 에피소드마다 하위 프로세스를 띄우지 않으려고).
 
 ## 인수 테스트
 
@@ -109,9 +109,11 @@ def git_revision() -> tuple[str | None, bool | None]: ...           # (commit, d
 ```
 
 - `on_start`는 쓸 내용을 모두 계산한 뒤에 디렉터리를 만든다. 준비 중 예외로 빈 디렉터리가 남지 않는다. 디렉터리가 이미 있으면 `FileExistsError`이고, Runner 계약상 시작하지 못한 리스너는 `on_error`를 받지 않으므로 기존 내용은 그대로다.
+- `on_error`는 events를 `last_tick`까지로 잘라 낸 뒤 실패 기록을 쓴다. 그래서 실패 기록의 events 줄 수는 항상 `summary.last_tick`이다. 잘라야 하는 경우: 뒤 리스너가 같은 Tick의 `on_tick`에서 실패했을 때(기록기는 이미 그 줄을 썼고 Runner의 `last_tick`은 하나 작다), 쓰기와 flush 사이에 Ctrl-C가 왔을 때(버퍼의 줄이 닫을 때 디스크에 닿는다), 디스크가 차서 반쯤 쓴 줄이 남았을 때. 이를 위해 events는 바이너리로 열고 Tick마다 flush를 마친 바이트 수를 기억한다. 닫다가 난 예외는 삼키고 실패 기록을 먼저 남긴다. 정상 종료(`on_end`)에서는 반대로 닫기가 실패하면 `completed`로 표시하지 않고 예외를 낸다.
+- `on_start`가 디렉터리를 만든 뒤 파일 쓰기에서 실패하면 그 디렉터리를 지운다. `exist_ok=False`로 방금 만든 디렉터리라 다른 내용이 없고, 시작하지 못한 리스너는 `on_error`를 받지 않으므로 지우지 않으면 표시 없는 반쪽 기록이 남는다.
 - `on_error`는 시작하지 않았거나 이미 끝난 기록이면 아무것도 쓰지 않는다. `on_tick`·`on_end`를 시작 전이나 끝난 뒤에 부르면 `RuntimeError`다.
 - 기록기 하나는 실행 하나에만 쓴다(`on_start`를 두 번 부르면 `RuntimeError`).
-- CLI(`run`): `--out DIR`(기본 `runs`, 현재 디렉터리 기준), `--no-record`, `--record-observations/--no-record-observations`(기본 켜짐). 기록 위치는 정상 종료면 stdout 마지막 줄 `기록 <경로>`, 실행 실패면 stderr `실패 기록 <경로>`로 알린다. 입력 오류(정책 수 등)는 디렉터리를 만들기 전에 끝난다.
+- CLI(`run`): `--out DIR`(기본 `runs`, 현재 디렉터리 기준), `--no-record`, `--record-observations/--no-record-observations`(기본 켜짐). 기록 위치는 정상 종료면 stdout 마지막 줄 `기록 <경로>`, 실행 실패면 stderr `기록 <경로>`로 알린다(기록기 자신이 끝맺지 못했을 수도 있어 성공·실패는 manifest의 status로 본다). 입력 오류(정책 수 등)는 디렉터리를 만들기 전에 끝난다.
 
 ## 위험·미결정
 

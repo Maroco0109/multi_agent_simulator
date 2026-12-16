@@ -8,7 +8,10 @@
 - `on_tick`: `events.jsonl`에 한 줄을 쓰고 flush한다. 프로세스가 죽어도 마지막으로 끝난 Tick까지
   읽을 수 있다. fsync는 하지 않으므로 전원 차단까지 막지는 않는다.
 - `on_end`: `summary.json`을 쓰고 manifest를 `completed`로 바꾼다.
-- `on_error`: `summary.json`에 실패 정보를 쓰고 manifest를 `failed`로 바꾼다.
+- `on_error`: events를 `last_tick`까지로 자르고 `summary.json`에 실패 정보를 쓴 뒤 manifest를
+  `failed`로 바꾼다. 자르는 이유: 다른 리스너가 같은 Tick의 `on_tick`에서 실패했거나(이 기록기는
+  이미 그 줄을 썼다), 쓰기와 flush 사이에 Ctrl-C가 왔거나, 디스크가 차서 반쯤 쓴 줄이 남았을 수
+  있다. 실패 기록의 events 줄 수는 항상 `last_tick`이다.
 
 manifest·요약은 임시 파일에 쓴 뒤 `os.replace`로 바꿔 끼운다. 읽는 쪽은 언제 읽어도 완성된 파일을
 본다. manifest를 맨 마지막에 바꾸므로 status가 `completed`·`failed`면 나머지 파일도 끝난 상태다.
@@ -19,11 +22,12 @@ from __future__ import annotations
 import os
 import platform
 import re
+import shutil
 import subprocess
 from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path
-from typing import TextIO
+from typing import BinaryIO
 
 import mas_sandbox
 from mas_sandbox.core.canonical import JsonValue, static_hash
@@ -88,13 +92,14 @@ def _git(*args: str) -> str:
 def git_revision() -> tuple[str | None, bool | None]:
     """엔진 코드의 `(commit, dirty)`. git이 없거나 저장소가 아니면 `(None, None)`.
 
-    dirty는 추적 중인 파일의 변경만 본다(`git describe --dirty`와 같은 기준, 무시된 `runs/`와 추적
-    안 된 파일은 제외). 프로세스에서 한 번만 묻는다. 실행 중인 코드는 import한 시점의 것이고,
-    실험(F09)의 에피소드마다 하위 프로세스를 띄우지 않으려는 것이다.
+    dirty는 추적 중인 파일의 변경과 추적하지 않는 새 파일을 모두 센다(무시된 `runs/`·`.venv/` 등은
+    git이 보이지 않는다). 커밋하지 않은 새 모듈로 실행한 기록이 깨끗하다고 남지 않게 하려는 것이다.
+    프로세스에서 한 번만 묻는다. 실행 중인 코드는 import한 시점의 것이고, 실험(F09)의 에피소드마다
+    하위 프로세스를 띄우지 않으려는 것이다.
     """
     try:
         commit = _git("rev-parse", "HEAD").strip()
-        status = _git("status", "--porcelain", "--untracked-files=no")
+        status = _git("status", "--porcelain")
     except (OSError, subprocess.SubprocessError):
         return None, None
     if not _COMMIT.fullmatch(commit):
@@ -115,6 +120,10 @@ class RunRecorder:
     `created_at`을 주지 않으면 `on_start` 시각(UTC)을 쓴다. CLI는 run_id를 만든 시각을 넘겨 둘이
     같은 순간을 가리키게 한다. 에피소드가 끝나기 전에 Runner를 버리면 `close()`로 이벤트 파일을
     닫는다(manifest는 `running`으로 남는다).
+
+    `on_start`가 디렉터리를 만든 뒤 파일 쓰기에서 실패하면 그 디렉터리를 지우고 예외를 다시 낸다.
+    `exist_ok=False`로 방금 만든 디렉터리라 다른 내용이 없다. 시작하지 못한 리스너는 `on_error`를
+    받지 않으므로(F07 리스너 계약) 지우지 않으면 아무 표시 없는 반쪽 기록이 남는다.
     """
 
     def __init__(
@@ -125,7 +134,9 @@ class RunRecorder:
         self._created_at = None if created_at is None else _utc(created_at)
         self._manifest: dict[str, JsonValue] | None = None
         self._static_hash = ""
-        self._events: TextIO | None = None
+        self._events: BinaryIO | None = None
+        self._line_ends: list[int] = []
+        """`_line_ends[t - 1]`은 Tick `t`의 줄까지 쓰고 flush를 마친 events 파일의 바이트 수."""
         self._finished = False
 
     @property
@@ -177,9 +188,13 @@ class RunRecorder:
         initial = initial_state_to_dict(runner.spec, spec_hash, runner.state, runner.public_rules)
         # 이미 있으면 FileExistsError(DD-22). 부모(`--out`)는 없으면 만든다.
         self.run_dir.mkdir(parents=True, exist_ok=False)
-        _write_document(self.run_dir / MANIFEST, manifest)
-        _write_document(self.run_dir / INITIAL_STATE, initial)
-        self._events = (self.run_dir / EVENTS).open("x", encoding="ascii", newline="\n")
+        try:
+            _write_document(self.run_dir / MANIFEST, manifest)
+            _write_document(self.run_dir / INITIAL_STATE, initial)
+            self._events = (self.run_dir / EVENTS).open("xb")
+        except BaseException:
+            shutil.rmtree(self.run_dir, ignore_errors=True)
+            raise
         self._manifest = manifest
         self._static_hash = spec_hash
 
@@ -190,16 +205,28 @@ class RunRecorder:
         event = event_to_dict(
             frame, self._static_hash, record_observations=self.record_observations
         )
-        self._events.write(dumps_line(event) + "\n")
+        data = (dumps_line(event) + "\n").encode("ascii")
+        self._events.write(data)
         self._events.flush()
+        end = self._line_ends[-1] if self._line_ends else 0
+        self._line_ends.append(end + len(data))
 
     def on_end(self, result: EpisodeResult) -> None:
-        self._finish("completed", completed_summary(result), None)
+        self._begin_finish()
+        self.close()  # flush가 실패하면 events가 끝나지 않았으므로 completed로 표시하지 않는다.
+        self._write_ending("completed", completed_summary(result), None)
 
     def on_error(self, error: BaseException, last_tick: int) -> None:
         if self._manifest is None or self._finished:
             return  # 시작하지 못했거나 이미 끝난 기록은 건드리지 않는다.
-        self._finish("failed", failed_summary(error, last_tick), error_to_dict(error))
+        self._begin_finish()
+        try:
+            self.close()
+        except Exception:
+            pass  # 버퍼에 남은 내용은 아래에서 어차피 잘라 낸다. 실패 기록을 남기는 것이 먼저다.
+        kept = min(last_tick, len(self._line_ends))
+        os.truncate(self.run_dir / EVENTS, self._line_ends[kept - 1] if kept else 0)
+        self._write_ending("failed", failed_summary(error, last_tick), error_to_dict(error))
 
     def close(self) -> None:
         """이벤트 파일을 닫는다. 여러 번 불러도 된다."""
@@ -207,13 +234,15 @@ class RunRecorder:
         if events is not None:
             events.close()
 
-    def _finish(
-        self, status: str, summary: dict[str, JsonValue], error: dict[str, JsonValue] | None
-    ) -> None:
+    def _begin_finish(self) -> None:
         if self._manifest is None or self._finished:
             raise RuntimeError(f"시작하지 않았거나 이미 끝난 기록기다: {self.run_dir}")
         self._finished = True
-        self.close()
+
+    def _write_ending(
+        self, status: str, summary: dict[str, JsonValue], error: dict[str, JsonValue] | None
+    ) -> None:
+        assert self._manifest is not None  # _begin_finish가 확인했다.
         _write_document(self.run_dir / SUMMARY, summary)
         self._manifest = {**self._manifest, "status": status, "error": error}
         _write_document(self.run_dir / MANIFEST, self._manifest)

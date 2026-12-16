@@ -233,7 +233,8 @@ def _run(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         if run_dir is not None:
-            print(f"{PROG} run: 실패 기록 {run_dir}", file=sys.stderr)
+            # 기록기 자신이 끝맺지 못했을 수도 있어 상태는 manifest의 status로 본다.
+            print(f"{PROG} run: 기록 {run_dir}", file=sys.stderr)
         return 1
     print(_summary(config, runner, result))
     if run_dir is not None:

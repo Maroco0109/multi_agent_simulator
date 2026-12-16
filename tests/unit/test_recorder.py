@@ -8,7 +8,7 @@ import subprocess
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 import pytest
 
@@ -22,7 +22,7 @@ from mas_sandbox.core.engine import TickResult
 from mas_sandbox.core.models import Direction, WorldSpec, WorldState
 from mas_sandbox.core.observation import Observation
 from mas_sandbox.policies import GreedyPolicy, PolicyDecision, RandomPolicy
-from mas_sandbox.runner import EpisodeResult, EpisodeRunner
+from mas_sandbox.runner import EpisodeResult, EpisodeRunner, TickFrame
 from mas_sandbox.scenarios.config import ScenarioConfig, load_scenario_config
 from mas_sandbox.telemetry import SCHEMA_VERSION, RunRecorder, make_run_id
 
@@ -310,8 +310,118 @@ def test_failure_is_recorded(
     assert [e["tick"] for e in read_events(run_dir)] == [1, 2, 3, 4]
     captured = capsys.readouterr()
     assert "실행 중 오류 (tick 4): RuntimeError: boom" in captured.err
-    assert f"실패 기록 {run_dir}" in captured.err
+    assert f"run: 기록 {run_dir}" in captured.err
     assert captured.out == ""
+
+
+class FailsOnTick:
+    """기록기 뒤에 붙어 `tick`번째 `on_tick`에서 실패하는 리스너."""
+
+    def __init__(self, tick: int) -> None:
+        self.tick = tick
+
+    def on_start(self, runner: EpisodeRunner) -> None:
+        pass
+
+    def on_tick(self, frame: TickFrame) -> None:
+        if frame.result.tick == self.tick:
+            raise RuntimeError("listener")
+
+    def on_end(self, result: EpisodeResult) -> None:
+        pass
+
+    def on_error(self, error: BaseException, last_tick: int) -> None:
+        pass
+
+
+def test_failed_record_keeps_exactly_last_tick_lines(
+    config: ScenarioConfig, tmp_path: Path
+) -> None:
+    """다른 리스너가 Tick 3의 `on_tick`에서 실패하면 기록기는 이미 3번째 줄을 썼지만 Runner의
+    `last_tick`은 2다. 실패 기록은 events를 `last_tick`까지로 잘라 summary와 맞춘다."""
+    recorder = RunRecorder(tmp_path / "run", record_observations=False)
+    runner = EpisodeRunner(config, 42, RGG, listeners=[recorder, FailsOnTick(3)])
+
+    with pytest.raises(RuntimeError, match="listener"):
+        runner.run()
+    assert [e["tick"] for e in read_events(tmp_path / "run")] == [1, 2]
+    assert read_json(tmp_path / "run" / "summary.json")["last_tick"] == 2
+
+
+class FlakyEvents:
+    """events 파일을 감싸 Tick 3의 줄에서 쓰기를 망가뜨린다.
+
+    - `interrupt-flush`: 쓰기는 버퍼에 들어갔는데 flush 전에 Ctrl-C가 온다.
+    - `partial-write`: 줄의 앞 절반만 디스크에 쓰고 디스크가 찬다.
+    - `disk-full`: flush가 실패하고 닫을 때도 실패한다(그래도 실패 기록은 남아야 한다).
+    """
+
+    def __init__(self, inner: BinaryIO, mode: str) -> None:
+        self.inner = inner
+        self.mode = mode
+        self.lines = 0
+
+    def write(self, data: bytes) -> int:
+        self.lines += 1
+        if self.lines == 3 and self.mode == "partial-write":
+            self.inner.write(data[: len(data) // 2])
+            self.inner.flush()
+            raise OSError(28, "No space left on device")
+        return self.inner.write(data)
+
+    def flush(self) -> None:
+        if self.lines == 3 and self.mode == "interrupt-flush":
+            self.mode = "done"
+            raise KeyboardInterrupt
+        if self.lines == 3 and self.mode == "disk-full":
+            raise OSError(28, "No space left on device")
+        self.inner.flush()
+
+    def close(self) -> None:
+        self.inner.close()  # 버퍼에 남은 Tick 3의 줄이 디스크에 닿는다
+        if self.mode == "disk-full":
+            raise OSError(28, "No space left on device")
+
+
+@pytest.mark.parametrize("mode", ["interrupt-flush", "partial-write", "disk-full"])
+def test_broken_line_is_not_left_in_failed_record(
+    config: ScenarioConfig, tmp_path: Path, mode: str
+) -> None:
+    """쓰다 만 Tick 3의 줄은 실패 기록에 남지 않는다: events 2줄, `last_tick` 2, 모든 줄이 JSON."""
+    recorder = RunRecorder(tmp_path / "run", record_observations=False)
+    runner = EpisodeRunner(config, 42, RGG, listeners=[recorder])
+    runner.start()
+    assert recorder._events is not None
+    recorder._events = FlakyEvents(recorder._events, mode)  # type: ignore[assignment]
+
+    with pytest.raises((KeyboardInterrupt, OSError)):
+        runner.run()
+    assert [e["tick"] for e in read_events(tmp_path / "run")] == [1, 2]
+    summary = read_json(tmp_path / "run" / "summary.json")
+    assert (summary["status"], summary["last_tick"]) == ("failed", 2)
+    assert read_json(tmp_path / "run" / "manifest.json")["status"] == "failed"
+
+
+def test_start_write_failure_removes_the_new_directory(
+    in_repo: None,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """디렉터리를 만든 뒤 시작 파일 쓰기가 실패하면 방금 만든 디렉터리를 지운다(반쪽 기록이 표시
+    없이 남지 않게). 입력 오류가 아니라 실행 환경 문제라 종료 코드 1이다."""
+    original = recorder_module._write_document
+
+    def failing(path: Path, document: object) -> None:
+        if path.name == "initial_state.json":
+            raise OSError(28, "No space left on device")
+        original(path, document)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(recorder_module, "_write_document", failing)
+
+    assert main([*RUN, "--out", str(tmp_path / "runs")]) == 1
+    assert list((tmp_path / "runs").iterdir()) == []
+    assert "기록 시작 중 오류: OSError" in capsys.readouterr().err
 
 
 def test_interrupted_run_is_recorded_as_failed(config: ScenarioConfig, tmp_path: Path) -> None:

@@ -138,7 +138,7 @@ class EpisodeRunner:
 
 ### 리스너 계약
 
-- `on_start(runner)`: 첫 `step()`이 Tick을 처리하기 전에 한 번. `run()` 없이 `step()`만 부르는 Viewer(F11)에서도 같다. F08에서 더한 `start()`를 먼저 부르면 그때 부르고, 첫 `step()`은 다시 부르지 않는다. 다시 불러도, 끝난 Runner에서 불러도 아무것도 하지 않고, 실패한 Runner에서 부르면 `RuntimeError`다. CLI는 이것으로 기록 디렉터리 충돌(종료 코드 2)을 Tick 진행 중 실패(1)와 가른다. 한 리스너의 `on_start`가 실패하면 앞서 시작한 리스너에만 `on_error(error, 0)`로 알리고 다시 던진다. 실패한 리스너 자신과 아직 시작하지 않은 리스너에는 알리지 않는다(시작하지 못한 기록기가 이미 있던 디렉터리에 실패 기록을 쓰지 않게, T-F08-03).
+- `on_start(runner)`: 첫 `step()`이 Tick을 처리하기 전에 한 번. `run()` 없이 `step()`만 부르는 Viewer(F11)에서도 같다. F08에서 더한 `start()`를 먼저 부르면 그때 부르고, 첫 `step()`은 다시 부르지 않는다. 다시 불러도, 끝난 Runner에서 불러도 아무것도 하지 않고, 실패한 Runner에서 부르면 `RuntimeError`다. `start()`로 시작해도 `on_start` 안에서 부른 `step()`은 `RuntimeError`다(F08 리뷰에서 재진입 가드가 빠진 것을 찾아 고쳤다). CLI는 이것으로 기록 디렉터리 충돌(종료 코드 2)을 Tick 진행 중 실패(1)와 가른다. 한 리스너의 `on_start`가 실패하면 앞서 시작한 리스너에만 `on_error(error, 0)`로 알리고 다시 던진다. 실패한 리스너 자신과 아직 시작하지 않은 리스너에는 알리지 않는다(시작하지 못한 기록기가 이미 있던 디렉터리에 실패 기록을 쓰지 않게, T-F08-03).
 - `on_tick(frame)`: Tick마다. 상태 갱신 전이라 `runner.state`는 아직 Tick 시작 상태다.
 - `on_end(result)`: 마지막 Tick의 `on_tick` 뒤에 한 번. 한 리스너가 실패해도 나머지 리스너의 `on_end`를 모두 부르고 첫 예외를 낸다(다른 실패는 note). `on_error`는 부르지 않는다(이미 `on_end`를 받은 리스너가 실패 알림을 또 받지 않게).
 - `on_error(error, last_tick)`: 관측 생성·엔진·`on_tick`에서 예외(`KeyboardInterrupt` 포함)가 나면 모든 리스너에 알린 뒤 다시 던진다. `last_tick`은 마지막으로 끝난 Tick(= `runner.state.tick`)이고, 실패한 Tick의 상태는 반영하지 않는다. 리스너 B의 `on_tick`이 실패하면 앞선 리스너 A는 이미 그 Tick을 받았으므로, A가 받은 마지막 Tick은 `last_tick + 1`일 수 있다. 한 리스너의 `on_error`가 예외를 내도 나머지 리스너에 알리고, 원래 예외에 note로 남긴다.

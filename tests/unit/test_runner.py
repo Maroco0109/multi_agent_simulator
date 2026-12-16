@@ -750,6 +750,24 @@ def test_start_calls_on_start_once_before_any_tick(tiny: ScenarioConfig) -> None
     assert listener.events[-1] == ("end", result.ticks_run)
 
 
+@pytest.mark.parametrize("entry", ["start", "step"])
+def test_step_inside_on_start_is_refused(tiny: ScenarioConfig, entry: str) -> None:
+    """`on_start` 안에서 `step()`을 부르면 `start()`로 시작했든 `step()`으로 시작했든
+    `RuntimeError`다. 막지 않으면 뒤 리스너가 `on_start`보다 `on_tick`을 먼저 받는다."""
+
+    class StepsOnStart(RecordingListener):
+        def on_start(self, runner: EpisodeRunner) -> None:
+            runner.step()
+
+    after = RecordingListener()
+    runner = EpisodeRunner(tiny, 1, RRR, listeners=[StepsOnStart(), after])
+
+    with pytest.raises(RuntimeError, match="다시 부를 수 없다"):
+        getattr(runner, entry)()
+    assert after.events == []
+    assert runner.state.tick == 0
+
+
 def test_failed_start_leaves_runner_failed(tiny: ScenarioConfig) -> None:
     class RefusesStart(RecordingListener):
         def on_start(self, runner: EpisodeRunner) -> None:

@@ -16,6 +16,7 @@
 리스너 호출 시점:
 - `on_start(runner)`: 첫 `step()`이 Tick을 처리하기 전에 한 번. `run()` 없이 `step()`만 부르는
   Viewer(F11)에서도 같다. `start()`를 먼저 부르면 그때 부르고 첫 `step()`은 다시 부르지 않는다.
+  어느 쪽으로 시작했든 `on_start` 안에서 부른 `step()`은 `RuntimeError`다.
   CLI는 `start()`를 따로 불러 기록 디렉터리 충돌(종료 코드 2)을 실행 실패(1)와 구분한다(F08).
   한 리스너의 `on_start`가 실패하면 앞서 시작한 리스너에만
   `on_error(error, 0)`로 알리고 다시 던진다. 실패한 리스너 자신에게는 알리지 않는다. 시작하지 못한
@@ -277,9 +278,17 @@ class EpisodeRunner:
         """
         if self._failed:
             raise RuntimeError("앞서 실패한 에피소드는 다시 시작할 수 없다")
-        if not self._started:
-            self._started = True
+        if self._started:
+            return
+        self._started = True
+        # `step()` 밖에서 불렸어도 `on_start` 안에서 부른 `step()`은 막는다(리스너 안의 재진입).
+        outer = not self._in_step
+        self._in_step = True
+        try:
             self._start_listeners()
+        finally:
+            if outer:
+                self._in_step = False
 
     def step(self) -> TickFrame:
         """Tick 하나를 진행한다.
