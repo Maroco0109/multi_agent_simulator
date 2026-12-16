@@ -614,7 +614,7 @@ flowchart LR
 - [x] RandomPolicy, GreedyPolicy, BFS
 - [x] 에피소드 Runner 및 정책 실패 fallback
 - [ ] `resource_race` 시나리오 점수 계산
-- [ ] JSONL 이벤트 및 JSON 요약 저장
+- [x] JSONL 이벤트 및 JSON 요약 저장
 - [ ] 기본 반복 실험 및 CSV 집계
 
 **완료 기준:** 단일 CLI 명령으로 3개 Agent가 200 Tick 이내 종료하며 기록이 저장된다. 지정한 30개 시드에서 예외 없이 실행되고, 동일 시드·결정론적 정책의 결과가 재현된다.

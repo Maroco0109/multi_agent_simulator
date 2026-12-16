@@ -1,6 +1,7 @@
 """명령행 인터페이스. 인자 해석과 출력만 맡고, 실제 처리는 각 모듈 함수에 둔다.
 
-종료 코드 규약(F00): 0 성공, 1 실행 중 실패, 2 사용법·입력·설정 오류.
+종료 코드 규약(F00): 0 성공, 1 실행 중 실패, 2 사용법·입력·설정 오류(기록 디렉터리 충돌 포함,
+DD-22).
 하위 명령 `replay`·`experiment`는 실제 동작과 함께 F10·F09에서 추가한다.
 """
 
@@ -10,6 +11,7 @@ import argparse
 import reprlib
 import sys
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 
 from mas_sandbox import __version__
@@ -17,13 +19,22 @@ from mas_sandbox.core.rng import SEED_LIMIT
 from mas_sandbox.policies import available_policies
 from mas_sandbox.runner import EpisodeResult, EpisodeRunner
 from mas_sandbox.scenarios.config import ConfigError, ScenarioConfig, load_scenario_config
+from mas_sandbox.telemetry import RunRecorder, make_run_id
 
 PROG = "mas_sandbox"
 CONFIG_DIR = Path("configs")
 """`--scenario ID`가 가리키는 `configs/<ID>.toml`의 디렉터리. 현재 디렉터리 기준이다."""
 
+DEFAULT_OUT = Path("runs")
+"""기록 디렉터리 `<DEFAULT_OUT>/<run_id>/`의 기본 부모. 현재 디렉터리 기준이다(PLAN §8.1)."""
+
 _MAX_DIGITS = len(str(SEED_LIMIT - 1))
 """받는 정수의 최대 자릿수(19). `int()`의 자릿수 제한(4300)에 닿기 전에 거절한다."""
+
+
+def _now() -> datetime:
+    """run_id와 manifest `created_at`의 시각. 테스트가 바꿔 끼워 같은 run_id를 만든다."""
+    return datetime.now(UTC)
 
 
 def _digits(text: str) -> int | None:
@@ -102,6 +113,20 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="화면 없이 실행한다. 관찰 Viewer(--view)가 생기기 전까지는 항상 headless다",
     )
+    run.add_argument(
+        "--out",
+        type=Path,
+        default=DEFAULT_OUT,
+        metavar="DIR",
+        help=f"실행 기록을 DIR/<run_id>/에 남긴다 (기본 {DEFAULT_OUT}, 이미 있으면 종료 코드 2)",
+    )
+    run.add_argument("--no-record", action="store_true", help="실행 기록을 남기지 않는다")
+    run.add_argument(
+        "--record-observations",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Tick마다 Agent가 받은 관측을 events.jsonl에 넣는다 (기본 켜짐)",
+    )
     return parser
 
 
@@ -128,7 +153,8 @@ def _lineup(text: str) -> tuple[str, ...]:
     return lineup
 
 
-def _load(args: argparse.Namespace) -> tuple[ScenarioConfig, EpisodeRunner]:
+def _load(args: argparse.Namespace) -> tuple[ScenarioConfig, EpisodeRunner, Path | None]:
+    """설정과 Runner를 만든다. 기록하면 기록 디렉터리 경로도 돌려준다(아직 만들지는 않는다)."""
     overrides = {} if args.max_ticks is None else {"scenario.max_ticks": args.max_ticks}
     config = load_scenario_config(_config_path(args.scenario, args.config), overrides)
     if args.config is not None and args.scenario is not None and args.scenario != config.name:
@@ -136,8 +162,22 @@ def _load(args: argparse.Namespace) -> tuple[ScenarioConfig, EpisodeRunner]:
             f"--scenario {args.scenario!r}와 {args.config}의 "
             f"scenario.name({config.name!r})이 다르다"
         )
-    runner = EpisodeRunner(config, args.seed, _lineup(args.policies), policy_seed=args.policy_seed)
-    return config, runner
+    run_dir: Path | None = None
+    listeners: list[RunRecorder] = []
+    if not args.no_record:
+        now = _now()
+        run_dir = args.out / make_run_id(config.name, args.seed, now)
+        listeners.append(
+            RunRecorder(run_dir, record_observations=args.record_observations, created_at=now)
+        )
+    runner = EpisodeRunner(
+        config,
+        args.seed,
+        _lineup(args.policies),
+        policy_seed=args.policy_seed,
+        listeners=listeners,
+    )
+    return config, runner, run_dir
 
 
 def _table(rows: Sequence[Sequence[str]], right: frozenset[int]) -> list[str]:
@@ -168,12 +208,21 @@ def _summary(config: ScenarioConfig, runner: EpisodeRunner, result: EpisodeResul
 
 def _run(args: argparse.Namespace) -> int:
     try:
-        config, runner = _load(args)
+        config, runner, run_dir = _load(args)
     except ValueError as err:  # ConfigError·PolicyConfigError·MapError, 정책 수·시드 범위
         print(f"{PROG} run: 오류: {err}", file=sys.stderr)
         return 2
     except Exception as err:  # 입력이 아니라 준비 코드(정책 생성자·reset 등)의 실패
         print(f"{PROG} run: 준비 중 오류: {type(err).__name__}: {err}", file=sys.stderr)
+        return 1
+    # 기록 시작(디렉터리 생성)을 Tick 진행과 따로 해서 충돌을 입력 오류로 가른다(DD-22).
+    try:
+        runner.start()
+    except FileExistsError:
+        print(f"{PROG} run: 오류: 기록 디렉터리가 이미 있다: {run_dir}", file=sys.stderr)
+        return 2
+    except Exception as err:
+        print(f"{PROG} run: 기록 시작 중 오류: {type(err).__name__}: {err}", file=sys.stderr)
         return 1
     try:
         result = runner.run()
@@ -183,8 +232,13 @@ def _run(args: argparse.Namespace) -> int:
             f"{PROG} run: 실행 중 오류 (tick {runner.state.tick}): {type(err).__name__}: {err}",
             file=sys.stderr,
         )
+        if run_dir is not None:
+            # 기록기 자신이 끝맺지 못했을 수도 있어 상태는 manifest의 status로 본다.
+            print(f"{PROG} run: 기록 {run_dir}", file=sys.stderr)
         return 1
     print(_summary(config, runner, result))
+    if run_dir is not None:
+        print(f"기록 {run_dir}")
     return 0
 
 
