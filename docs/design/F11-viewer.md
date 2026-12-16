@@ -41,35 +41,62 @@ Phase 3 · 의존: F07, F10 · PLAN §12.1, D05
 
 인수 테스트 전부, ruff, mypy 통과. 직접 창을 띄워 Play/Pause/Step/Speed/Reset/Agent 선택/관측 모드를 확인하고 PROGRESS.md에 적는다(무인 작업에서 창 확인을 못 했으면 그렇게 적는다). PLAN §13 Phase 3의 "Pygame 격자 렌더링…", "선택 Agent 정보, 이벤트 로그, 관측 범위 표시", "Play/Pause/Step/Speed/Reset 제어", §14.2 "Viewer와 Headless의 상태 전이 일치"를 체크한다. F12가 이미 머지돼 있으면 PLAN §17 MVP 완료 정의를 하나씩 점검해 PROGRESS.md에 적는다.
 
-## 인터페이스 (초안)
+## 인터페이스 (구현)
+
+`src/mas_sandbox/viewer/controller.py`(Pygame 없음)와 `pygame_viewer.py`. 초안에 `ViewFrame.termination_reason`·`visions`, `FrameSource.info`(`SourceInfo`), 렌더링용 관측 요약 `Vision`을 더했다. 세부 규칙(기록하지 않는 `run --view`, 관측 프레임 대응, 속도·따라잡기)은 DD-28.
 
 ```python
-class FrameSource(Protocol):
-    def current(self) -> ViewFrame: ...
-    def advance(self) -> ViewFrame | None: ...     # 끝이면 None
-    def reset(self) -> ViewFrame: ...
+SPEEDS = (1, 2, 5, 10, 30)          # Tick/초, 기본 5
+
+@dataclass(frozen=True)
+class Vision:                        # Tick `tick`에 결정하며 받은 관측의 요약
+    agent_id: str; tick: int; position: Position; energy: int; inventory: int
+    cells: frozenset[Position]; resources: Mapping[Position, Resource]
+    agents: Mapping[str, Position]; recorded: bool
 
 @dataclass(frozen=True)
 class ViewFrame:
     tick: int
     spec: WorldSpec
-    state: WorldState
-    records: tuple[Mapping[str, object], ...]
+    state: WorldState                # Tick `tick` 뒤 상태(0이면 초기 상태)
+    records: tuple[Mapping[str, object], ...]   # events 줄 `agents`와 같은 형식
     checksum: str
     done: bool
+    termination_reason: str | None
+    visions: Mapping[str, Vision]    # 프레임 k = Tick k 관측, 비활성 Agent는 마지막 관측
+
+class FrameSource(Protocol):
+    info: SourceInfo                 # mode live/replay, name, seed, agent_id → policy_id
+    def current(self) -> ViewFrame: ...
+    def advance(self) -> ViewFrame | None: ...     # 끝이면 None
+    def reset(self) -> ViewFrame: ...
+
+class LiveSource:                    # EpisodeRunner.step(), reset은 같은 인자로 새 Runner
+    def __init__(self, scenario, seed, lineup, *, policy_params=None, policy_seed=None): ...
+class ReplaySource:                  # load_run()의 RecordedRun을 iter_frames() 스냅샷 그대로
+    def __init__(self, run: RecordedRun): ...
 
 class ViewerController:
-    def __init__(self, source: FrameSource, clock: Callable[[], float] = time.monotonic) -> None: ...
-    def play(self) -> None: ...
-    def pause(self) -> None: ...
-    def step(self) -> None: ...
-    def set_speed(self, ticks_per_sec: float) -> None: ...
+    def __init__(self, source: FrameSource, clock=time.monotonic, *, speed=5): ...
+    def play(self) / pause(self) / toggle_play(self) / step(self) -> None: ...
+    def set_speed(self, ticks_per_sec: int) / faster(self) / slower(self) -> None: ...
     def reset(self) -> None: ...
-    def select_agent(self, agent_id: str) -> None: ...
+    def select_agent(self, agent_id) / select_index(self, i) -> bool / select_next(self): ...
     def toggle_view(self) -> None: ...
-    def update(self) -> None: ...
-    frame: ViewFrame
+    def update(self) -> int: ...     # 이번에 나아간 Tick 수
+    def vision(self) -> Vision | None: ...
+    frame: ViewFrame; playing: bool; ended: bool; log: deque[str]
+
+def describe_events(frame: ViewFrame) -> list[str]: ...   # fallback·실패·수집·상태 변화·종료
+
+class PygameViewer:                  # pygame_viewer.py
+    def handle_key(self, key: int, unicode: str = "") -> bool: ...   # Esc면 False
+    def frame_once(self) -> bool: ...                                 # 이벤트→update→그리기
+    def run(self, fps: int = 60) -> None: ...
+def run_viewer(controller: ViewerController) -> None: ...
 ```
+
+CLI: `run ... --view`(`--headless`·`--out`·`--record-observations`와 함께 쓸 수 없음), `replay RUN_DIR --view [--allow-partial]`. `viewer` 의존성이 없으면 안내 문구와 종료 코드 2, 창을 정상으로 닫으면 0, Viewer 실행 중 오류(디스플레이 없음, Runner 실패)는 1.
 
 ## 위험·미결정
 

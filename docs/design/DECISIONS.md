@@ -199,6 +199,13 @@ F09 구현: 에피소드 순서는 lineup → 시드 → 회전이다. 디렉터
   - `.python-version`은 만들지 않는다(`uv init --no-pin-python`). 이 Mac의 pyenv도 같은 파일을 읽는데 pyenv에는 3.12가 없다. 그래서 이 파일이 있으면 저장소 안에서 `pyenv version`이 "version `3.12' is not installed" 오류를 낸다(2026-12-15 임시 폴더에서 재현). 3.12 고정은 첫 `uv sync`의 `--python`으로 대신한다.
 (영향: F00)
 
-**DD-28 Viewer 구조 — 채택 (라이브러리 선택은 F11 착수 시)**
+**DD-28 Viewer 구조 — 채택**
 Viewer는 Pygame을 모르는 `ViewerController`와 그리기만 하는 렌더러로 나눈다. 컨트롤러는 Runner의 `step()`이나 기록 재생을 호출할 뿐 규칙을 구현하지 않는다. Tick 진행은 경과 시간 누적기로 하며 속도는 진행 빈도만 바꾼다. `pygame`과 `pygame-ce` 중 개발 Python에서 설치·동작하는 쪽을 F11 1단계에서 확인해 이 항목에 결과를 적는다.
+F11 라이브러리 확인(2026-12-16): `pygame-ce` 2.5.8(SDL 2.32.10)을 쓴다. 개발 Python 3.12.14에서 `pygame` 2.6.1(SDL 2.28.4)과 `pygame-ce` 2.5.8을 각각 임시 venv에 설치해 창 열기(dummy 드라이버)·사각형·다각형·글꼴·키 이벤트 예제가 둘 다 돌았다. 갈린 곳은 PATH의 Python 3.14.7이다. `pygame` 2.6.1은 cp314 휠이 없어 소스 빌드가 필요하고(DD-11의 교차 버전 확인이 깨진다), `pygame-ce`는 휠이 있어 같은 예제가 돈다. 둘 다 `import pygame`이라 함께 설치하면 충돌하므로 하나만 쓴다. `[project.optional-dependencies] viewer`와 개발 그룹에 `pygame-ce>=2.5.8`을 넣고 `uv.lock`에 2.5.8로 고정했다. API는 pygame-ce 2.5.8 공식 문서로 확인했다.
+F11 구현에서 더한 것:
+- `run --view`는 실행 기록을 남기지 않는다. reset이 같은 설정·시드로 Runner를 새로 만들기 때문에 기록 하나가 화면에서 본 실행과 맞지 않게 되고, 창을 중간에 닫으면 끝맺지 못한 기록(`running`)이 남는다. 기록하면서 보려면 `run` 뒤 `replay RUN_DIR --view`다. `--out`·`--record-observations`를 함께 주면 무시하지 않고 종료 코드 2로 거절한다. 화면의 실행이 Headless와 같다는 것은 T-F11-01이 보증한다.
+- `replay --view`는 검증하지 않는다(DD-21 "보기"). 검증에 실패하는 기록, 규칙이 바뀐 옛 기록도 재생된다.
+- 프레임 k(Tick k를 처리한 뒤 상태)에서 보여 주는 관측은 Tick k에 결정하며 받은 관측(프레임 k-1 상태로 만든 것, DD-02)이다. 프레임 0은 Tick 1의 관측, Tick을 ACTIVE로 시작하지 않은 Agent는 마지막으로 받은 관측이다. 재생은 기록된 관측을 먼저 쓰고, 없거나 형식이 틀리면(좌표가 격자 밖, tick·agent_id가 다름 포함) `observation_at()`으로 다시 계산하며, 그것도 안 되면 그 Agent의 관측을 비운다. 전체 보기의 시야 마름모도 같은 관측을 칠한다. Viewer가 시야를 다시 계산하지 않게 하려는 것이라, 이동한 Agent의 그려진 위치와 시야 중심이 한 칸 어긋날 수 있다(패널 관측 줄에 관측 위치를 쓴다). 전체 보기는 지금 ACTIVE인 Agent의 시야만 칠하고, 소진·탈출한 Agent의 마지막 관측은 관측 모드에서만 보인다.
+- 재생 속도는 1·2·5·10·30 Tick/초(기본 5)다. `update()` 한 번에 따라잡는 Tick은 1초 분량(`speed`개)까지이고 나머지 시간은 버린다(창을 끌어 루프가 멈췄다 돌아와도 수백 Tick이 한꺼번에 넘어가지 않게). 멈춘 동안의 시간은 따라잡지 않는다. `step()`은 재생을 멈추고 한 Tick 나아가고, `reset()`은 멈추고 Tick 0으로 돌아가며 선택 Agent·관측 모드·속도는 그대로 둔다.
+- 화면 글자는 ASCII만 쓴다. Pygame 기본 글꼴에 한글이 없어 기록에서 온 ASCII 밖 글자는 `\uXXXX`로 보인다.
 (영향: F11)

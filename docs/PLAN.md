@@ -623,9 +623,9 @@ flowchart LR
 
 **목표:** Agent들의 행동을 실제로 관찰하고 실행을 재생할 수 있는 샌드박스.
 
-- [ ] Pygame 격자 렌더링 및 Agent·자원 표시
-- [ ] 선택 Agent 정보, 이벤트 로그, 관측 범위 표시
-- [ ] Play/Pause/Step/Speed/Reset 제어
+- [x] Pygame 격자 렌더링 및 Agent·자원 표시
+- [x] 선택 Agent 정보, 이벤트 로그, 관측 범위 표시
+- [x] Play/Pause/Step/Speed/Reset 제어
 - [x] 기록 기반 리플레이 및 체크섬 검증
 - [ ] 30개 시드 기준 Random/Greedy 비교 결과 저장
 
@@ -692,7 +692,7 @@ flowchart LR
 - [x] 탈출 성공한 Agent의 수집품만 확정 점수에 반영된다.
 - [x] 최대 Tick에서 활성 Agent는 모두 `TIMED_OUT` 처리된다.
 - [x] 동일 시드·정책·설정은 동일 체크섬을 생성한다.
-- [ ] Viewer와 Headless의 상태 전이가 일치한다.
+- [x] Viewer와 Headless의 상태 전이가 일치한다.
 - [x] 리플레이 최종 상태 및 Tick별 체크섬이 원본과 일치한다.
 - [x] 손상되거나 버전이 다른 리플레이 파일을 명시적으로 처리한다.
 - [ ] 외부 LLM 없이 전체 MVP 테스트가 실행된다.
