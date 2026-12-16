@@ -65,10 +65,14 @@ def seed_values(episodes: Rows, lineup: str, metric: str) -> list[float]:
     return [statistics.fmean(by_seed[seed]) for seed in sorted(by_seed)]
 
 
+def e01_section() -> str:
+    text = (ROOT / "docs" / "EXPERIMENTS.md").read_text(encoding="utf-8")
+    return text.split("\n## E01", 1)[1].split("\n## ", 1)[0]
+
+
 def doc_table(heading: str) -> dict[tuple[str, ...], list[str]]:
     """EXPERIMENTS.md의 `### <heading>...` 절에 있는 첫 표. 키는 첫 칸(들)이다."""
-    text = (ROOT / "docs" / "EXPERIMENTS.md").read_text(encoding="utf-8")
-    section = text.split(f"\n### {heading}", 1)[1].split("\n### ", 1)[0]
+    section = e01_section().split(f"\n### {heading}", 1)[1].split("\n### ", 1)[0]
     lines = [line for line in section.splitlines() if line.startswith("|")]
     rows = [[c.strip().strip("`") for c in line.strip("|").split("|")] for line in lines[2:]]
     keys = 2 if heading == "보조 결과" else 1
@@ -192,7 +196,8 @@ def test_document_observations_match_events(e01_runs: tuple[Path, Path]) -> None
                         saw_ready.add(agent["agent_id"])
         for agent_id, agent in last.items():
             extracted = agent["status_after"] == "EXTRACTED"
-            loaded = not extracted and agent["inventory_after"] >= 3
+            loaded = agent["status_after"] == "EXHAUSTED" and agent["inventory_after"] >= 3
+            counts[lineup]["extracted"] += extracted
             counts[lineup]["saw"] += agent_id in saw
             counts[lineup]["saw_ready"] += agent_id in saw_ready
             counts[lineup]["saw_ready_extracted"] += extracted and agent_id in saw_ready
@@ -200,16 +205,49 @@ def test_document_observations_match_events(e01_runs: tuple[Path, Path]) -> None
             counts[lineup]["loaded_never_saw"] += loaded and agent_id not in saw
 
     ggg, rgg = counts["GGG"], counts["RGG"]
-    text = (ROOT / "docs" / "EXPERIMENTS.md").read_text(encoding="utf-8")
+    text = e01_section()
     for sentence in (
         f"소진된 Agent가 {ggg['loaded']}명이고, 그중 {ggg['loaded_never_saw']}명은",
         f"`GGG` {ggg['saw_ready']}명 중 {ggg['saw_ready_extracted']}명, "
         f"`RGG` {rgg['saw_ready']}명 중 {rgg['saw_ready_extracted']}명이 탈출했다",
         f"한 번이라도 본 Agent는 {ggg['saw']}명",
+        f"그중 {ggg['extracted']}명은 이미 탈출했다",
+        f"최대 {ggg['saw'] - ggg['extracted']}명으로",
+        f"`GGG` Agent {90 - ggg['extracted']}명 중 {90 - ggg['saw']}명은",
         f"나머지 {90 - ggg['saw']}명은",
-        f"{ggg['decisions']:,}번 중 {ggg['wander']:,}번",
+        f"Greedy 결정의 {ggg['wander'] / ggg['decisions']:.0%}"
+        f"(`GGG` {ggg['decisions']:,}번 중 {ggg['wander']:,}번)",
     ):
         assert sentence in text, sentence
+
+
+def test_document_mixed_and_pilot_numbers_match_csv(e01_runs: tuple[Path, Path]) -> None:
+    """혼합 lineup의 좌석차와 파일럿 수치. 파일럿은 본 실험의 시드 1000~1004 부분과 같다."""
+    agents = [a for a in read_csv(e01_runs[0] / "agents.csv") if a["lineup"] == "RGG"]
+    diffs = []
+    for seed in range(1000, 1030):
+        greedy, random = (
+            [float(a["score"]) for a in agents if (a["seed"], a["policy_id"]) == (str(seed), p)]
+            for p in ("greedy", "random")
+        )
+        diffs.append(statistics.fmean(greedy) - statistics.fmean(random))
+    counts = (sum(d > 0 for d in diffs), sum(d == 0 for d in diffs), sum(d < 0 for d in diffs))
+    mixed = (
+        f"{statistics.fmean(diffs):+.2f}(SD {statistics.stdev(diffs):.2f}, "
+        f"승/무/패 {counts[0]}/{counts[1]}/{counts[2]})"
+    )
+    assert mixed in e01_section()
+
+    episodes = [r for r in read_csv(e01_runs[0] / "episodes.csv") if int(r["seed"]) <= 1004]
+    rate, score = (
+        [statistics.fmean(seed_values(episodes, lineup, m)) for lineup in ("RRR", "GGG", "RGG")]
+        for m in ("extraction_rate", "team_score")
+    )
+    pilot = (
+        f"탈출률은 `RRR` {rate[0]:.3f}, `GGG` {rate[1]:.3f}, `RGG` {rate[2]:.3f}이고 "
+        f"team_score 평균은 {score[0]:.2f}, {score[1]:.2f}, {score[2]:.2f}이다"
+    )
+    assert pilot in e01_section()
 
 
 def test_readme_headline_matches_csv(e01_runs: tuple[Path, Path]) -> None:
@@ -226,6 +264,12 @@ def test_readme_headline_matches_csv(e01_runs: tuple[Path, Path]) -> None:
     for shown, lineup in zip(match.groups()[2:], ("GGG", "RRR"), strict=True):
         rate = statistics.fmean(seed_values(episodes, lineup, "extraction_rate"))
         assert float(shown) == pytest.approx(round(rate * 100, 1))
+
+    row = read_csv(e01_runs[0] / "paired.csv")[0]
+    assert (
+        f"{row['b_greater']}승 {row['ties']}무 {row['b_less']}패, "
+        f"부호 검정 p = {float(row['sign_test_p']):.3f}"
+    ) in readme
 
 
 def test_pilot_differs_only_in_name_and_seeds() -> None:
