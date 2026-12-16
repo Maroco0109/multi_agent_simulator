@@ -1,0 +1,28 @@
+# E01 본 실험: Random vs Greedy (F12, PLAN §9.2·§9.3). 설계: docs/design/F12-e01-baseline.md
+# 실행: uv run python -m mas_sandbox experiment --config configs/experiments/e01_baseline.toml
+# 결과와 해석: docs/EXPERIMENTS.md "E01". 이 설정이나 정책·엔진 규칙을 바꾸면 문서의 수치도 다시 낸다.
+# 30개 시드(1000~1029) × (RRR 1 + GGG 1 + RGG 회전 3) = 150 에피소드. 시드 9000번대는 보류 평가용이다.
+
+[experiment]
+name = "e01_baseline"
+scenario = "resource_race"        # configs/resource_race.toml 기본값 그대로(덮어쓰기 없음)
+seeds = { start = 1000, count = 30 }
+rotate_seats = true               # 좌석 회전(DD-29). RGG → RGG, GGR, GRG
+record_observations = false
+
+[[lineups]]
+id = "RRR"
+policies = ["random", "random", "random"]
+
+[[lineups]]
+id = "GGG"
+policies = ["greedy", "greedy", "greedy"]
+
+[[lineups]]
+id = "RGG"
+policies = ["random", "greedy", "greedy"]
+
+[[comparisons]]                   # 같은 시드끼리 짝지은 차이(b − a)
+a = "RRR"
+b = "GGG"
+metrics = ["team_score", "extraction_rate"]

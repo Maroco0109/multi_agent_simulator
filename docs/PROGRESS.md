@@ -900,3 +900,71 @@ uv run mypy --strict tests       → Success: no issues found in 33 source files
 ### 다음 후보
 
 - F12 E01 기준선 실험과 보고 (#13). F09·F10·F11이 모두 풀렸다. 모든 에피소드에 `verify_run()`을 돌리면 이번 수정으로 `policy_id`까지 맞는 기록만 집계에 들어간다.
+
+## 2026-12-16 F12 E01 기준선 실험과 보고
+
+이슈 #13 · PR #49 · 브랜치 `feature/16_e01-baseline` · 설계 `docs/design/F12-e01-baseline.md`
+
+### 바뀐 구조
+
+- `configs/experiments/e01_baseline.toml`(시드 1000~1029, 150 에피소드), `e01_pilot.toml`(시드 1000~1004, 25 에피소드). 이름과 시드 수 말고는 같다(테스트로 고정).
+- `docs/EXPERIMENTS.md` 새 문서: E01 결과, 쌍 비교, 보조 결과, 관찰, 한계(파일럿 포함).
+- `tests/integration/test_e01_baseline.py`: T-F12-01(두 프로세스 재현성), T-F12-02(문서의 표·README 핵심 수치와 CSV 대조), 전 에피소드 `verify_run()`, "관찰"·파일럿 수치 대조, 파일럿 설정 비교.
+- README: E01 결과 절, 현재 상태, 배운 점. `src/`는 바꾸지 않았다.
+- PLAN: §13 Phase 3 "30개 시드 기준 Random/Greedy 비교 결과 저장", §14.2 "외부 LLM 없이 전체 MVP 테스트가 실행된다", §17 전체를 체크했다(아래 점검).
+
+### 결과
+
+- `GGG` − `RRR`: team_score +12.67(8승 21무 1패, p = 0.039), 탈출률 +0.078. 가설과 같은 방향이지만 Greedy도 91%가 탈출하지 못했다. 수치와 해석은 `docs/EXPERIMENTS.md`가 기준이다.
+- 병목은 탈출구 찾기다. `GGG` Agent 90명 중 76명이 탈출구를 한 번도 보지 못했다.
+
+### 결정과 이유
+
+- 설정을 먼저 커밋(`84c8d35`)하고 깨끗한 작업 트리에서 실험했다. manifest의 `git_commit`만으로 코드를 되찾을 수 있다(`git_dirty` false). PR을 squash 머지하면 이 커밋은 develop 이력에 남지 않는다. `src/`와 `configs/resource_race.toml`은 develop `76fffd3`과 같다.
+- 문서 대조 테스트는 저장된 CSV가 아니라 다시 돌린 실험을 쓴다. `runs/`는 커밋하지 않기 때문이다. 정책·엔진·설정을 바꾸면 이 테스트가 실패하고, 그때 E01을 다시 돌려 문서를 고친다. 전체 테스트가 약 12초 늘었다.
+- `RGG`의 n은 30(시드)이다. 설계의 분석 단위대로 회전 3개를 평균한 값으로 SD와 중앙값을 냈다. 실행 로그의 lineup 표는 에피소드 90개 기준이라 평균만 같다.
+- 탈출구 목격 수치는 결과를 본 뒤 찾은 것이라 문서에서 가설 검정과 구분했다.
+
+### MVP 완료 정의 점검 (PLAN §17)
+
+| 항목 | 근거 |
+|---|---|
+| 네트워크/API 키 없이 실행 | `sandbox-exec`로 네트워크를 막고(같은 조건의 curl은 실패) API 키 환경 변수 없이 `uv run --offline pytest` 858 passed |
+| 20 × 20, Agent 3개 독립 행동 | `resource_race_01.txt`, Agent별 정책 인스턴스·난수(F06·F07), 정책 격리 테스트 |
+| 이동·부분 관측·수집·에너지·탈출·종료 | F03~F05 테스트와 불변식 테스트, E01 기록 20,715 Tick 검증 |
+| Random·Greedy 교체 | `run --policies`, 실험 lineup |
+| 시드 반복과 결정론 검증 | T-F12-01, `replay` |
+| GUI 관찰과 Tick 제어 | F11. 화면 없는 테스트와 스크립트로 넣은 키 입력으로 확인했다. 사람이 직접 조작한 확인은 아직 없다 |
+| 결과 저장과 리플레이 | F08·F10. 이번에 새 clone에서 `run` → `replay` 통과 |
+| 30개 시드 기준선 실험과 분석 | `docs/EXPERIMENTS.md` E01 |
+| README 설치·실행·테스트·제약 | 새 clone에서 README의 설치(`uv sync`에 `--python`으로 3.12 지정)·`run`·`replay`·E01 명령 실행 |
+
+### 실행 명령과 결과 (이 Mac, `UV_PYTHON_DOWNLOADS=never`, `.venv` = Python 3.12.14)
+
+```text
+uv run python -m mas_sandbox experiment --config configs/experiments/e01_pilot.toml
+                                 → 25 에피소드, 실패 0, 0.8초
+uv run python -m mas_sandbox experiment --config configs/experiments/e01_baseline.toml
+                                 → 150 에피소드, 실패 0, 4.3초
+verify_run() 전체                 → 파일럿 25개(3,412 Tick)·본 실험 150개(20,715 Tick) 불일치 0
+새 clone에서 README 명령           → agents.csv 450줄이 latency 열을 빼면 본 실험과 같음
+uv run pytest                    → 858 passed (849개에서 9개 늘었다)
+uv run ruff check . / ruff format --check . / mypy src / mypy --strict tests → 오류 없음
+Python 3.14.7 임시 venv            → 857 passed, 1 failed (#48, develop 76fffd3에서도 같은 실패)
+```
+
+- 독립 코드 리뷰(code-reviewer 에이전트, 의견만, 차단 0·중간 1·나머지 낮음)를 반영했다. 리뷰어는 프로젝트 지표 코드를 쓰지 않고 events에서 문서의 모든 수치를 다시 계산해 일치를 확인했다.
+  - 중간: "탈출구 위치 기억으로 얻을 몫은 작아 보인다"는 근거보다 센 해석이었다. 6명이 모두 탈출하면 탈출률이 8.9% → 15.6%다. 상한 수치로 바꿨다.
+  - 낮음(반영): "조건에서 본 Agent는 거의 모두 탈출"이 규칙에서 자동으로 나오는 비율임을 밝힘, 병목의 근거를 82명 중 76명으로, 탈출구 위치별 편차를 한계에 추가, 테스트가 문서의 E01 절만 보게 하고 대조 범위를 파일럿·좌석차·README 승/무/패·p까지 넓힘.
+  - 반영하지 않음: 차이의 구간 추정. 설계의 보고 항목이 아니고 값이 0에 몰려 있어 방법부터 정해야 한다. 일부 서술 수치(시드 1028, 20,715 Tick 등)는 테스트로 고정하지 않았고 리뷰의 재계산으로만 확인했다.
+
+### 알려진 문제
+
+- Python 3.14에서 4300자리 넘는 정수의 검증 메시지 문구가 달라 테스트 1개가 실패한다(#48). 판정과 종료 코드는 맞다. #46에서 더한 테스트이고, 그때 3.14로 확인한 기록은 없다.
+- 무승부가 많아(30개 중 21개) 부호 검정의 검정력이 낮다. 탈출률이 낮은 설정에서 정책끼리 비교할 때(E02 등) 같은 문제가 생긴다.
+
+### 다음 후보
+
+- #48 수정(작은 버그).
+- Phase 4(F13) 시작 전에 무엇을 먼저 실험할지 정한다. F12 설계는 "탈출구 위치만 기억하는 Greedy"(E01b)를 후보로 들었지만, `GGG`에서 기억이 직접 도울 수 있는 Agent는 최대 6명(90명 중, 탈출률 8.9% → 15.6%)이고 76명은 탈출구를 본 적이 없다. 시야에 목표가 없을 때의 탐색(예: 안 가 본 칸 우선)도 함께 후보로 둔다. 확인은 보류 시드 9000번대로 한다.
+- D09(점수 가중치 재검토, PLAN §19)의 조건 "기준선 실험 결과 확보"가 충족됐다.
