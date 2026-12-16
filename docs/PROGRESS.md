@@ -821,3 +821,69 @@ ViewerController.step()만        → 22.8ms (관측 요약·Agent 기록 dict�
 - F12 E01 기준선 실험과 보고 (#13). F09에 의존하고 이미 풀렸다. 모든 에피소드에 `verify_run()`을 돌리고 README 또는 `docs/EXPERIMENTS.md`에 결과를 쓴다. F11이 develop에 머지된 뒤라면 PLAN §17 MVP 완료 정의를 하나씩 점검해 이 파일에 적는다(F12 설계 "완료 기준").
 - F10 버그 #43(검증이 summary `policy_id`를 manifest lineup·events와 대조), #44(큰 `latency_ns`를 종료 코드 1의 traceback 대신 검증 실패로). 둘 다 `telemetry/replay.py` 안의 작은 수정이다.
 - 해 볼 만한 Viewer 개선(지금 범위 밖): 한 Tick 뒤로 가기(Replay), 마우스로 Agent 선택, 한글 글꼴.
+
+## 2026-12-16 F10 버그 수정: policy_id 대조(#43), 큰 latency_ns(#44)
+
+이슈 #43·#44 · PR #46 · 브랜치 `feature/15_replay-verify-fixes` · 설계 `docs/design/F10-replay.md`, DD-21·23
+
+### 바뀐 구조
+
+- `src/mas_sandbox/telemetry/replay.py`
+  - `load_run()`이 manifest `lineup`을 읽어 `RecordedRun.policies`(agent_id → policy_id, 키 순서 = `spec.agent_ids`)로 돌려준다(`_parse_lineup`). 형식이 틀리면 `RunLogError`(manifest.json).
+  - `verify_run()`: Tick 비교의 Agent 항목 키가 `ENGINE_AGENT_KEYS` + `policy_id`(`_VERIFIED_AGENT_KEYS`)이고 `policy_id`의 기대값은 `run.policies`다.
+  - `_verify_summary()`: summary Agent 항목에 `policy_id`(lineup 값)를 넣어 비교하고, 같은 Agent 결과로 지표를 다시 계산한다. 지표 재계산 예외에 `ArithmeticError`를 더했다.
+- `src/mas_sandbox/viewer/controller.py`: manifest를 느슨하게 읽던 `_replay_policies()`(형식이 틀리면 `?`)를 지우고 `ReplaySource`가 `run.policies`를 쓴다.
+- 테스트: `tests/unit/test_replay.py`(#43 재현과 Tick·summary·지표·중단 기록의 `policy_id` 비교, lineup 형식 오류 12가지, 다른 키 허용, CLI 종료 코드 2 / #44 거대값·음수 등 `latency_ns` 5가지), `tests/unit/test_policies.py`(등록 id = 인스턴스 `policy_id`), `tests/unit/test_viewer_controller.py`(정책 배치 표시).
+- 문서: DD-21·DD-23에 "#43 수정에서 더한 것", F10 문서의 인터페이스·읽기 규칙·검증 규칙, README F10 설명과 한계.
+
+### 결정과 이유
+
+- 두 이슈를 PR 하나로 묶었다. 둘 다 `_verify_summary()`를 고쳐 따로 하면 같은 줄에서 충돌하고, F11 PROGRESS "다음 후보"도 둘을 함께 적었다.
+- 정책 배치의 기준은 manifest `lineup`이다. 기록기가 실행을 시작할 때 쓰고, 실험 집계와 F12가 읽는 summary의 `policy_id`는 그와 같아야 한다. events·summary의 `policy_id`는 Runner `assignments`(요청한 id), lineup은 정책 인스턴스의 `policy_id`라서 둘이 같다는 것을 등록표 테스트로 고정했다(다르면 정상 기록이 검증에 실패한다).
+- events 불일치는 그 Tick의 `agents` 필드로 보고한다(완료 기준대로 새 필드 이름을 만들지 않았다). `policy_id`는 엔진 필드 뒤에서 비교해 엔진 필드 차이를 먼저 보고한다. 메시지의 "재실행" 쪽 값은 lineup 값이다(`tick 5 agents[1].policy_id: 기록 'random', 재실행 'greedy'`).
+- lineup 검사는 읽기에서 한다. 비교 기준이 없으면 검증할 수 없으므로 형식 오류(종료 코드 2)다. 그래서 `replay --view`도 lineup이 깨진 기록은 열지 않는다(전에는 `?`로 표시하고 재생했다). agent_id 목록은 순서까지 `spec.agent_ids`와 같아야 하고(기록기가 그 순서로 쓴다), 항목의 다른 키(`policy_version`, `params`)는 보지 않는다(파일 최상위의 허용 규칙과 같다).
+- #44는 `compute_metrics()`가 아니라 검증 쪽에서 `ArithmeticError`까지 잡았다. `compute_metrics()`의 다른 호출자는 실행 중에 잰 값만 넣는다(아래). `load_run`에서 `latency_ns` 범위를 제한하는 형식 규칙은 이슈의 범위 밖이라 두었다.
+
+### #44: 같은 지표 함수를 쓰는 다른 경로
+
+- 기록기(`schema.summary_to_dict()`): 같은 프로세스에서 `perf_counter_ns()` 차이로 잰 `latency_ns`로 지표를 만든다. float 범위를 넘을 수 없다.
+- 실험 집계(`runner/experiment.py`의 `write_aggregates`·`_paired`, CLI 출력의 `episode_values`): 같은 실행 안에서 기록기가 방금 쓴 summary.json만 읽는다. 옛 기록을 다시 읽지 않아 변조된 파일이 들어오지 않고, `episode_values`는 `Fraction`이며 판단 시간 지표를 쓰지 않는다.
+- Viewer(`replay --view`): 지표를 계산하지 않는다.
+- F12: 에피소드마다 `verify_run()`을 돌릴 예정이라 이 수정으로 같이 막힌다.
+- 검증 경로 전체: 기록의 정수 칸 345개(events 첫·마지막 줄, summary, manifest, initial_state, 첫 줄 관측 일부)에 `10**400`·`-10**400`·`-1`을 하나씩 넣은 1,035건에서 `replay`가 예외로 끝난 것은 0건이다(종료 코드 0: 66, 1: 456, 2: 513). 0으로 끝난 66건은 검증하지 않는 manifest 값(seed, policy_seed, 시나리오 설정, lineup의 `params`)이다.
+
+### 옛 기록의 검증
+
+기록기 코드는 바뀌지 않았다. develop(f69d841) 코드로 만든 기록 181개(기본 실험 150 에피소드·관측 없음, 단일 실행 시드 1~10 × RRR·GGG·RGG 관측 포함 30개, 시드 77 관측 없음 1개), 25,134 Tick을 이 브랜치로 검증해 불일치 0이었다(3.55초). 정상 기록의 검증 결과는 바뀌지 않는다. 결과가 바뀌는 것은 `policy_id`만 바꾼 기록(통과 → 불일치), lineup 형식이 틀린 기록(통과 → 읽기 오류), `latency_ns`가 float 범위를 넘는 기록(traceback → 불일치)이다.
+
+### 실행 명령과 결과 (이 Mac, `UV_PYTHON_DOWNLOADS=never`, `.venv` = Python 3.12.14)
+
+```text
+uv run pytest                    → 844 passed (F11 817개에서 27개 늘었다)
+uv run ruff check .              → All checks passed!
+uv run ruff format --check .     → 64 files already formatted
+uv run mypy src                  → Success: no issues found in 31 source files
+uv run mypy --strict tests       → Success: no issues found in 33 source files
+
+# 이슈 재현: run --config configs/resource_race.toml --seed 42 --policies random,greedy,greedy
+#43 (summary agent_01 policy_id=greedy + 지표 다시 계산)
+  develop f69d841 → 종료 코드 0, "검증 통과 · 초기 상태와 Tick 140개 모두 기록과 같다"
+  이 브랜치        → 종료 코드 1, "검증 실패 · summary가 다시 계산한 결과와 다르다 · 다른 필드 summary.agents"
+                     "summary summary.agents[0].policy_id: 기록 'greedy', 재실행 'random'"
+#44 (events 첫 줄 첫 Agent latency_ns=10**400)
+  develop f69d841 → OverflowError traceback, 종료 코드 1
+  이 브랜치        → 종료 코드 1, "다른 필드 summary.metrics", "summary summary.metrics: 지표를 다시
+                     계산할 수 없다: OverflowError: integer division result too large for a float", stderr 없음
+```
+
+- 변형 테스트(새 코드를 일부러 틀리게 바꿔 테스트가 실패하는지, 별도 worktree에서 바이트코드 없이) 13가지 중 12가지가 실패했다: Tick의 `policy_id` 비교 생략, 기대값을 기록된 줄에서 가져옴, summary `policy_id`를 기록된 summary에서 가져옴, `ArithmeticError` 빼기, lineup 순서 무시·중복 무시·`policy_id`/`agent_id` 타입 무시·항목 객체 검사 생략·오류 파일 바뀜·lineup 없음 허용, Viewer가 lineup 무시. 살아남은 1가지(지표 재계산에 기록된 summary의 `policy_id`를 씀)는 동작이 같은 변형이다. 지표 계산 전에 summary Agent 비교에서 그 값이 lineup과 같다는 것을 이미 확인했기 때문이다.
+
+### 알려진 문제
+
+- manifest lineup·events·summary를 모두 같게 바꾼 정책 배치 위조는 막지 못한다(정책을 부르지 않는다, DD-21). lineup의 `policy_version`·`params`도 보지 않는다.
+- 지표까지 다시 계산해 맞춘 `latency_ns` 변조(음수 포함)는 통과한다. 판단 시간은 다시 잴 수 없는 값이다. `load_run`에서 범위를 제한할지는 따로 정한다(#44 범위 밖).
+- manifest의 시드·시나리오 설정과 초기 상태의 연결은 여전히 보지 않는다(F10 리뷰 낮음 5).
+
+### 다음 후보
+
+- F12 E01 기준선 실험과 보고 (#13). F09·F10·F11이 모두 풀렸다. 모든 에피소드에 `verify_run()`을 돌리면 이번 수정으로 `policy_id`까지 맞는 기록만 집계에 들어간다.
