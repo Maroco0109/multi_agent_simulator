@@ -109,6 +109,7 @@ def resource_change_to_dict(change: ResourceChange) -> dict[str, JsonValue]: ...
 - 비교는 JSON 값으로 하되 타입까지 같아야 한다(파이썬에서는 `0 == 0.0 == False`). 기록에만 있는 키(예: WAIT의 `direction`)도 불일치다.
 - 엔진이 기록된 행동을 받지 않으면(`ValueError`·`TypeError`, ACTIVE Agent의 기록 누락 등 DD-08 위반) 그 Tick의 `agents` 불일치로, 관측을 다시 만들 수 없으면(시야 반경 0) `observations` 불일치로 보고한다. 그 밖의 예외(엔진 자체 버그)는 그대로 낸다.
 - 기록에서 온 키·문자열은 짝 없는 서로게이트를 담을 수 있다. 비교 경로의 키는 평범한 ASCII가 아니면 repr로 쓰고, CLI는 출력 전에 이스케이프한다.
+- 불일치 메시지(#43·#44 리뷰 반영): `policy_id` 차이는 기대값의 출처를 `재실행` 대신 `manifest lineup`으로 쓴다(`tick 1 agents[0].policy_id: 기록 'random', manifest lineup 'greedy'`). 메시지의 값은 잘라 쓰고, 다시 계산한 값이 파이썬의 정수 문자열 한도(4300자리)를 넘으면 값 대신 `<int: 4300자리가 넘는 정수가 있어 표시하지 않는다>`를 쓴다(점수 = 가중치 × 인벤토리라 4300자리 가중치로 넘을 수 있다). 엔진·지표 예외 설명은 200자에서 자른다(지표 함수가 틀린 값의 repr을 통째로 넣는다).
 - CLI `replay RUN_DIR [--allow-partial]`: 일치 0, 불일치 1, 읽기 오류 2(stderr). manifest `engine_version`이 현재와 다르면 stderr에 경고하고 계속한다.
 
 ## 위험·미결정

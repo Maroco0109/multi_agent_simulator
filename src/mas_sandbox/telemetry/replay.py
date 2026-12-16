@@ -67,8 +67,30 @@ _TILES = {"#": TileType.WALL, ".": TileType.EMPTY, "E": TileType.EXIT}
 _MANIFEST_STATUSES = ("running", "completed", "failed")
 _SUMMARY_STATUSES = ("completed", "failed")
 
-_short = reprlib.Repr(maxlevel=3, maxlist=8, maxdict=8, maxstring=60, maxother=60).repr
-"""오류·불일치 메시지에 넣는 값. 큰 상태가 메시지를 덮지 않게 자른다."""
+_repr = reprlib.Repr(maxlevel=3, maxlist=8, maxdict=8, maxstring=60, maxother=60).repr
+
+_MESSAGE_LIMIT = 200
+"""메시지에 넣는 예외 설명의 최대 글자 수(`_brief`)."""
+
+
+def _short(value: object) -> str:
+    """오류·불일치 메시지에 넣는 값. 큰 상태가 메시지를 덮지 않게 자른다.
+
+    파이썬은 4300자리가 넘는 정수를 문자열로 바꾸지 않는다(`ValueError`). 기록에서 읽은 정수는 JSON
+    읽기가 같은 한도로 거르지만, 다시 계산한 값(점수 = 가중치 × 인벤토리)은 한도를 넘을 수 있다.
+    그때는 값을 쓰지 않는다.
+    """
+    try:
+        return _repr(value)
+    except ValueError:
+        return f"<{type(value).__name__}: 4300자리가 넘는 정수가 있어 표시하지 않는다>"
+
+
+def _brief(err: Exception) -> str:
+    """`예외 이름: 메시지`. 메시지에 기록의 값이 통째로 들어 있을 수 있어(지표 함수는 틀린 값의
+    repr을 넣는다) `_MESSAGE_LIMIT`자에서 자른다."""
+    text = f"{type(err).__name__}: {err}"
+    return text if len(text) <= _MESSAGE_LIMIT else text[: _MESSAGE_LIMIT - 1] + "…"
 
 
 class RunLogError(Exception):
@@ -709,11 +731,13 @@ def _mismatch(
 ) -> VerifyReport:
     path, want, got = differences[0][1]
     place = "초기 상태" if tick == 0 else "summary" if tick is None else f"tick {tick}"
+    # policy_id의 기대값은 엔진이 아니라 manifest lineup에서 온다(#43).
+    source = "manifest lineup" if path.endswith(".policy_id") and want is not _MISSING else "재실행"
     return VerifyReport(
         ok=False,
         ticks_checked=ticks_checked,
         first_mismatch=tick,
-        detail=f"{place} {path}: 기록 {_show(got)}, 재실행 {_show(want)}",
+        detail=f"{place} {path}: 기록 {_show(got)}, {source} {_show(want)}",
         fields=tuple(field for field, _ in differences),
     )
 
@@ -723,7 +747,7 @@ def _engine_error(tick: int, field: str, what: str, err: Exception) -> VerifyRep
         ok=False,
         ticks_checked=tick - 1,
         first_mismatch=tick,
-        detail=f"tick {tick} {field}: {what}: {type(err).__name__}: {err}",
+        detail=f"tick {tick} {field}: {what}: {_brief(err)}",
         fields=(field,),
     )
 
@@ -880,15 +904,14 @@ def _verify_summary(
         return None
     try:
         metrics = compute_metrics(run.ticks, expected, weights)
-    except (ValueError, TypeError, KeyError, ArithmeticError) as err:
+    except (ValueError, TypeError, KeyError, OverflowError) as err:
         # 지표에 쓰는 정책 쪽 필드가 깨졌다. `latency_ns`가 정수가 아니면 ValueError, 평균이 float
-        # 범위를 넘을 만큼 크면 OverflowError(#44)다.
+        # 범위를 넘을 만큼 크면 OverflowError(#44)다. 그 밖의 예외(지표 코드의 버그)는 그대로 낸다.
         return VerifyReport(
             ok=False,
             ticks_checked=len(run.ticks),
             first_mismatch=None,
-            detail=f"summary summary.metrics: 지표를 다시 계산할 수 없다: "
-            f"{type(err).__name__}: {err}",
+            detail=f"summary summary.metrics: 지표를 다시 계산할 수 없다: {_brief(err)}",
             fields=("summary.metrics",),
         )
     if differences := _differences({"metrics": metrics}, summary, "summary."):

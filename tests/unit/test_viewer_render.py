@@ -550,6 +550,30 @@ def test_replay_view_errors(
     assert "No available video device" in capsys.readouterr().err
 
 
+def test_replay_view_rejects_a_malformed_lineup(
+    tmp_path: Path,
+    recorded: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """manifest `lineup` 형식 오류는 읽기 오류라(#43, F10 `load_run`) 보기도 창을 열지 않고 종료
+    코드 2다. 전에는 정책을 `?`로 표시하고 재생했다."""
+
+    def unexpected(self: PygameViewer, fps: int = 60) -> None:
+        raise AssertionError("읽을 수 없는 기록으로 이벤트 루프에 들어갔다")
+
+    monkeypatch.setattr(PygameViewer, "run", unexpected)  # 회귀가 나도 멈추지 않고 실패한다
+    run_dir = Path(shutil.copytree(recorded, tmp_path / "run"))
+    manifest = json.loads((run_dir / "manifest.json").read_text(encoding="ascii"))
+    manifest["lineup"][1] = "greedy"
+    (run_dir / "manifest.json").write_text(json.dumps(manifest), encoding="ascii")
+
+    assert main(["replay", str(run_dir), "--view"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "기록을 읽을 수 없다" in captured.err and "manifest.lineup[1]" in captured.err
+
+
 # ---- T-F11-06 의존성 없음 ----
 
 
