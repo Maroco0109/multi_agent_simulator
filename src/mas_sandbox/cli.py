@@ -1,8 +1,8 @@
 """명령행 인터페이스. 인자 해석과 출력만 맡고, 실제 처리는 각 모듈 함수에 둔다.
 
 종료 코드 규약(F00): 0 성공, 1 실행 중 실패(실험은 실패한 에피소드가 하나라도 있으면), 2 사용법·
-입력·설정 오류(기록 디렉터리 충돌 포함, DD-22).
-하위 명령 `replay`는 실제 동작과 함께 F10에서 추가한다.
+입력·설정 오류(기록 디렉터리 충돌 포함, DD-22). `replay`는 0 검증 일치, 1 불일치, 2 기록을 읽을 수
+없음(DD-23)이다.
 """
 
 from __future__ import annotations
@@ -36,6 +36,7 @@ from mas_sandbox.scenarios.config import (
 )
 from mas_sandbox.telemetry import RunRecorder, make_run_id
 from mas_sandbox.telemetry.metrics import episode_values
+from mas_sandbox.telemetry.replay import RunLogError, load_run, verify_run
 
 PROG = "mas_sandbox"
 CONFIG_DIR = Path("configs")
@@ -168,6 +169,24 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_OUT,
         metavar="DIR",
         help=f"DIR/exp_<name>_<UTC 시각>/에 기록한다 (기본 {DEFAULT_OUT}, 이미 있으면 종료 코드 2)",
+    )
+
+    replay = commands.add_parser(
+        "replay",
+        help="저장된 실행을 정책 없이 다시 돌려 Tick별 체크섬을 검증한다",
+        description=(
+            "실행 기록의 초기 상태와 Tick마다 기록된 행동으로 엔진을 다시 돌려, "
+            "상태·체크섬·행동 결과가 기록과 같은지 확인한다. 정책과 모델은 부르지 않는다. "
+            "종료 코드는 일치 0, 불일치 1, 기록을 읽을 수 없으면 2."
+        ),
+    )
+    replay.add_argument(
+        "run_dir", type=Path, metavar="RUN_DIR", help="실행 기록 디렉터리 (예: runs/<run_id>)"
+    )
+    replay.add_argument(
+        "--allow-partial",
+        action="store_true",
+        help="중단된 실행(마지막 줄이 잘렸거나 status running)을 마지막 정상 Tick까지 검증한다",
     )
     return parser
 
@@ -411,6 +430,54 @@ def _experiment(args: argparse.Namespace) -> int:
     return 0
 
 
+def _safe(text: object) -> str:
+    """출력할 수 있는 문자열. 기록에서 온 문자열에 짝 없는 서로게이트가 있어도 출력에서 죽지 않게
+    이스케이프한다(`\\udcff`)."""
+    return str(text).encode("utf-8", "backslashreplace").decode("utf-8")
+
+
+def _replay(args: argparse.Namespace) -> int:
+    prog = f"{PROG} replay"
+    try:
+        run = load_run(args.run_dir, allow_partial=args.allow_partial)
+    except RunLogError as err:
+        print(_safe(f"{prog}: 기록을 읽을 수 없다: {err}"), file=sys.stderr)
+        return 2
+    engine_version = run.manifest["engine_version"]
+    if engine_version != __version__:
+        print(
+            _safe(
+                f"{prog}: 경고: 기록의 engine_version이 현재 버전과 다르다: "
+                f"기록 {engine_version}, 현재 {__version__}. "
+                "규칙이 바뀌었으면 검증이 실패할 수 있다"
+            ),
+            file=sys.stderr,
+        )
+    status = run.manifest["status"]
+    ticks = len(run.ticks)
+    print(
+        _safe(f"기록 {args.run_dir} · status {status} · Tick {ticks}")
+        + (f" (중단된 실행, tick {ticks}까지)" if run.partial else "")
+    )
+    report = verify_run(run)
+    if report.ok:
+        final = run.ticks[-1]["checksum"] if run.ticks else run.initial["checksum"]
+        print(f"검증 통과 · 초기 상태와 Tick {report.ticks_checked}개 모두 기록과 같다")
+        print(_safe(f"최종 체크섬 {final}"))
+        return 0
+    where = (
+        "summary가 다시 계산한 결과와 다르다"
+        if report.first_mismatch is None
+        else f"첫 불일치 tick {report.first_mismatch}"
+    )
+    print(
+        f"검증 실패 · {where} · "
+        f"다른 필드 {', '.join(report.fields)} · 일치한 Tick {report.ticks_checked}개"
+    )
+    print(_safe(report.detail))
+    return 1
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI 진입점. 반환값을 프로세스 종료 코드로 쓴다.
 
@@ -423,6 +490,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run(args)
     if args.command == "experiment":
         return _experiment(args)
+    if args.command == "replay":
+        return _replay(args)
     # 하위 명령 없이 실행하면 도움말을 보여 준다.
     parser.print_help()
     return 0

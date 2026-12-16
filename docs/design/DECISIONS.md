@@ -147,6 +147,7 @@ TOML을 표준 라이브러리 `tomllib`로 읽고, frozen dataclass와 수동 �
 **DD-21 리플레이 두 방식 — PLAN 변경 (§8.3 "상태 변화 이벤트 반영")**
 - 보기: 기록된 `state` 스냅샷을 그대로 재생한다. 엔진 버전이 바뀌어도 볼 수 있다.
 - 검증: `initial_state.json`에서 출발해 기록된 `submitted_action`으로 `engine.step()`을 다시 실행하고 Tick마다 체크섬과 상태를 비교한다. 정책과 모델은 호출하지 않는다.
+F10 구현에서 더한 것: 검증은 상태·체크섬에 더해 엔진이 정하는 나머지 필드(충돌 우선순위, Agent별 적용 행동·결과·전후 값, 자원 변화, 종료 여부·이유)도 비교한다. 상태가 같아도 결과(`outcome`)만 바꾼 기록, 실패한 행동을 WAIT으로 바꾼 기록을 잡기 위해서다. 비교는 JSON 타입까지 같아야 하고, 초기 상태(`static_hash`, 정규화 상태, 체크섬)는 Tick 0으로 따로 비교한다. 기록된 관측은 직전 상태로 다시 만든 관측과 비교하고(보기가 기록된 관측을 그대로 쓰므로), 끝난 실행의 `summary.json`(Agent 결과와 F09 지표)도 최종 상태와 events로 다시 계산해 비교한다(실험 집계가 summary를 읽으므로).
 (영향: F10, F11)
 
 **DD-22 run_id와 디렉터리 — 채택**
@@ -157,6 +158,7 @@ F08 구현에서 더한 것: 디렉터리는 Runner의 `on_start`에서 만들�
 
 **DD-23 손상된 로그 — 채택**
 `manifest.json`·`initial_state.json`·`events.jsonl` 누락, `schema_version` 불일치, 중간 줄 JSON 오류, Tick 번호 불연속은 `RunLogError`(파일·줄·이유)다. 마지막 줄만 잘린 경우는 "중단된 실행, 마지막 정상 tick=N" 오류이며 `--allow-partial`을 주면 N까지 읽는다. `summary.json`은 중단된 실행이면 없을 수 있으므로 누락을 허용하고 `None`으로 둔다.
+F10 구현에서 더한 것: "잘린 줄"은 줄바꿈 없이 끝난 마지막 조각이다. 줄바꿈까지 쓴 줄의 JSON이 깨졌으면 마지막 줄이라도 손상이다. manifest status가 `running`인 기록(줄은 모두 완전하지만 끝맺지 못한 실행, F08 알려진 문제)도 중단된 실행으로 같은 규칙을 따른다. `completed`·`failed`인 기록은 summary가 같은 status로 있어야 하고 줄 수가 `ticks_run`·`last_tick`과 같아야 한다. 읽기는 형식만 보고(키·타입, 표준 JSON, 줄 수의 일관성) 체크섬·`static_hash`는 계산하지 않는다. 엔진 규칙이 바뀐 뒤에도 재생(DD-21 "보기")이 되게 하려는 것이다. 엔진 입력(`spec`·`rules`·`public_rules`·`state`)은 키가 정확히 같아야 하고, 파일 최상위의 모르는 키는 받는다. 세부는 F10 문서 "읽기 규칙".
 (영향: F10)
 
 ## 8. 정책과 Runner

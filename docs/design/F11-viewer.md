@@ -23,7 +23,7 @@ Phase 3 · 의존: F07, F10 · PLAN §12.1, D05
 1. 라이브러리 확인: 개발 Python(3.12)에 `pygame`과 `pygame-ce`를 각각 설치해 창 열기·그리기 예제가 도는지 확인하고, 고른 쪽과 버전을 DD-28에 적는다. 라이브러리 API는 그 시점 공식 문서로 확인한다. → 완료: DD-28에 결과가 적혀 있고 `uv.lock`에 고정됐다.
 2. 의존성: `[project.optional-dependencies] viewer`와 개발 그룹에 같은 패키지를 넣는다. 미설치 상태에서 `--view`를 쓰면 "`viewer` 의존성 필요" 안내와 종료 코드 2. → 완료: T-F11-06 통과.
 3. 컨트롤러: 명령 `play`, `pause`, `step`, `set_speed(ticks_per_sec)`(1, 2, 5, 10, 30), `reset`, `select_agent(id)`, `toggle_view`(전체/선택 Agent 관측). `update()`는 생성자에서 받은 `clock`으로 경과 시간을 재고, 누적 시간이 `1/speed`를 넘을 때마다 Source의 다음 Tick을 가져온다. Live reset은 같은 설정·시드로 Runner를 새로 만들고, Replay reset은 Tick 0으로 돌아간다. → 완료: T-F11-01~T-F11-04 통과.
-4. 렌더러: PLAN §12.1 배치(왼쪽 격자, 오른쪽 Tick/Seed/Status·선택 Agent 정보·최근 이벤트 10줄, 아래 조작 안내). 선택 Agent의 시야 마름모 표시. 관측 모드는 F04 관측에 없는 칸을 어둡게, 보이지 않는 자원·Agent를 숨긴다(기록에 관측이 없으면 F10 `iter_frames` 3단계 규칙대로 직전 프레임 상태와 `initial_state.json`의 `public_rules`로 다시 계산. `build_observation()`은 ACTIVE가 아닌 Agent에 `ValueError`이므로, 직전 프레임에서 이미 비활성인 Agent는 관측 모드를 끄거나 마지막 관측을 보여 준다). → 완료: T-F11-05 통과.
+4. 렌더러: PLAN §12.1 배치(왼쪽 격자, 오른쪽 Tick/Seed/Status·선택 Agent 정보·최근 이벤트 10줄, 아래 조작 안내). 선택 Agent의 시야 마름모 표시. 관측 모드는 F04 관측에 없는 칸을 어둡게, 보이지 않는 자원·Agent를 숨긴다(기록에 관측이 없으면 F10 `iter_frames` 3단계 규칙대로 직전 프레임 상태와 `initial_state.json`의 `public_rules`로 다시 계산. F10의 `observation_at(run, tick, agent_id)`가 이 계산이다. 기록된 관측은 `ReplayFrame.observations`에 있다. `build_observation()`은 ACTIVE가 아닌 Agent에 `ValueError`이므로, 직전 프레임에서 이미 비활성인 Agent는 관측 모드를 끄거나 마지막 관측을 보여 준다). → 완료: T-F11-05 통과.
 5. 키: `Space` 재생/정지, `→` 한 Tick, `+`/`-` 속도, `R` 리셋, `1`~`9`·`Tab` Agent 선택, `V` 관측 모드, `Esc` 종료. → 완료: README에 키 표가 있고 직접 실행해 확인했다.
 
 ## 인수 테스트
