@@ -1,0 +1,22 @@
+[scenario]
+name = "resource_race"
+map = "maps/resource_race_tiny.txt"
+agents = 1
+max_ticks = 40
+[energy]
+initial = 30
+max = 30
+per_tick = 1
+supply_gain = 10
+[vision]
+radius = 2
+[resources]
+supply_cells = 0
+supply_stack = 1
+loot_cells = 0
+loot_stack = 1
+[exits]
+count = 1
+[score]
+loot = 10
+extraction = 20
