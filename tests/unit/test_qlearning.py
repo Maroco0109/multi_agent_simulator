@@ -57,3 +57,74 @@ def test_reject_mismatched_resume():
     changed = replace(config(), rules=replace(config().rules, initial_energy=20))
     with pytest.raises(ValueError, match="configuration mismatch"):
         train(changed, learner, 1)
+
+
+def test_interrupted_save_preserves_checkpoint(tmp_path, monkeypatch):
+    path = tmp_path / "checkpoint.json"
+    QLearner(episodes=3).save(path)
+    original = path.read_bytes()
+    write = Path.write_text
+
+    def interrupted(target, content, *args, **kwargs):
+        write(target, content[:10], *args, **kwargs)
+        raise OSError("disk write failed")
+
+    monkeypatch.setattr(Path, "write_text", interrupted)
+    import pytest
+
+    with pytest.raises(OSError, match="disk write failed"):
+        QLearner(episodes=4).save(path)
+    assert path.read_bytes() == original
+    assert QLearner.load(path).episodes == 3
+
+
+def test_reject_incompatible_checkpoint_metadata(tmp_path):
+    import json
+
+    import pytest
+
+    path = tmp_path / "checkpoint.json"
+    QLearner().save(path)
+    original = json.loads(path.read_text())
+    for key, value in (("alpha", 0.5), ("gamma", 0.8), ("encoding", "other"), ("version", True)):
+        path.write_text(json.dumps({**original, key: value}))
+        with pytest.raises(ValueError, match="checkpoint"):
+            QLearner.load(path)
+    path.write_text(json.dumps({k: v for k, v in original.items() if k != "alpha"}))
+    with pytest.raises(ValueError, match="checkpoint"):
+        QLearner.load(path)
+
+
+def test_failed_replace_preserves_checkpoint_and_cleans_temporary(tmp_path, monkeypatch):
+    import pytest
+
+    path = tmp_path / "checkpoint.json"
+    QLearner(episodes=3).save(path)
+
+    def failed_replace(*args):
+        raise OSError("replace failed")
+
+    monkeypatch.setattr(Path, "replace", failed_replace)
+    with pytest.raises(OSError, match="replace failed"):
+        QLearner(episodes=4).save(path)
+    assert QLearner.load(path).episodes == 3
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_checkpoint_does_not_clobber_existing_temp_file(tmp_path):
+    sibling = tmp_path / "model.json.tmp"
+    sibling.write_text("unrelated")
+    QLearner().save(tmp_path / "model.json")
+    assert sibling.read_text() == "unrelated"
+
+
+def test_game_deadline_does_not_bootstrap(monkeypatch):
+    from dataclasses import replace
+
+    cfg = config()
+    cfg = replace(cfg, rules=replace(cfg.rules, max_ticks=1))
+    model = QLearner()
+    done = []
+    monkeypatch.setattr(model, "update", lambda obs, a, r, nxt, terminal: done.append(terminal))
+    episode(cfg, model, 42, training=True)
+    assert done == [True]

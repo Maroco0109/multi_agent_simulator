@@ -9,16 +9,6 @@ from mas_sandbox.rl.improvement import SEEDS
 from mas_sandbox.rl.paired import summarize
 
 
-def compare(base, candidate, scale=1):
-    # Pair seed-level sums before dividing to avoid rounding the three-run means.
-    stats = summarize(base, candidate)
-    for key in ("mean", "median", "std", "delta"):
-        if stats[key] is not None:
-            stats[key] /= scale
-    stats["ci95"] = [v / scale for v in stats["ci95"]]
-    return stats
-
-
 def report(folder):
     history = [json.loads(s) for s in (folder / "history.jsonl").read_text().splitlines()]
     audit = json.loads((folder / "audit.json").read_text())
@@ -27,18 +17,18 @@ def report(folder):
     baseline = scores["baseline"]
     results = {}
     for key, group in rows.items():
-        results[key] = compare(baseline, scores[key])
+        results[key] = summarize(baseline, scores[key])
         results[key]["escapes"] = sum(r["escaped"] for r in group)
     sums = {}
     for method in ("llm", "random"):
         groups = [scores[f"{method}-{seed}"] for seed in SEEDS]
         sums[method] = [sum(pair) for pair in zip(*groups, strict=True)]
-        results[method] = compare([s * len(SEEDS) for s in baseline], sums[method], len(SEEDS))
+        results[method] = summarize([s * len(SEEDS) for s in baseline], sums[method], len(SEEDS))
         counts = Counter(h["decision"] for h in history if h["method"] == method)
         results[method]["decisions"] = dict(counts)
         tested = sum(counts.values()) - counts["error"]
         results[method]["regression_rate"] = counts["regression"] / tested if tested else None
-    results["llm_vs_random"] = compare(sums["random"], sums["llm"], len(SEEDS))
+    results["llm_vs_random"] = summarize(sums["random"], sums["llm"], len(SEEDS))
     results["usage"] = {
         k: sum(h.get(k, 0) for h in history) for k in ("inputs", "outputs", "seconds")
     }

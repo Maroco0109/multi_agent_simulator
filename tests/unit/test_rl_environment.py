@@ -20,8 +20,8 @@ from mas_sandbox.scenarios.config import load_scenario_config
 CONFIG = Path(__file__).resolve().parents[2] / "configs/resource_race.toml"
 
 
-def env(**overrides):
-    return RaceEnv(load_scenario_config(CONFIG, overrides))
+def env(*, legacy=False, **overrides):
+    return RaceEnv(load_scenario_config(CONFIG, overrides), legacy_timeout=legacy)
 
 
 def test_reset_mask_and_exact_action_contract():
@@ -42,8 +42,8 @@ def test_reset_mask_and_exact_action_contract():
     assert e.state == first
 
 
-def test_time_limit_has_bootstrap_view_but_not_termination():
-    e = env(**{"scenario.max_ticks": 1})
+def test_legacy_time_limit_has_bootstrap_view_but_not_termination():
+    e = env(legacy=True, **{"scenario.max_ticks": 1})
     obs = e.reset(1000)
     after, rewards, terminated, truncated, scores = e.step(dict.fromkeys(obs, Action.wait()))
     assert not after and not any(terminated.values()) and all(truncated.values())
@@ -107,9 +107,16 @@ def test_extract_score_and_shaping_are_separate():
 
 
 def test_truncated_neighbors_stay_visible_in_bootstrap_view():
-    e = env(**{"scenario.max_ticks": 1, "vision.radius": 20})
+    e = env(legacy=True, **{"scenario.max_ticks": 1, "vision.radius": 20})
     obs = e.reset(1000)
     e.step(dict.fromkeys(obs, Action.wait()))
     first = next(iter(obs))
     assert obs[first].visible_agents
     assert e.final_observations[first].visible_agents == obs[first].visible_agents
+
+
+def test_finite_horizon_marks_game_deadline_as_terminal():
+    e = env(**{"scenario.max_ticks": 1})
+    obs = e.reset(1000)
+    _, _, terminal, cutoff, _ = e.step(dict.fromkeys(obs, Action.wait()))
+    assert all(terminal.values()) and not any(cutoff.values())

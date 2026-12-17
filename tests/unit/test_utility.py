@@ -58,3 +58,15 @@ def test_no_resource_memory_and_reset_reproduces_wandering() -> None:
     policy.decide(observe(me_at(2, 0), {Position(3, 0): LOOT}))
     policy.reset(agent_id="me", seed=1)
     assert [policy.decide(empty).action for _ in range(10)] == first
+
+
+@pytest.mark.parametrize("on_exit", [True, False])
+def test_last_energy_can_extract_or_refuel_before_tick_cost(on_exit):
+    from dataclasses import replace
+
+    resources = {} if on_exit else {Position(0, 0): SUPPLY}
+    obs = observe(
+        me_at(0, 0, energy=1, inventory=3), resources, rows=["X..." if on_exit else "...."]
+    )
+    obs = replace(obs, public_rules=replace(obs.public_rules, energy_per_tick=2))
+    assert ready().decide(obs).action == (Action.extract() if on_exit else Action.collect())

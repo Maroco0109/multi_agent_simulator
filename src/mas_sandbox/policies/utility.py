@@ -28,7 +28,7 @@ from mas_sandbox.policies.pathfinding import bfs_tree
 
 class UtilityPolicy:
     policy_id: Final = "utility"
-    version: Final = "1"
+    version: Final = "2"
 
     def __init__(
         self, *, value_weight: int = 1, distance_weight: int = 2, contention_weight: int = 5
@@ -63,7 +63,9 @@ class UtilityPolicy:
 
         def add(position: Position, kind: str, value: float) -> None:
             distance = tree.distance.get(position)
-            if distance is None or (distance + 1) * rules.energy_per_tick > me.energy:
+            # 이동 후 살아 있어야 한다. 탈출은 무료이고 보급은 소모 전에 회복한다.
+            reserve = rules.energy_per_tick if kind == "LOOT" else 1
+            if distance is None or distance * rules.energy_per_tick + reserve > me.energy:
                 return
             contention = sum(
                 abs(a.position.x - position.x) + abs(a.position.y - position.y) <= distance

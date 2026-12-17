@@ -60,3 +60,7 @@ FFmpeg와 한글 글꼴이 필요하다. 기본 글꼴은 macOS Apple SD Gothic 
 mkdir -p runs
 uv run --frozen --extra viewer python scripts/portfolio_demo.py runs/adv15-demo.mp4
 ```
+
+## 재생 환경 검증
+
+actions.jsonl과 같은 폴더의 manifest.json에서 엔진 버전, 행동 순서, 맵 해시, 시나리오 설정, 시드별 초기 상태 체크섬을 확인한다. 동봉한 데모의 설정은 리뷰 때 보존된 설정과 일치하는지 확인한 뒤 고정했다. 원본 ADV-08 실행 시점에는 맵 해시만 저장했으므로 과거 모든 관측의 일치까지 증명할 수는 없다. 설정을 확인할 수 없는 기존 기록은 경고 후 재생한다.

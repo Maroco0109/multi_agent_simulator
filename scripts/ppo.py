@@ -4,6 +4,7 @@ import argparse
 import json
 import statistics
 import time
+import warnings
 from pathlib import Path
 
 import torch
@@ -11,11 +12,11 @@ from torch import nn
 from torch.distributions import Categorical
 
 from mas_sandbox.core.models import AgentStatus, ResourceType, TileType
-from mas_sandbox.rl.environment import ACTIONS, RaceEnv, action_mask
+from mas_sandbox.rl.environment import ACTIONS, RaceEnv, action_mask, ppo_contract
 from mas_sandbox.scenarios.config import load_scenario_config
 
 
-def encode(obs):
+def encode(obs, *, legacy=False):
     """7×7 local channels: known, walls, exits, loot, supply, other agents."""
     x, y = obs.self_position()
     features = [0.0] * (49 * 6)
@@ -35,11 +36,16 @@ def encode(obs):
         mark(resource.position, 3 if resource.type is ResourceType.LOOT else 4)
     for other in obs.visible_agents:
         mark(other.position, 5)
-    return features + [obs.self_energy() / obs.max_energy(), obs.self_state.inventory / 12]
+    features.extend([obs.self_energy() / obs.max_energy(), obs.self_state.inventory / 12])
+    if not legacy:
+        features.append((obs.public_rules.max_ticks - obs.tick + 1) / obs.public_rules.max_ticks)
+    return features
 
 
-def model():
-    return nn.Sequential(nn.Linear(296, 64), nn.Tanh(), nn.Linear(64, len(ACTIONS) + 1))
+def model(*, legacy=False):
+    return nn.Sequential(
+        nn.Linear(296 if legacy else 297, 64), nn.Tanh(), nn.Linear(64, len(ACTIONS) + 1)
+    )
 
 
 def distribution(net, x, mask):
@@ -48,7 +54,7 @@ def distribution(net, x, mask):
 
 
 def advantages(rewards, values, bootstrap):
-    """One trajectory only. A timeout retains the value of its last observation."""
+    """One trajectory. Only legacy truncation uses a nonzero bootstrap."""
     result = []
     gae = 0.0
     for reward, value in zip(reversed(rewards), reversed(values), strict=True):
@@ -65,7 +71,7 @@ def episode(net, env, seed, batch=None):
     total = 0
     while views:
         ids = list(views)
-        x = torch.tensor([encode(v) for v in views.values()])
+        x = torch.tensor([encode(v, legacy=env.legacy_timeout) for v in views.values()])
         mask = torch.tensor([action_mask(v) for v in views.values()])
         dist, values = distribution(net, x, mask)
         chosen = dist.sample()
@@ -82,7 +88,9 @@ def episode(net, env, seed, batch=None):
             if done[key] or timeout[key]:
                 last = 0.0
                 if timeout[key]:
-                    last = net(torch.tensor(encode(env.final_observations[key])))[-1].item()
+                    last = net(torch.tensor(encode(env.final_observations[key], legacy=True)))[
+                        -1
+                    ].item()
                 adv = advantages([v[5] for v in path], [v[4] for v in path], last)
                 for row, g in zip(path, adv, strict=True):
                     batch.append((*row[:4], g, g + row[4]))
@@ -113,8 +121,10 @@ def update(net, optimizer, batch, device):
             optimizer.step()
 
 
-def evaluate(actor):
-    env = RaceEnv(load_scenario_config(Path("configs/resource_race_rooms.toml")))
+def evaluate(actor, *, legacy=False):
+    env = RaceEnv(
+        load_scenario_config(Path("configs/resource_race_rooms.toml")), legacy_timeout=legacy
+    )
     with torch.random.fork_rng(devices=[]):
         rows = []
         for seed in range(3000, 3030):
@@ -132,31 +142,38 @@ def evaluate(actor):
 def train(args):
     torch.set_num_threads(1)
     torch.manual_seed(args.seed)
-    env = RaceEnv(load_scenario_config(Path("configs/resource_race.toml")), shaped=args.shaped)
-    actor = model()
-    learner = model().to(args.device)
-    learner.load_state_dict(actor.state_dict())
-    optimizer = torch.optim.Adam(learner.parameters(), lr=0.0005)
-    spec = {
-        "seed": args.seed,
-        "shaped": args.shaped,
-        "device": args.device,
-        "map": env.config.map_sha256,
-    }
-    ticks = count = 0
-    history = []
+    settings = load_scenario_config(Path("configs/resource_race.toml"))
+    spec = dict(seed=args.seed, shaped=args.shaped, device=args.device, map=settings.map_sha256)
+    saved = None
     if args.resume:
         saved = torch.load(args.out, map_location="cpu", weights_only=True)
-        if saved["spec"] != spec:
-            raise ValueError("checkpoint configuration mismatch")
+    elif args.out.exists():
+        raise FileExistsError("choose another output or --resume")
+    legacy = saved is not None and "contract" not in saved["spec"]
+    if not legacy:
+        spec.update(scenario=settings.to_dict(), contract=ppo_contract())
+    elif not getattr(args, "allow_legacy_resume", False):
+        raise ValueError("legacy checkpoint requires --allow-legacy-resume")
+    if saved is not None and saved["spec"] != spec:
+        raise ValueError("checkpoint configuration mismatch")
+    if legacy:
+        warnings.warn(
+            "Resuming legacy checkpoint with unverified rules and timeout bootstrap", stacklevel=2
+        )
+    env = RaceEnv(settings, shaped=args.shaped, legacy_timeout=legacy)
+    actor = model(legacy=legacy)
+    learner = model(legacy=legacy).to(args.device)
+    learner.load_state_dict(actor.state_dict())
+    optimizer = torch.optim.Adam(learner.parameters(), lr=0.0005)
+    ticks = count = 0
+    history = []
+    if saved is not None:
         learner.load_state_dict(saved["weights"])
         actor.load_state_dict(saved["weights"])
         optimizer.load_state_dict(saved["optimizer"])
         torch.set_rng_state(saved["rng"])
         ticks, count, history = saved["ticks"], saved["episodes"], saved["history"]
-    elif args.out.exists():
-        raise FileExistsError("choose another output or --resume")
-    before = evaluate(actor) if not args.skip_eval else None
+    before = evaluate(actor, legacy=legacy) if not args.skip_eval else None
     start = time.perf_counter()
     initial = ticks
     while ticks < args.steps:
@@ -185,13 +202,13 @@ def train(args):
         )
         temp.replace(args.out)
     elapsed = time.perf_counter() - start
-    after = evaluate(actor) if not args.skip_eval else None
+    after = evaluate(actor, legacy=legacy) if not args.skip_eval else None
     result = dict(
         spec=spec,
         ticks=ticks,
         episodes=count,
         seconds=elapsed,
-        steps_per_second=(ticks - initial) / elapsed,
+        steps_per_second=(ticks - initial) / elapsed if elapsed else 0.0,
         before=before,
         after=after,
         history=history,
@@ -207,6 +224,11 @@ if __name__ == "__main__":
     parser.add_argument("--device", choices=("cpu", "mps"), default="cpu")
     parser.add_argument("--shaped", action="store_true")
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument(
+        "--allow-legacy-resume",
+        action="store_true",
+        help="Accept missing scenario metadata on an old checkpoint",
+    )
     parser.add_argument("--skip-eval", action="store_true")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()

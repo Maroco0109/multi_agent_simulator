@@ -1,0 +1,129 @@
+{
+  "maps": {
+    "loop": "daebecfb50fcc54a3e4cecd2c156a332b83f86387713a305cce6314cb593989e",
+    "fork": "d314d91157164d26c6273a95de9ddef692a3fd7d2621a63d905de13b2faa9f84"
+  },
+  "scenarios": {
+    "loop": {
+      "scenario": {
+        "name": "resource_race",
+        "map": "maps/resource_race_loop.txt",
+        "agents": 3,
+        "max_ticks": 200
+      },
+      "energy": {
+        "initial": 100,
+        "max": 100,
+        "per_tick": 1,
+        "supply_gain": 20
+      },
+      "vision": {
+        "radius": 3
+      },
+      "resources": {
+        "supply_cells": 8,
+        "supply_stack": 1,
+        "loot_cells": 12,
+        "loot_stack": 1
+      },
+      "exits": {
+        "count": 1
+      },
+      "score": {
+        "loot": 10,
+        "extraction": 20
+      }
+    },
+    "fork": {
+      "scenario": {
+        "name": "resource_race",
+        "map": "maps/resource_race_fork.txt",
+        "agents": 3,
+        "max_ticks": 200
+      },
+      "energy": {
+        "initial": 100,
+        "max": 100,
+        "per_tick": 1,
+        "supply_gain": 20
+      },
+      "vision": {
+        "radius": 3
+      },
+      "resources": {
+        "supply_cells": 8,
+        "supply_stack": 1,
+        "loot_cells": 12,
+        "loot_stack": 1
+      },
+      "exits": {
+        "count": 1
+      },
+      "score": {
+        "loot": 10,
+        "extraction": 20
+      }
+    }
+  },
+  "initial": {
+    "9000": "0c7dc840cec2b5455fa4808cd7bb31f724d73586228b6855ab4b5df29fcf795a",
+    "9001": "fa287e2870929442dcc2f1750e8401830586b7a9142b41d252c421e9974c69b4",
+    "9002": "cb2e9779170ab07e185880db09c5da61b398d6eb493f6f8cb6ff10c58405f9d9",
+    "9003": "3a1084a81b00987e7200da8e05c0e1dc58a1297cb58c1fed79925c35c9930adf",
+    "9004": "8aaf8118d142344b90e8bfcd368b2b865a886e228db763be760403d562e97ec9",
+    "9005": "23cd5b71aec2aaf9d9e97735ebdff2530a601337cbcf98a79390bd15bf099971",
+    "9006": "9a82fab1a8817bc167ac439f363be20d67bbf424006daea8c1e8915eabbb8e1d",
+    "9007": "89bb14d57d709a327b15da47e780b06569e395744e3b3534e30a77a658fc23d0",
+    "9008": "d3a97890001cc844d1a1e7a9e52a9feea060b9a67755fa2eca6ac2ea4bc755f0",
+    "9009": "507ecc2d1db14bfd74fb14325077003802ce9fea5e1d764477729415bb0d59be",
+    "9010": "ad567b202ae3a5031063dcecb8af9485caf196854b65e9e43c27b652991d30c0",
+    "9011": "bd1989c529817e0236092a830804034dafc1719966e9910bce3c5c2a4e93f1e3",
+    "9012": "e49fd7db0f4c2fe75594064d076843478b8af429154403b5c8f9897c19e91132",
+    "9013": "db3cc3b79830f3d0c3f27697e801898bbedc4f5f32adc6983314e79b9335367a",
+    "9014": "3c346a20f70586d148a072bc830b72aca0082dba11802c2b605382d5d475b030",
+    "9015": "c6604d6eed30bc404a5c1514df516b9bccb003636022cc636d3b2e4bde711714",
+    "9016": "631758ae3161c22cfcf9ffbe772666c7190c8132671ee93d614be4d73dca3727",
+    "9017": "ac161bedaca58adc12a5387e27b7cc0275dd34625e270cfe378028e1d20dc9fc",
+    "9018": "313d02e3780e4f697b1e0b1558872ae075bda8477a3fbf7208ba1cd9be6cd1d4",
+    "9019": "66c925baf1d0a654646d9d91213858cc4c22f1e78fb145ec549c79ce66ee5b15",
+    "9020": "d48dfe80f5272a076340ec1732a7ddd42d40a1874027ea9bf5deba31b04a31cf",
+    "9021": "045d6877fd593b318fe44bdf70fe88c461d527100c3c57c539008fb27a0f7768",
+    "9022": "186c88d68ef44601f828e27cb681c189866c10b720f15e2b10c4d44b01ec4c90",
+    "9023": "bba0525958bbb96fedaf65267a7f40d834c69a6f454c685f4f28b65222579143",
+    "9024": "d5ea409c0d004c1aad6e3dea915b162bbecba73ae702ebfd9b9a3ed5e340ac1d",
+    "9025": "7da0ac60650637dd2213b03c7aeb3ac433a983d130e448dbe913316582421cd0",
+    "9026": "0869e228ef4e00254997de12ca3dd6a9562192c2ea26f63ea20b5cd9edd47abc",
+    "9027": "20795090d27d7ffb3a7761a39b1333fb5a9eb2c35945faa029a37770a0680758",
+    "9028": "5d4b4bf64ac06d33328d99cb9cebb78801f7cbcc34672212d9a41a7ffd8b754f",
+    "9029": "256b2007d749603600bb21d21c39e53154a751306415601bf63a07670d0aff54"
+  },
+  "version": 2,
+  "engine": "0.1.0",
+  "actions": [
+    {
+      "type": "MOVE",
+      "direction": "N"
+    },
+    {
+      "type": "MOVE",
+      "direction": "E"
+    },
+    {
+      "type": "MOVE",
+      "direction": "S"
+    },
+    {
+      "type": "MOVE",
+      "direction": "W"
+    },
+    {
+      "type": "COLLECT"
+    },
+    {
+      "type": "WAIT"
+    },
+    {
+      "type": "EXTRACT"
+    }
+  ]
+}
