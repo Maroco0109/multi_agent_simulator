@@ -46,9 +46,13 @@ def config(suffix: str) -> ScenarioConfig:
 
 def evaluate(job: tuple[Genome, bool]) -> list[Result]:
     genes, validation = job
+    return evaluate_cases(genes, VALID if validation else TRAIN)
+
+
+def evaluate_cases(genes: Genome, cases: tuple[tuple[str, int], ...]) -> list[Result]:
     params = {POLICY: dict(zip(NAMES, genes, strict=True))}
     rows = []
-    for suffix, seed in VALID if validation else TRAIN:
+    for suffix, seed in cases:
         runner = EpisodeRunner(config(suffix), seed, [POLICY] * 3, policy_params=params)
         collisions = 0
         while not runner.done:
