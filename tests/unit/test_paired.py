@@ -46,3 +46,13 @@ def test_rejects_missing_pairs(baseline, candidate):
 def test_rejects_noninteger_score(value):
     with pytest.raises(TypeError):
         summarize([1], [value])
+
+
+def test_seed_totals_rescale_scores_but_not_win_counts():
+    stats = summarize([12, 24], [15, 21], scale=3)
+    reference = summarize([4, 8], [5, 7])
+    assert stats.pop("std") == pytest.approx(reference.pop("std"))
+    assert stats == reference
+    assert summarize([0], [15], scale=3)["std"] is None
+    with pytest.raises(ValueError):
+        summarize([12], [15], scale=0)

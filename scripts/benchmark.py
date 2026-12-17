@@ -4,15 +4,25 @@ import argparse
 import csv
 import hashlib
 import json
-import math
 import time
+import warnings
 from pathlib import Path
 
 from mas_sandbox.core.models import AgentStatus
 from mas_sandbox.core.rng import derive_seed
 from mas_sandbox.policies import make_policy
-from mas_sandbox.rl.benchmark_report import CASES, METHODS, TRAINED
-from mas_sandbox.rl.environment import ACTIONS, RaceEnv, action_mask
+from mas_sandbox.rl.benchmark_data import (
+    CASES,
+    METHODS,
+    STEP_LIMIT,
+    TIME_LIMIT,
+    check_worlds,
+    playback,
+    scenario_config,
+    training_seeds,
+    world_manifest,
+)
+from mas_sandbox.rl.environment import ACTIONS, RaceEnv, action_mask, ppo_contract
 from mas_sandbox.rl.evolution import DOMAINS, NAMES, POLICY, config
 from mas_sandbox.scenarios.resource_race import score
 
@@ -39,26 +49,35 @@ def strategies(root):
     yield "goal", 0, "llm", dict(mode="goal", model=MODEL, budget=2)
 
 
+def check_actor(saved, seed):
+    spec = saved["spec"]
+    if (
+        spec["seed"] != seed
+        or spec["shaped"] is not True
+        or saved["ticks"] < 100000
+        or spec["map"] != config("").map_sha256
+    ):
+        raise ValueError("unexpected checkpoint")
+    if "scenario" not in spec and "contract" not in spec:
+        warnings.warn("legacy PPO checkpoint: training rules unavailable", stacklevel=2)
+    elif spec.get("scenario") != config("").to_dict() or spec.get("contract") != ppo_contract():
+        raise ValueError("checkpoint scenario mismatch")
+
+
 def actor(path, seed):
     import torch
     from ppo import distribution, encode, model
 
     saved = torch.load(path, map_location="cpu", weights_only=True)
-    spec = saved["spec"]
-    if (
-        spec["seed"] != seed
-        or not spec["shaped"]
-        or saved["ticks"] < 100000
-        or spec["map"] != config("").map_sha256
-    ):
-        raise ValueError(f"unexpected checkpoint {path}")
-    net = model()
+    check_actor(saved, seed)
+    legacy = "contract" not in saved["spec"]
+    net = model(legacy=legacy)
     net.load_state_dict(saved["weights"])
     net.eval()
 
     @torch.no_grad()
     def choose(views):
-        x = torch.tensor([encode(v) for v in views.values()])
+        x = torch.tensor([encode(v, legacy=legacy) for v in views.values()])
         mask = torch.tensor([action_mask(v) for v in views.values()])
         dist, _ = distribution(net, x, mask)
         return dict(zip(views, [ACTIONS[i] for i in dist.sample().tolist()], strict=True))
@@ -67,7 +86,7 @@ def actor(path, seed):
 
 
 def play(scenario, seed, policy, params, choose=None):
-    env = RaceEnv(config("_" + scenario))
+    env = RaceEnv(scenario_config(scenario))
     views = env.reset(seed)
     agents = {}
     if choose is None:
@@ -116,8 +135,8 @@ def metrics(trajectory):
         score=sum(v for _, v, _ in trajectory),
         ticks=len(trajectory),
         seconds=trajectory[-1][2],
-        step_score=sum(v for _, v, _ in trajectory[:100]),
-        time_score=sum(v for _, v, t in trajectory if t <= 0.1),
+        step_score=sum(v for _, v, _ in trajectory[:STEP_LIMIT]),
+        time_score=sum(v for _, v, t in trajectory if t <= TIME_LIMIT),
     )
 
 
@@ -130,25 +149,9 @@ def verify_episode(row, trace):
         int(row["seed"]),
     ):
         raise ValueError("misaligned trace")
-    env = RaceEnv(config("_" + scenario))
-    views = env.reset(seed)
-    previous = 0
-    for moves, points, elapsed in steps:
-        if not math.isfinite(elapsed) or elapsed < previous:
-            raise ValueError("invalid step time")
-        previous = elapsed
-        if set(moves) != set(views) or any(
-            type(i) is not int
-            or not 0 <= i < len(ACTIONS)
-            or ACTIONS[i] not in views[k].legal_actions
-            for k, i in moves.items()
-        ):
-            raise ValueError("invalid replay action")
-        views, _, _, _, scores = env.step({k: ACTIONS[i] for k, i in moves.items()})
-        if sum(scores.values()) != points:
-            raise ValueError("step score mismatch")
-    if views:
-        raise ValueError("incomplete episode")
+    env = RaceEnv(scenario_config(scenario))
+    for _ in playback(env, seed, steps):
+        pass  # exhaust the iterator to validate the entire episode
     actual = metrics(steps)
     actual["escaped"] = sum(a.status is AgentStatus.EXTRACTED for a in env.state.agents)
     if any(float(row[k]) != v for k, v in actual.items()):
@@ -156,16 +159,8 @@ def verify_episode(row, trace):
 
 
 def verify(out):
-    manifest = json.loads((out / "manifest.json").read_text())
-    for scenario in ("loop", "fork"):
-        if config("_" + scenario).map_sha256 != manifest["maps"][scenario]:
-            raise ValueError("changed map")
-    expected = {
-        (m, t, s, n)
-        for m in METHODS
-        for t in ((11, 22, 33) if m in TRAINED else (0,))
-        for s, n in CASES
-    }
+    check_worlds(json.loads((out / "manifest.json").read_text()))
+    expected = {(m, t, s, n) for m in METHODS for t in training_seeds(m) for s, n in CASES}
     with (out / "scores.csv").open() as file, (out / "actions.jsonl").open() as log:
         for row, line in zip(csv.DictReader(file), log, strict=True):
             trace = json.loads(line)
@@ -190,7 +185,7 @@ def run(out, root):
         methods=methods,
         torch=torch.__version__,
         checkpoints={s: hashlib.sha256(p.read_bytes()).hexdigest() for s, p in paths.items()},
-        maps={m: config("_" + m).map_sha256 for m in ("loop", "fork")},
+        **world_manifest(),
     )
     out.mkdir(parents=True, exist_ok=False)
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2))

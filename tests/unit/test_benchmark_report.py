@@ -2,7 +2,8 @@ import csv
 
 import pytest
 
-from mas_sandbox.rl.benchmark_report import CASES, METHODS, TRAINED, report
+from mas_sandbox.rl.benchmark_data import CASES, METHODS, TRAINED
+from mas_sandbox.rl.benchmark_report import report
 
 
 def rows():
@@ -14,7 +15,7 @@ def rows():
             seed=seed,
             score=score,
             escaped=2,
-            ticks=100,
+            ticks=110,
             seconds=0.5,
             step_score=30,
             time_score=40,
@@ -81,5 +82,26 @@ def test_averages_training_seeds_before_pairing(tmp_path):
 )
 def test_rejects_invalid_coverage_and_values(tmp_path, mutation):
     write(tmp_path, mutation(rows()))
+    with pytest.raises(ValueError):
+        report(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"step_score": 181},
+        {"time_score": 181},
+        {"score": 999},
+        {"ticks": 0},
+        {"ticks": 201},
+        {"score": 30, "escaped": 2},
+        {"ticks": 80, "step_score": 10},
+        {"seconds": 0.09, "time_score": 0},
+    ],
+)
+def test_rejects_impossible_totals(tmp_path, change):
+    data = rows()
+    data[0].update(change)
+    write(tmp_path, data)
     with pytest.raises(ValueError):
         report(tmp_path)

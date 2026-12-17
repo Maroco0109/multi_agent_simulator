@@ -7,11 +7,9 @@ import math
 import statistics
 from pathlib import Path
 
+from mas_sandbox.rl.benchmark_data import CASES, METHODS, STEP_LIMIT, TIME_LIMIT, training_seeds
 from mas_sandbox.rl.paired import summarize
 
-CASES = tuple(("loop" if seed < 9015 else "fork", seed) for seed in range(9000, 9030))
-TRAINED = {"ppo", "evolution", "revision", "failure", "search"}
-METHODS = TRAINED | {"planner", "greedy", "utility", "fm", "goal"}
 COUNTERS = (
     "score",
     "escaped",
@@ -36,12 +34,26 @@ def report(folder: Path) -> dict[str, dict[str, object]]:
         for raw in reader:
             method, scenario = raw["method"], raw["scenario"]
             train, seed = int(raw["train"]), int(raw["seed"])
-            row: Row = {key: int(raw[key]) for key in COUNTERS}
+            values = {key: int(raw[key]) for key in COUNTERS}
+            row: Row = dict(values)
             seconds = float(raw["seconds"])
             if not method or not math.isfinite(seconds) or seconds < 0:
                 raise ValueError("Invalid method or elapsed time")
             if any(int(row[key]) < 0 for key in COUNTERS) or int(row["escaped"]) > 3:
                 raise ValueError("Invalid score or counter")
+            score, escaped, ticks = values["score"], values["escaped"], values["ticks"]
+            if (
+                not 1 <= ticks <= 200
+                or not 20 * escaped <= score <= 20 * escaped + 120
+                or (not escaped and score)
+            ):
+                raise ValueError("Impossible ADV-08 episode totals")
+            for budget, finished in (
+                ("step_score", ticks <= STEP_LIMIT),
+                ("time_score", seconds <= TIME_LIMIT),
+            ):
+                if values[budget] > score or (finished and values[budget] != score):
+                    raise ValueError(f"Inconsistent {budget}")
             row["seconds"] = seconds
             episode_key = train, scenario, seed
             group = groups.setdefault(method, {})
@@ -53,27 +65,20 @@ def report(folder: Path) -> dict[str, dict[str, object]]:
     if set(groups) != METHODS:
         raise ValueError("Expected all ten benchmark methods")
     for method, group in groups.items():
-        trains = (11, 22, 33) if method in TRAINED else (0,)
+        trains = training_seeds(method)
         expected = {(train, scenario, seed) for train in trains for scenario, seed in CASES}
         if set(group) != expected:
             raise ValueError(f"Incomplete or unexpected coverage for {method}")
     base = [int(groups["planner"][0, scenario, seed]["score"]) for scenario, seed in CASES]
     result: dict[str, dict[str, object]] = {}
     for method, group in sorted(groups.items()):
-        trains = (11, 22, 33) if method in TRAINED else (0,)
+        trains = training_seeds(method)
         scale = len(trains)
         scores = [
             sum(int(group[train, scenario, seed]["score"]) for train in trains)
             for scenario, seed in CASES
         ]
-        stats = summarize([value * scale for value in base], scores)
-        for name in ("mean", "median", "std", "delta"):
-            value = stats[name]
-            assert isinstance(value, (int, float))
-            stats[name] = value / scale
-        interval = stats["ci95"]
-        assert isinstance(interval, list)
-        stats["ci95"] = [value / scale for value in interval]
+        stats = summarize([value * scale for value in base], scores, scale)
         rows = list(group.values())
         times = sorted(float(row["seconds"]) for row in rows)
         stats.update(

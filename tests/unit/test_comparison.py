@@ -3,6 +3,7 @@ import json
 import pytest
 
 from mas_sandbox.policies import make_policy
+from mas_sandbox.rl.benchmark_data import world_manifest
 from mas_sandbox.rl.environment import ACTIONS, RaceEnv
 from mas_sandbox.rl.evolution import config
 from mas_sandbox.viewer.comparison import load_pair
@@ -29,6 +30,7 @@ def archive(tmp_path):
     rows = [["planner", 0, "loop", 9000, steps], ["failure", 22, "loop", 9000, steps]]
     path = tmp_path / "actions.jsonl"
     path.write_text("\n".join(json.dumps(r) for r in rows))
+    path.with_name("manifest.json").write_text(json.dumps(world_manifest()))
     return path, rows, env
 
 
@@ -79,3 +81,24 @@ def test_corrupt_archive_rejected(archive, mutation):
 def test_invalid_selection(archive, seed, label):
     with pytest.raises(ValueError):
         load_pair(archive[0], seed, label, "planner")
+
+
+def test_rejects_different_visibility_and_initial_state(archive):
+
+    path, _, _ = archive
+    for branch in ("scenarios", "initial"):
+        metadata = world_manifest()
+        if branch == "scenarios":
+            metadata[branch]["loop"]["vision"]["radius"] += 1
+        else:
+            metadata[branch]["9000"] = "wrong"
+        path.with_name("manifest.json").write_text(json.dumps(metadata))
+        with pytest.raises(ValueError, match="scenario|initial"):
+            load_pair(path, 9000, "planner", "failure:22")
+
+
+def test_legacy_trace_warns_before_playback(archive):
+    path, _, _ = archive
+    path.with_name("manifest.json").unlink()
+    with pytest.warns(UserWarning, match="legacy"):
+        load_pair(path, 9000, "planner", "failure:22")

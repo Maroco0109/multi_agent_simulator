@@ -12,6 +12,7 @@ import json
 import statistics
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from mas_sandbox.core.actions import Action
 from mas_sandbox.core.engine import step
@@ -22,10 +23,13 @@ from mas_sandbox.policies.greedy import GreedyPolicy
 from mas_sandbox.scenarios.config import ScenarioConfig, load_scenario_config
 from mas_sandbox.scenarios.resource_race import generate_world, score
 
+ENCODINGS = {1: "xy-energy-inventory", 2: "xy-energy-inventory-time"}
 
-def state_key(obs: Observation) -> str:
+
+def state_key(obs: Observation, version: int = 2) -> str:
     me = obs.self_state
-    return f"{me.position.x},{me.position.y},{me.energy},{me.inventory}"
+    key = f"{me.position.x},{me.position.y},{me.energy},{me.inventory}"
+    return key if version == 1 else f"{key},{obs.public_rules.max_ticks - obs.tick + 1}"
 
 
 def action_key(action: Action) -> str:
@@ -39,10 +43,11 @@ class QLearner:
     table: dict[str, dict[str, float]] = field(default_factory=dict)
 
     scenario: str | None = None
+    version: int = 2
 
     def choose(self, obs: Observation, rng: DeterministicRng, epsilon: float) -> Action:
         legal = obs.legal_actions
-        values = self.table.get(state_key(obs), {})
+        values = self.table.get(state_key(obs, self.version), {})
         if rng.randbelow(1_000_000) < epsilon * 1_000_000:
             return rng.choice(legal)
         best = max(values.get(action_key(a), 0.0) for a in legal)
@@ -56,9 +61,9 @@ class QLearner:
         next_obs: Observation,
         terminated: bool,
     ) -> None:
-        values = self.table.setdefault(state_key(obs), {})
+        values = self.table.setdefault(state_key(obs, self.version), {})
         key = action_key(action)
-        following = self.table.get(state_key(next_obs), {})
+        following = self.table.get(state_key(next_obs, self.version), {})
         bootstrap = (
             0.0
             if terminated
@@ -71,28 +76,40 @@ class QLearner:
 
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
-            json.dumps(
-                {
-                    "version": 1,
-                    "scenario": self.scenario,
-                    "encoding": "xy-energy-inventory",
-                    "alpha": 0.25,
-                    "gamma": 0.99,
-                    "seed": self.seed,
-                    "episodes": self.episodes,
-                    "table": self.table,
-                },
-                sort_keys=True,
-            )
+        payload = json.dumps(
+            {
+                "version": self.version,
+                "scenario": self.scenario,
+                "encoding": ENCODINGS[self.version],
+                "alpha": 0.25,
+                "gamma": 0.99,
+                "seed": self.seed,
+                "episodes": self.episodes,
+                "table": self.table,
+            },
+            sort_keys=True,
         )
+        with NamedTemporaryFile(dir=path.parent, delete=False) as file:
+            temporary = Path(file.name)
+        try:
+            temporary.write_text(payload)
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
 
     @classmethod
     def load(cls, path: Path) -> QLearner:
         data = json.loads(path.read_text())
-        if data["version"] != 1:
+        version = data.get("version") if isinstance(data, dict) else None
+        if type(version) is not int or version not in ENCODINGS:
             raise ValueError("Unsupported checkpoint")
-        return cls(data["seed"], data["episodes"], data["table"], data["scenario"])
+        expected = {"encoding": ENCODINGS[version], "alpha": 0.25, "gamma": 0.99}
+        if any(
+            type(data.get(key)) is not type(value) or data.get(key) != value
+            for key, value in expected.items()
+        ):
+            raise ValueError("Unsupported checkpoint")
+        return cls(data["seed"], data["episodes"], data["table"], data["scenario"], version)
 
 
 def episode(
@@ -119,7 +136,9 @@ def episode(
         result = step(spec, state, {agent_id: action})
         state = result.state
         agent = state.agent(agent_id)
-        terminated = agent.status in (AgentStatus.EXTRACTED, AgentStatus.EXHAUSTED)
+        terminated = agent.status in (AgentStatus.EXTRACTED, AgentStatus.EXHAUSTED) or (
+            agent.status is AgentStatus.TIMED_OUT and model.version == 2
+        )
         reward = (
             float(score(agent, config.score)) if agent.status is AgentStatus.EXTRACTED else -0.1
         )
@@ -127,7 +146,9 @@ def episode(
             reward -= 1
         total_reward += reward
         if training:
-            next_state = replace(state, agents=(replace(agent, status=AgentStatus.ACTIVE),))
+            next_state = state
+            if agent.status is AgentStatus.TIMED_OUT and model.version == 1:
+                next_state = replace(state, agents=(replace(agent, status=AgentStatus.ACTIVE),))
             next_obs = obs if terminated else build_observation(spec, next_state, agent_id, rules)
             model.update(obs, action, reward, next_obs, terminated)
     return {

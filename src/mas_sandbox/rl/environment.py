@@ -22,6 +22,16 @@ ACTIONS = tuple(Action.move(d) for d in Direction) + (
 )
 
 
+def ppo_contract() -> dict[str, object]:
+    return {
+        "version": 2,
+        "encoder": "local-7x7-energy-inventory-time",
+        "actions": [a.to_dict() for a in ACTIONS],
+        "deadline": "terminal",
+        "reward": "secured-optional-loot-v1",
+    }
+
+
 def action_mask(observation: Observation) -> tuple[bool, ...]:
     return tuple(action in observation.legal_actions for action in ACTIONS)
 
@@ -29,15 +39,19 @@ def action_mask(observation: Observation) -> tuple[bool, ...]:
 class RaceEnv:
     """reset returns active observations; step returns results for agents that acted.
 
-    Terminal observations are in final_observations. For bootstrap at a time limit,
+    The game deadline is terminal. Only ADV-04 v1 treated it as truncation.
+    Terminal observations are in final_observations. For legacy bootstrap,
     the focal agent is temporarily marked ACTIVE in a copied state to build its
     observation. Simultaneously timed-out peers remain visible for bootstrap.
     Sparse reward is secured scenario score; shaping adds 1 per collected loot.
     """
 
-    def __init__(self, config: ScenarioConfig, *, shaped: bool = False) -> None:
+    def __init__(
+        self, config: ScenarioConfig, *, shaped: bool = False, legacy_timeout: bool = False
+    ) -> None:
         self.config = config
         self.shaped = shaped
+        self.legacy_timeout = legacy_timeout
         self.spec, self.state = generate_world(config, 0)
         self.final_observations: dict[str, Observation] = {}
         self._ready = False
@@ -75,8 +89,10 @@ class RaceEnv:
             rewards[agent_id] = float(scores[agent_id]) + (
                 1.0 if self.shaped and records[agent_id].collected is ResourceType.LOOT else 0.0
             )
-            terminations[agent_id] = agent.status in (AgentStatus.EXTRACTED, AgentStatus.EXHAUSTED)
-            truncations[agent_id] = agent.status is AgentStatus.TIMED_OUT
+            truncations[agent_id] = self.legacy_timeout and agent.status is AgentStatus.TIMED_OUT
+            terminations[agent_id] = (
+                agent.status is not AgentStatus.ACTIVE and not truncations[agent_id]
+            )
             if terminations[agent_id] or truncations[agent_id]:
                 view_state = WorldState.create(
                     self.state.tick,

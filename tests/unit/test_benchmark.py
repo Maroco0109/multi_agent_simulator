@@ -35,3 +35,51 @@ def test_benchmark_matches_runner_and_rejects_changed_logs():
     steps[0][0]["agent_01"] = -1
     with pytest.raises(ValueError, match="invalid replay action"):
         bench["verify_episode"](row, log)
+
+
+@pytest.mark.parametrize("field,bad", [(1, False), (1, 0.0), (2, False)])
+def test_verify_rejects_mistyped_tick_data(field, bad):
+    import csv
+    import json
+    from pathlib import Path
+
+    with Path("docs/demo/actions.jsonl").open() as f:
+        trace = json.loads(next(f))
+    with Path("docs/experiments/09-scores.csv").open() as f:
+        row = next(csv.DictReader(f))
+    bench["verify_episode"](row, trace)
+    trace[4][0][field] = bad
+    with pytest.raises(ValueError):
+        bench["verify_episode"](row, trace)
+
+
+def test_manifest_rejects_changed_rules_with_same_map():
+    manifest = bench["world_manifest"]()
+    bench["check_worlds"](manifest)
+    manifest["scenarios"]["loop"]["energy"]["initial"] -= 1
+    with pytest.raises(ValueError, match="scenario"):
+        bench["check_worlds"](manifest)
+    with pytest.warns(UserWarning, match="legacy"):
+        bench["check_worlds"]({"maps": manifest["maps"]})
+
+
+def test_ppo_training_conditions_are_checked():
+    settings = config("")
+    saved = {
+        "spec": {
+            "seed": 11,
+            "shaped": True,
+            "map": settings.map_sha256,
+            "scenario": settings.to_dict(),
+        },
+        "ticks": 100100,
+    }
+    saved["spec"]["contract"] = bench["ppo_contract"]()
+    bench["check_actor"](saved, 11)
+    saved["spec"]["scenario"]["score"]["loot"] += 1
+    with pytest.raises(ValueError, match="checkpoint"):
+        bench["check_actor"](saved, 11)
+    del saved["spec"]["scenario"]
+    del saved["spec"]["contract"]
+    with pytest.warns(UserWarning, match="legacy"):
+        bench["check_actor"](saved, 11)
