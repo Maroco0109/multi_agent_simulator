@@ -27,11 +27,26 @@ ENCODINGS = {
     1: "xy-energy-inventory",
     2: "xy-energy-inventory-time",
     3: "xy-energy-inventory-time-on-exit",
+    4: "visible-on-exit-dx-dy-energy-inventory-time",
 }
 
 
 def state_key(obs: Observation, version: int = 2) -> str:
     me = obs.self_state
+    if version == 4:
+        # Observation tiles are ordered by (y, x), also breaking equal-distance ties.
+        offsets = (
+            (t.position.x - me.position.x, t.position.y - me.position.y)
+            for t in obs.visible_tiles
+            if t.tile is TileType.EXIT
+        )
+        nearest = min(offsets, key=lambda d: abs(d[0]) + abs(d[1]), default=None)
+        location = (
+            "0,0,?,?"
+            if nearest is None
+            else f"1,{int(nearest == (0, 0))},{nearest[0]},{nearest[1]}"
+        )
+        return f"{location},{me.energy},{me.inventory},{obs.public_rules.max_ticks - obs.tick + 1}"
     key = f"{me.position.x},{me.position.y},{me.energy},{me.inventory}"
     if version == 1:
         return key
@@ -170,15 +185,17 @@ def episode(
     }
 
 
-def train(config: ScenarioConfig, model: QLearner, count: int) -> None:
+def train(config: ScenarioConfig, model: QLearner, count: int) -> int:
     fingerprint = json.dumps([config.map_sha256, config.to_dict()], sort_keys=True)
     if model.scenario is not None and model.scenario != fingerprint:
         raise ValueError("checkpoint configuration mismatch")
     model.scenario = fingerprint
+    ticks = 0
     for _ in range(count):
         # Repeated independent training worlds stay separate from validation worlds.
-        episode(config, model, 100_000 + model.episodes, training=True)
+        ticks += int(episode(config, model, 100_000 + model.episodes, training=True)["ticks"])
         model.episodes += 1
+    return ticks
 
 
 def evaluate(config: ScenarioConfig, model: QLearner, *, greedy: bool = False) -> dict[str, float]:
@@ -193,8 +210,20 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--resume", action="store_true")
-    parser.add_argument(
-        "--on-exit", action="store_true", help="Include the current exit tile in the state key"
+    encoding = parser.add_mutually_exclusive_group()
+    encoding.add_argument(
+        "--on-exit",
+        dest="version",
+        action="store_const",
+        const=3,
+        help="Include the current exit tile in the state key",
+    )
+    encoding.add_argument(
+        "--relative-exit",
+        dest="version",
+        action="store_const",
+        const=4,
+        help="Use visible exit offsets instead of absolute coordinates",
     )
     args = parser.parse_args()
     if args.episodes < 0:
@@ -205,10 +234,10 @@ def main() -> None:
     model = (
         QLearner.load(args.checkpoint)
         if args.resume
-        else QLearner(seed=args.seed, version=3 if args.on_exit else 2)
+        else QLearner(seed=args.seed, version=args.version or 2)
     )
-    if args.on_exit and model.version != 3:
-        parser.error("checkpoint does not encode on_exit")
+    if args.version is not None and model.version != args.version:
+        parser.error("checkpoint encoding mismatch")
     before = evaluate(config, model)
     train(config, model, args.episodes)
     model.save(args.checkpoint)
