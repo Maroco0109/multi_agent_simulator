@@ -1,0 +1,6 @@
+step,version,primary,decision,score_delta,escape_delta
+1,1,lost_agents,accept,300,5
+2,1,lost_agents,fewer_escapes,-130,-1
+3,2,lost_agents,accept,20,1
+4,3,collided,accept,50,2
+5,3,collided,fewer_escapes,-70,-4

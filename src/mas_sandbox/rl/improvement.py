@@ -55,10 +55,12 @@ def verdict(before: Result, after: Result) -> str:
     return "accept" if after.score > before.score else "tie"
 
 
-def prompt(genes: Genome, summary: Result, history: list[str], menu: dict[str, Genome]) -> str:
+def prompt(
+    genes: Genome, summary: Result, history: list[str], menu: dict[str, Genome], *, games: int = 50
+) -> str:
     return (
         'Return JSON {"choice":"hypothesis_label"}. Pick one available change to raise '
-        "team score without reducing escapes. 50 games, 150 agents. Escaping scores "
+        f"team score without reducing escapes. {games} games, {games * 3} agents. Escaping scores "
         "20 plus 10 per loot. Lost counts loot on failed agents, empty counts "
         "escapes without loot. Current parameters, totals, prior decisions and "
         "available hypotheses with replacement vectors in the same order: "

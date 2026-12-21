@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>전략 실험실 · Multi-Agent Sandbox</title>
+<link rel="stylesheet" href="si07.css">
+<header><div><b>◈　MULTI-AGENT SANDBOX</b><a href="../experiments/26-si-demo.md">재현 가이드 ↗</a></div></header>
+<main>
+ <p class="tag">SI-07　 /　STRATEGY LAB</p>
+ <h1>경험을 고르는 법도 배울 수 있을까?</h1>
+ <p>세 에이전트가 전리품을 모아 탈출합니다. 경기 사이에 제안한 수정을 검증하고, 채택된 전략이 어떻게 바뀌는지 살펴보세요.</p>
+ <section>
+  <div class="row"><h2>01　전략 변경 이력</h2><div class="row controls">
+   <label>실험군 <select id="arm"><option value="A">A · 무작위</option><option value="B">B · 진단 규칙</option><option value="C">C · 이력 없음</option><option value="D">D · 최근 경험</option><option value="E">E · 유사 경험</option><option selected value="F">F · 적응형 검색</option></select></label>
+   <label>시드 <select id="seed"><option>11</option><option>22</option><option>33</option></select></label>
+  </div></div>
+  <p>각 회차는 개발 50판으로 진단하고, 후보와 기존 전략을 같은 검증 배치 30개에서 비교합니다.</p>
+  <nav id="steps" aria-label="제안 회차"></nav>
+  <article aria-live="polite">
+   <div class="row"><h3 id="change"></h3><strong id="status"></strong></div>
+   <div id="numbers" class="grid"></div>
+   <p id="reason"></p><p id="memory"></p>
+   <details><summary>다섯 가지 매개변수 비교</summary><table id="genes"></table></details>
+   <div class="row back"><button id="rollback"></button><span id="note"></span></div>
+  </article>
+  <p class="small">실제 제안 180건을 재생합니다. 롤백은 화면에서만 적용되며 회차를 바꾸면 원본으로 돌아갑니다.</p>
+ </section>
+ <section>
+  <div class="row"><h2>02　같은 배치에서 달라진 결과</h2><div class="row controls">
+   <button id="gain" aria-pressed="true">최대 상승</button><button id="loss" aria-pressed="false">최대 하락</button>
+  </div></div>
+  <p id="match"></p>
+  <video id="replay" controls playsinline muted preload="metadata" aria-label="왼쪽 고정 FM, 오른쪽 적응형 F 경기 비교"></video>
+  <p class="small">왼쪽은 고정 FM, 오른쪽은 F의 시드 11 최종 전략입니다. 점수 차이가 가장 큰 두 사례입니다.</p>
+ </section>
+ <section>
+  <div class="row"><h2>03　미사용 배치 60개에서의 성능</h2><label>지형 <select id="terrain"><option value="all">전체</option><option value="base">기본</option><option value="_rooms">방</option><option value="_loop">순환</option><option value="_fork">분기</option></select></label></div>
+  <div id="bars"></div>
+  <p class="small">막대는 판당 평균 점수(최대 180점), 백분율은 개체 탈출률입니다. 고정 FM 60판과 A~F 각 180판을 집계했습니다.</p>
+  <aside id="finding"></aside>
+ </section>
+ <footer><a href="../experiments/25-games.csv">1,140판 원본 CSV ↗</a><a href="../experiments/25-paired.csv">대응 비교 CSV ↗</a><a href="../experiments/25-proposals.csv">채택률과 시간 CSV ↗</a></footer>
+</main>
+<script src="si07-data.js"></script>
+<script src="si07.js"></script>
+</html>

@@ -1,0 +1,14 @@
+run,model_id,initial_swap_mib,model,diagnostic,choice,error,inputs,outputs,seconds,swap_mib,pressure,free_mib
+si-01,c7c4e3d1ca22,1596.56,exaone3.5:7.8b,1,carry_more_before_exit,,403,15,4.95241625001654,1596.56,2,283157
+si-01-single,c7c4e3d1ca22,1596.56,exaone3.5:7.8b,1,carry_more_before_exit,,403,15,2.7924314581323415,1596.56,1,283155
+si-01-single,c7c4e3d1ca22,1596.56,exaone3.5:7.8b,2,carry_more_before_exit,,403,15,0.9970932498108596,1596.56,1,283155
+si-01-single,c7c4e3d1ca22,1596.56,exaone3.5:7.8b,3,carry_more_before_exit,,402,15,1.003614875022322,1596.56,1,283155
+si-01-single,c7c4e3d1ca22,1596.56,exaone3.5:7.8b,4,carry_more_before_exit,,402,15,0.9900477919727564,1596.56,1,283155
+si-01-single,c7c4e3d1ca22,1596.56,exaone3.5:7.8b,5,carry_more_before_exit,,402,15,0.9963653339073062,1596.56,1,283155
+si-01-single,c7c4e3d1ca22,1596.56,exaone3.5:7.8b,6,carry_more_before_exit,,404,15,1.002358625177294,1596.56,1,283155
+si-01-single,c7c4e3d1ca22,1596.56,exaone3.5:7.8b,7,carry_more_before_exit,,403,15,1.0023261669557542,1596.56,1,283156
+si-01-single,c7c4e3d1ca22,1596.56,exaone3.5:7.8b,8,carry_more_before_exit,,402,15,1.0007044170051813,1596.56,1,283156
+si-01-single,c7c4e3d1ca22,1596.56,exaone3.5:7.8b,9,carry_more_before_exit,,402,15,1.0012214579619467,1596.56,1,283156
+si-01-single,c7c4e3d1ca22,1596.56,exaone3.5:7.8b,10,carry_more_before_exit,,402,15,0.9983768751844764,1596.56,1,283156
+si-01-single,56671c2ab938,1596.56,qwen3.5:9b,1,escape_before_exhaustion,,352,10,6.062136665917933,1672.38,2,283156
+si-01-qwen,56671c2ab938,1672.38,qwen3.5:9b,1,escape_before_exhaustion,,352,10,2.982992250006646,1672.38,2,283154
