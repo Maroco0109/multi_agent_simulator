@@ -49,6 +49,12 @@ uv run --frozen --extra viewer python scripts/compare.py
 
 ## 결과
 
+### SI-07 — 경험 검색을 바꾼 전략 자기개선 실험
+
+[90초 시연과 재현 가이드](docs/experiments/26-si-demo.md) · [상승 영상](docs/demo/si07-success.mp4) · [하락 영상](docs/demo/si07-failure.mp4) · [최종 평가](docs/experiments/25-si-final.md)
+
+저장소를 내려받아 [전략 실험실](docs/demo/si07.html)을 브라우저에서 연다. 모델 없이 제안 180건의 채택·기각과 이전 버전 복원을 살펴볼 수 있다. 동결한 19개 전략을 1,140판 평가한 결과, 적응형 검색과 유사 검색은 60개 배치 모두 동점이었다. 무작위 탐색 대비 평균 차이는 +0.33점으로 95% 구간은 −0.72~+1.44점이었다.
+
 ### RL-11 — 새 배치에서 일반화 검증
 
 [2차 고도화 코드 리뷰와 실험 해석의 한계](docs/REVIEW_RL11.md)
