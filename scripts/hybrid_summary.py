@@ -4,6 +4,8 @@ import csv
 from collections import defaultdict
 from pathlib import Path
 
+from mas_sandbox.rl.benchmark_data import validate_race_row
+from mas_sandbox.rl.hybrid import Mode
 from mas_sandbox.rl.paired import summarize
 
 
@@ -12,6 +14,7 @@ def scores(rows, scale):
     seeds = {"0"} if scale == 1 else {"11", "22", "33"}
     pairs = {(r["world"], r["seed"]) for r in rows}
     for row in rows:
+        validate_race_row(row, final=False)
         totals[row["world"]] += int(row["score"])
     if (
         len(rows) != 30 * scale
@@ -44,7 +47,13 @@ def main():
                 ):
                     if old["duration" if key == "ticks" else key] != row[key]:
                         raise ValueError((key, row))
-    if len(groups) != 18:
+    expected = {
+        (model, group, mode)
+        for group in ("fresh", "rooms")
+        for model in ("none", "visits", "planner")
+        for mode in ((Mode.PURE,) if model == "planner" else Mode)
+    }
+    if groups.keys() != expected:
         raise ValueError("Missing policy or map group")
     print("model group mode score escape% secured/game exhausted% triggered% changed% delta CI95")
     for (model, group, mode), rows in groups.items():

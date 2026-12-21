@@ -10,7 +10,7 @@ from pathlib import Path
 from final_race import CASES, CONFIGS, MODES, SEEDS, jobs
 from hybrid_replay import Mode, replay_metrics
 
-from mas_sandbox.rl.benchmark_data import METHODS, TRAINED
+from mas_sandbox.rl.benchmark_data import METHODS, TRAINED, validate_race_row
 from mas_sandbox.rl.paired import summarize
 
 
@@ -91,6 +91,9 @@ def by_map(rows):
 
 def report(rows):
     groups = panel(rows)
+    for data in groups.values():
+        for row in data:
+            validate_race_row(row, final=True)
     scores = {m: by_map(data) for m, data in groups.items()}
     for m in sorted(groups, key=lambda m: -sum(scores[m])):
         data = groups[m]

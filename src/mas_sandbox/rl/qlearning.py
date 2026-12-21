@@ -8,6 +8,7 @@ Episode-index-derived RNG makes checkpoint resume identical to uninterrupted tra
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import statistics
 from dataclasses import dataclass, field, replace
@@ -15,11 +16,11 @@ from enum import StrEnum
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from mas_sandbox.core.actions import Action
+from mas_sandbox.core.actions import CANDIDATE_ACTIONS, Action
 from mas_sandbox.core.engine import step
 from mas_sandbox.core.models import AgentStatus, Position, TileType
 from mas_sandbox.core.observation import Observation, build_observation, public_rules_from
-from mas_sandbox.core.rng import DeterministicRng, derive_seed
+from mas_sandbox.core.rng import SEED_LIMIT, DeterministicRng, derive_seed
 from mas_sandbox.policies.greedy import GreedyPolicy
 from mas_sandbox.scenarios.config import ScenarioConfig, load_scenario_config
 from mas_sandbox.scenarios.resource_race import generate_world, score
@@ -101,7 +102,33 @@ class QLearner:
         old = values.get(key, 0.0)
         values[key] = old + 0.25 * (reward + 0.99 * bootstrap - old)
 
+    def validate(self) -> None:
+        """Reject invalid persistence data before reading policy values or replacing a file."""
+        if (
+            type(self.version) is not int
+            or self.version not in ENCODINGS
+            or type(self.seed) is not int
+            or not 0 <= self.seed < SEED_LIMIT
+            or type(self.episodes) is not int
+            or self.episodes < 0
+            or (self.scenario is not None and not isinstance(self.scenario, str))
+            or not isinstance(self.table, dict)
+        ):
+            raise ValueError("Invalid checkpoint data")
+        actions = {action_key(a) for a in CANDIDATE_ACTIONS}
+        for state, values in self.table.items():
+            if not isinstance(state, str) or not isinstance(values, dict):
+                raise ValueError("Invalid checkpoint table")
+            for action, value in values.items():
+                if (
+                    action not in actions
+                    or type(value) not in (int, float)
+                    or not -float("inf") < value < float("inf")
+                ):
+                    raise ValueError("Invalid checkpoint Q value")
+
     def save(self, path: Path) -> None:
+        self.validate()
         path.parent.mkdir(parents=True, exist_ok=True)
         payload = json.dumps(
             {
@@ -125,8 +152,11 @@ class QLearner:
             temporary.unlink(missing_ok=True)
 
     @classmethod
-    def load(cls, path: Path) -> QLearner:
-        data = json.loads(path.read_text())
+    def load(cls, path: Path, *, expected_sha256: str | None = None) -> QLearner:
+        payload = path.read_bytes()
+        if expected_sha256 is not None and hashlib.sha256(payload).hexdigest() != expected_sha256:
+            raise ValueError(f"Frozen checkpoint mismatch: {path.name}")
+        data = json.loads(payload)
         version = data.get("version") if isinstance(data, dict) else None
         if type(version) is not int or version not in ENCODINGS:
             raise ValueError("Unsupported checkpoint")
@@ -136,7 +166,11 @@ class QLearner:
             for key, value in expected.items()
         ):
             raise ValueError("Unsupported checkpoint")
-        return cls(data["seed"], data["episodes"], data["table"], data["scenario"], version)
+        if not {"seed", "episodes", "table", "scenario"} <= data.keys():
+            raise ValueError("Incomplete checkpoint")
+        model = cls(data["seed"], data["episodes"], data["table"], data["scenario"], version)
+        model.validate()
+        return model
 
 
 class Bonus(StrEnum):
