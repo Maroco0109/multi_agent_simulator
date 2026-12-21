@@ -13,7 +13,7 @@ from mas_sandbox.core.rng import DeterministicRng, derive_seed
 from mas_sandbox.rl.curriculum_maps import Stage, build_maps
 from mas_sandbox.rl.generalization import measure
 from mas_sandbox.rl.paired import summarize
-from mas_sandbox.rl.qlearning import QLearner, episode
+from mas_sandbox.rl.qlearning import Bonus, QLearner, episode
 from mas_sandbox.rl.relative_study import SEEDS, TRIALS
 
 LIMIT = 75000
@@ -37,14 +37,26 @@ class Progress:
 
 
 def advance(
-    model: QLearner, state: Progress, stages: tuple[Stage, ...], mixed: bool, until: int, limit: int
+    model: QLearner,
+    state: Progress,
+    stages: tuple[Stage, ...],
+    mixed: bool,
+    until: int,
+    limit: int,
+    *,
+    bonus: Bonus = Bonus.BASE,
 ) -> None:
     while state.ticks < until:
         rng = DeterministicRng(derive_seed(model.seed, "curriculum", model.episodes))
         index = rng.randbelow(len(stages)) if mixed else min(state.level, len(stages)) - 1
         cfg = rng.choice(stages[index].training)
         row = episode(
-            cfg, model, 100000 + model.episodes, training=True, training_budget=(state.ticks, limit)
+            cfg,
+            model,
+            100000 + model.episodes,
+            training=True,
+            training_budget=(state.ticks, limit),
+            bonus=bonus,
         )
         ticks = int(row["ticks"])
         state.ticks += ticks

@@ -11,12 +11,13 @@ import argparse
 import json
 import statistics
 from dataclasses import dataclass, field, replace
+from enum import StrEnum
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from mas_sandbox.core.actions import Action
 from mas_sandbox.core.engine import step
-from mas_sandbox.core.models import AgentStatus, TileType
+from mas_sandbox.core.models import AgentStatus, Position, TileType
 from mas_sandbox.core.observation import Observation, build_observation, public_rules_from
 from mas_sandbox.core.rng import DeterministicRng, derive_seed
 from mas_sandbox.policies.greedy import GreedyPolicy
@@ -138,6 +139,33 @@ class QLearner:
         return cls(data["seed"], data["episodes"], data["table"], data["scenario"], version)
 
 
+class Bonus(StrEnum):
+    BASE = "base"
+    DISCOVERY = "discovery"
+    VISIT = "visit"
+
+
+@dataclass
+class Exploration:
+    """Per-episode memory used only for training rewards, never as policy input."""
+
+    visited: set[Position] = field(default_factory=set)
+    seen_exit: bool = False
+
+    def observe(self, obs: Observation, mode: Bonus) -> float:
+        if mode == Bonus.VISIT and obs.self_position() not in self.visited:
+            self.visited.add(obs.self_position())
+            return 0.1
+        if (
+            mode == Bonus.DISCOVERY
+            and not self.seen_exit
+            and any(t.tile is TileType.EXIT for t in obs.visible_tiles)
+        ):
+            self.seen_exit = True
+            return 2.0
+        return 0.0
+
+
 def episode(
     config: ScenarioConfig,
     model: QLearner,
@@ -146,6 +174,8 @@ def episode(
     training: bool = False,
     greedy: bool = False,
     training_budget: tuple[int, int] | None = None,
+    bonus: Bonus = Bonus.BASE,
+    diagnostics: bool = False,
 ) -> dict[str, float]:
     if config.agents != 1:
         raise ValueError("Tabular curriculum requires one agent")
@@ -160,6 +190,9 @@ def episode(
     rng = DeterministicRng(derive_seed(model.seed, seed, "actions"))
     baseline = GreedyPolicy()
     baseline.reset(agent_id=agent_id, seed=derive_seed(model.seed, seed, "actions"))
+    if bonus != Bonus.BASE and not training:
+        raise ValueError("Exploration bonuses require training")
+    exploration = Exploration() if bonus != Bonus.BASE else None
     total_reward = 0.0
     while state.agent(agent_id).status is AgentStatus.ACTIVE:
         obs = build_observation(spec, state, agent_id, rules)
@@ -181,19 +214,28 @@ def episode(
         )
         if agent.status is AgentStatus.EXHAUSTED:
             reward -= 1
-        total_reward += reward
         if training:
             next_state = state
             if agent.status is AgentStatus.TIMED_OUT and model.version == 1:
                 next_state = replace(state, agents=(replace(agent, status=AgentStatus.ACTIVE),))
             next_obs = obs if terminated else build_observation(spec, next_state, agent_id, rules)
+            if exploration is not None and not terminated:
+                if obs.tick == 1:
+                    exploration.observe(obs, bonus)  # Prime without paying for the initial view.
+                reward += exploration.observe(next_obs, bonus)
             model.update(obs, action, reward, next_obs, terminated)
-    return {
+        total_reward += reward
+    metrics = {
         "score": float(score(state.agent(agent_id), config.score)),
         "extracted": float(state.agent(agent_id).status is AgentStatus.EXTRACTED),
         "reward": total_reward,
         "ticks": float(state.tick),
     }
+
+    if diagnostics:
+        metrics["exhausted"] = float(agent.status is AgentStatus.EXHAUSTED)
+        metrics["timeout"] = float(agent.status is AgentStatus.TIMED_OUT)
+    return metrics
 
 
 def train(config: ScenarioConfig, model: QLearner, count: int) -> int:
