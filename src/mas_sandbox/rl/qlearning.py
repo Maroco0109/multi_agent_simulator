@@ -16,20 +16,31 @@ from tempfile import NamedTemporaryFile
 
 from mas_sandbox.core.actions import Action
 from mas_sandbox.core.engine import step
-from mas_sandbox.core.models import AgentStatus
+from mas_sandbox.core.models import AgentStatus, TileType
 from mas_sandbox.core.observation import Observation, build_observation, public_rules_from
 from mas_sandbox.core.rng import DeterministicRng, derive_seed
 from mas_sandbox.policies.greedy import GreedyPolicy
 from mas_sandbox.scenarios.config import ScenarioConfig, load_scenario_config
 from mas_sandbox.scenarios.resource_race import generate_world, score
 
-ENCODINGS = {1: "xy-energy-inventory", 2: "xy-energy-inventory-time"}
+ENCODINGS = {
+    1: "xy-energy-inventory",
+    2: "xy-energy-inventory-time",
+    3: "xy-energy-inventory-time-on-exit",
+}
 
 
 def state_key(obs: Observation, version: int = 2) -> str:
     me = obs.self_state
     key = f"{me.position.x},{me.position.y},{me.energy},{me.inventory}"
-    return key if version == 1 else f"{key},{obs.public_rules.max_ticks - obs.tick + 1}"
+    if version == 1:
+        return key
+    key = f"{key},{obs.public_rules.max_ticks - obs.tick + 1}"
+    if version == 3:
+        return f"{key},{int(obs.tile_at(me.position) is TileType.EXIT)}"
+    if version != 2:
+        raise ValueError("Unsupported Q encoding")
+    return key
 
 
 def action_key(action: Action) -> str:
@@ -137,7 +148,7 @@ def episode(
         state = result.state
         agent = state.agent(agent_id)
         terminated = agent.status in (AgentStatus.EXTRACTED, AgentStatus.EXHAUSTED) or (
-            agent.status is AgentStatus.TIMED_OUT and model.version == 2
+            agent.status is AgentStatus.TIMED_OUT and model.version != 1
         )
         reward = (
             float(score(agent, config.score)) if agent.status is AgentStatus.EXTRACTED else -0.1
@@ -182,13 +193,22 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument(
+        "--on-exit", action="store_true", help="Include the current exit tile in the state key"
+    )
     args = parser.parse_args()
     if args.episodes < 0:
         parser.error("episodes must be nonnegative")
     if args.checkpoint.exists() and not args.resume:
         parser.error("choose a new checkpoint or --resume")
     config = load_scenario_config(args.config)
-    model = QLearner.load(args.checkpoint) if args.resume else QLearner(seed=args.seed)
+    model = (
+        QLearner.load(args.checkpoint)
+        if args.resume
+        else QLearner(seed=args.seed, version=3 if args.on_exit else 2)
+    )
+    if args.on_exit and model.version != 3:
+        parser.error("checkpoint does not encode on_exit")
     before = evaluate(config, model)
     train(config, model, args.episodes)
     model.save(args.checkpoint)
