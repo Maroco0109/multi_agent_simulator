@@ -47,6 +47,8 @@ uv run --frozen --extra viewer python scripts/compare.py
 
 ## 결과
 
+[2차 고도화 계획 — 강화학습 에이전트의 일반화 검증](docs/SECOND_ADVANCED_PLAN.md)
+
 ### ADV-08 — 정책 10종 통합 벤치마크
 
 새 평가 맵 두 개에서 동종 3인 팀으로 600회 실행했다. 실패 기반 규칙 탐색은 평균 155.22점, 진화 탐색은 150.67점이었다. 두 방법의 차이는 통계적으로 뚜렷하지 않았다. 온라인 LLM 목표 선택은 117.33점으로 Planner보다 13점 높았지만 한 판에 평균 3.82초가 걸렸다. [시간 제한별 결과와 재현 방법](docs/experiments/09-benchmark.md)
