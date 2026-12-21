@@ -1,3 +1,4 @@
+import csv
 import json
 from pathlib import Path
 
@@ -41,3 +42,36 @@ def test_replay_checks_real_interventions(race):
     record["changes"][0][2] = "invalid"
     with pytest.raises(ValueError, match="Intervention"):
         race.replay_metrics(*args)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"score": "999"},
+        {"escaped": "4"},
+        {"overrides": "-1"},
+        {"seconds": "nan"},
+        {"collisions": "99999"},
+        {"exhausted": "3"},
+    ],
+)
+def test_report_rejects_impossible_episode(race, bad, monkeypatch):
+
+    with Path("docs/experiments/19-race.csv").open() as f:
+        rows = list(csv.DictReader(f))
+    rows[0].update(bad)
+    monkeypatch.setattr(race, "summarize", lambda *args: pytest.fail("paired invalid rows"))
+    with pytest.raises(ValueError):
+        race.report(rows)
+
+
+def test_hybrid_summary_rejects_inconsistent_intervention_counts(monkeypatch):
+    monkeypatch.syspath_prepend("scripts")
+    import hybrid_summary
+
+    with Path("docs/experiments/18-hybrid.csv").open() as f:
+        rows = [r for r in csv.DictReader(f) if r["model"] == "planner" and r["group"] == "fresh"]
+    assert len(hybrid_summary.scores(rows, 1)) == 30
+    rows[0]["overrides"] = "1"
+    with pytest.raises(ValueError):
+        hybrid_summary.scores(rows, 1)

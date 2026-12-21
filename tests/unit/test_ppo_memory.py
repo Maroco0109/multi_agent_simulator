@@ -19,7 +19,7 @@ def view(x, y, target=24):
     )
 
 
-@pytest.mark.parametrize("mode", ["seen", "offset", "visits"])
+@pytest.mark.parametrize("mode", WIDTH)
 def test_unseen_exit_does_not_leak(mode):
     left = Memory(mode).features(view(0, 0, 20))
     right = Memory(mode).features(view(0, 0, 24))
@@ -42,3 +42,11 @@ def test_visited_patch_is_agent_relative_and_private():
     assert second.features(view(0, 0)) == [0.0] * 52
     assert second.exit_position is None
     assert Memory("seen").features(view(4, 4)) == [1]
+
+
+def test_none_keeps_no_history_and_invalid_mode_fails():
+    memory = Memory("none")
+    assert memory.features(view(4, 4)) == []
+    assert memory.exit_position is None and not memory.visited
+    with pytest.raises(ValueError):
+        Memory("typo")

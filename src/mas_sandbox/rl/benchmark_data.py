@@ -1,4 +1,4 @@
-"""Shared evaluation cases and strict offline playback for ADV-08 and ADV-15."""
+"""Shared evaluation cases, score validation and offline playback."""
 
 import math
 import warnings
@@ -17,6 +17,35 @@ TRAINED = {"ppo", "evolution", "revision", "failure", "search"}
 METHODS = TRAINED | {"planner", "greedy", "utility", "fm", "goal"}
 STEP_LIMIT = 100
 TIME_LIMIT = 0.1
+
+
+def validate_race_row(row: dict[str, str], *, final: bool) -> None:
+    """Check the three-agent, 12-loot RL-10/11 evaluation contract before aggregation."""
+    escaped, exhausted, timeout = int(row["escaped"]), int(row["exhausted"]), int(row["timeout"])
+    loot, seen, arrived = int(row["secured"]), int(row["seen"]), int(row["arrived"])
+    ticks, decisions = int(row["ticks"]), int(row["decisions"])
+    overrides, triggered = int(row["overrides"]), int(row["triggered"])
+    if not (
+        0 <= escaped <= arrived <= seen <= 3
+        and min(exhausted, timeout) >= 0
+        and escaped + exhausted + timeout == 3
+        and 0 <= loot <= 12
+        and (escaped or not loot)
+        and int(row["score"]) == 20 * escaped + 10 * loot
+        and 1 <= ticks <= 200
+        and ticks + 2 <= decisions <= ticks * 3
+        and 0 <= overrides <= triggered <= decisions
+    ):
+        raise ValueError(f"Impossible race result: {row}")
+    if final:
+        seconds = float(row["seconds"])
+        if not (
+            math.isfinite(seconds)
+            and seconds >= 0
+            and 0 <= int(row["collisions"]) <= decisions
+            and 0 <= int(row["errors"]) <= int(row["calls"])
+        ):
+            raise ValueError(f"Invalid race telemetry: {row}")
 
 
 def training_seeds(method: str) -> tuple[int, ...]:

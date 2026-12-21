@@ -14,7 +14,13 @@ class Memory:
     exit_position: Position | None = None
     visited: set[Position] = field(default_factory=set)
 
+    def __post_init__(self) -> None:
+        if self.mode not in WIDTH:
+            raise ValueError(f"Unknown PPO memory mode: {self.mode}")
+
     def features(self, obs: Observation) -> list[float]:
+        if self.mode == "none":
+            return []
         pos = obs.self_position()
         for tile in obs.visible_tiles:
             if tile.tile is TileType.EXIT:

@@ -128,3 +128,54 @@ def test_game_deadline_does_not_bootstrap(monkeypatch):
     monkeypatch.setattr(model, "update", lambda obs, a, r, nxt, terminal: done.append(terminal))
     episode(cfg, model, 42, training=True)
     assert done == [True]
+
+
+def test_checkpoint_rejects_invalid_payload_on_load_and_save(tmp_path):
+    import json
+
+    import pytest
+
+    path = tmp_path / "model.json"
+    QLearner().save(path)
+    original = path.read_bytes()
+    payload = json.loads(original)
+    invalid = [
+        ("seed", True),
+        ("seed", "11"),
+        ("seed", -1),
+        ("seed", 1 << 63),
+        ("episodes", -1),
+        ("episodes", True),
+        ("episodes", 1.5),
+        ("scenario", []),
+        ("table", []),
+        ("table", {"state": []}),
+        ("table", {"state": {"WAIT": float("nan")}}),
+        ("table", {"state": {"WAIT": float("inf")}}),
+        ("table", {"state": {"WAIT": True}}),
+        ("table", {"state": {"WAIT": "1"}}),
+        ("table", {"state": {"UNKNOWN": 1.0}}),
+    ]
+    for key, value in invalid:
+        path.write_text(json.dumps({**payload, key: value}))
+        with pytest.raises(ValueError, match="checkpoint"):
+            QLearner.load(path)
+        path.write_bytes(original)
+        model = QLearner()
+        setattr(model, key, value)
+        with pytest.raises(ValueError, match="checkpoint"):
+            model.save(path)
+        assert path.read_bytes() == original
+        assert list(tmp_path.iterdir()) == [path]
+    for key in ("seed", "episodes", "table", "scenario"):
+        path.write_text(json.dumps({k: v for k, v in payload.items() if k != key}))
+        with pytest.raises(ValueError, match="checkpoint"):
+            QLearner.load(path)
+
+
+def test_all_checkpoint_versions_round_trip(tmp_path):
+    for version in (1, 2, 3, 4):
+        model = QLearner(seed=11, version=version, table={"state": {"WAIT": -2.5}})
+        path = tmp_path / f"{version}.json"
+        model.save(path)
+        assert QLearner.load(path) == model

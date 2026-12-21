@@ -49,6 +49,8 @@ uv run --frozen --extra viewer python scripts/compare.py
 
 ### RL-11 — 새 배치에서 일반화 검증
 
+[2차 고도화 코드 리뷰와 실험 해석의 한계](docs/REVIEW_RL11.md)
+
 [5×5 최종 평가](docs/experiments/19-tiny.md)에서 원본 한 곳의 절대 좌표로 학습한 Q 정책은 11.48%, 상대 관측과 100개 배치로 학습한 정책은 87.52%의 탈출률을 기록했다. 첫 방문 보상 후보는 90.20%였다.
 
 [20×20 정책 16종 비교](docs/experiments/19-final.md)에서 방문 기억 PPO에 조건부 귀환을 추가하자 45개 배치의 평균 팀 점수가 32.59점에서 42.81점으로 올랐다. [18초 비교 영상](docs/demo/rl11.mp4)은 같은 맵에서 전원 소진과 전원 탈출로 갈린 사례다.

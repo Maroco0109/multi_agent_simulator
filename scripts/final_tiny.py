@@ -2,7 +2,6 @@
 
 import argparse
 import csv
-import hashlib
 import json
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
@@ -25,6 +24,8 @@ CANDIDATES = {
     "discovery": "runs/rl07-study/discovery",
     "visit": "runs/rl07-study/visit",
 }
+CONTROLS = ("Greedy", "untrained")
+FROZEN = Path("docs/experiments/19-tiny-manifest.json")
 FIELDS = (
     "policy,seed,map,trial,success,ticks,seen,arrived,exhausted,timeout,"
     "decisions,unknown_states,unknown_actions,efficiency"
@@ -50,11 +51,12 @@ def run(job):
     name, seed = job
     config = load_scenario_config(TINY)
     split = generate(config)
-    model = (
-        QLearner.load(Path(f"{CANDIDATES[name]}-{seed}.json"))
-        if name not in ("Greedy", "untrained")
-        else QLearner(seed=seed)
-    )
+    if name in CONTROLS:
+        model = QLearner(seed=seed)
+    else:
+        path = Path(f"{CANDIDATES[name]}-{seed}.json")
+        expected = json.loads(FROZEN.read_text())["checkpoints"][f"{name}-{seed}"]
+        model = QLearner.load(path, expected_sha256=expected)
     before = json.dumps(model.table, sort_keys=True)
     rows = []
     for i, entry in enumerate(split.final):
@@ -89,22 +91,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
     args = parser.parse_args()
-    args.out.mkdir(parents=True, exist_ok=False)
     split = generate(load_scenario_config(TINY))
-    artifacts = {
-        f"{name}-{seed}": hashlib.sha256(Path(f"{prefix}-{seed}.json").read_bytes()).hexdigest()
-        for name, prefix in CANDIDATES.items()
-        for seed in SEEDS
-    }
-    (args.out / "manifest.json").write_text(
-        json.dumps(
-            dict(
-                split=split.digest(), checkpoints=artifacts, trials=list(TRIALS), seeds=list(SEEDS)
-            ),
-            indent=2,
-        )
-        + "\n"
-    )
+    frozen = FROZEN.read_text()
+    manifest = json.loads(frozen)
+    if (
+        manifest["split"] != split.digest()
+        or manifest["trials"] != list(TRIALS)
+        or manifest["seeds"] != list(SEEDS)
+    ):
+        raise ValueError("Frozen split or seed schedule changed")
+    args.out.mkdir(parents=True, exist_ok=False)
     with (args.out / "maps.csv").open("w") as f:
         writer = csv.writer(f, lineterminator="\n")
         writer.writerow(["map", "start", "exit", "wall", "moves", "sha256"])
@@ -113,10 +109,9 @@ def main():
     with ProcessPoolExecutor(max_workers=4) as pool, (args.out / "results.csv").open("w") as f:
         writer = csv.writer(f, lineterminator="\n")
         writer.writerow(FIELDS)
-        for rows in pool.map(
-            run, [(a, s) for a in (*CANDIDATES, "Greedy", "untrained") for s in SEEDS]
-        ):
+        for rows in pool.map(run, [(a, s) for a in (*CANDIDATES, *CONTROLS) for s in SEEDS]):
             writer.writerows(rows)
+    (args.out / "manifest.json").write_text(frozen)
 
 
 if __name__ == "__main__":
