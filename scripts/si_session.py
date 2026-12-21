@@ -90,7 +90,8 @@ def measure(genes, cases):
 class Session:
     """One isolated arm/seed. Only checkpoint.json is authoritative; exports are rebuilt."""
 
-    def __init__(self, out, identity, *, resume=False):
+    def __init__(self, out, identity, *, resume=False, evaluator=None):
+        self.measure = evaluator or measure
         self.out = out
         self.identity = identity
         self.path = out / "checkpoint.json"
@@ -152,7 +153,7 @@ class Session:
         recall = self.identity["settings"].get("recall", 0)
         if type(recall) is not int or not 0 <= recall <= 3:
             raise ValueError("At most three completed experiences")
-        stats, games = measure(self.active, si_maps.training(self.identity["seed"]))
+        stats, games = self.measure(self.active, si_maps.training(self.identity["seed"]))
         diagnosis = diagnose(stats)
         examples = [
             dict(
@@ -170,8 +171,13 @@ class Session:
             examples=examples,
             menu=menu,
         )
+        if "instruction" in self.identity["settings"]:
+            request["instruction"] = self.identity["settings"]["instruction"]
         prompt = canonical_json(request)
         response = respond(state["step"], prompt, tuple(menu), state["rng_seed"])
+        usage = {}
+        if isinstance(response, tuple):
+            response, usage = response
         valid = (
             isinstance(response, dict)
             and set(response) == {"choice"}
@@ -187,6 +193,7 @@ class Session:
             recall=[h["step"] for h in examples],
             prompt=prompt,
             response=response,
+            **({"usage": usage} if usage else {}),
             candidate=candidate,
             games={"train": games},
         )
@@ -201,8 +208,8 @@ class Session:
         candidate = event["candidate"]
         decision = "error"
         if candidate is not None:
-            before, event["games"]["parent"] = measure(self.active, si_maps.GATE)
-            after, event["games"]["candidate"] = measure(tuple(candidate), si_maps.GATE)
+            before, event["games"]["parent"] = self.measure(self.active, si_maps.GATE)
+            after, event["games"]["candidate"] = self.measure(tuple(candidate), si_maps.GATE)
             decision, delta = gate(before, after)
         active = candidate if decision == "accept" else self.active
         self.history.append(
