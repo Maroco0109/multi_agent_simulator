@@ -18,4 +18,6 @@ def test_probe_uses_legal_exit_and_leaves_table_frozen():
     assert episode(config, forced, 3000)["ticks"] == 2
     assert episode(config, normal, 3000)["ticks"] > 2
     assert forced.arrived and normal.arrived and not forced.visited_old
+    assert forced.change == (2, "on_exit", "MOVE:W", "EXTRACT")
+    assert normal.change is None
     assert len(table) == 2

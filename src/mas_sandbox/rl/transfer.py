@@ -1,5 +1,6 @@
 """Frozen Q-policy probes on the 5x5 extraction task (RL-01/02)."""
 
+import argparse
 import csv
 import hashlib
 import sys
@@ -11,7 +12,8 @@ from mas_sandbox.core.actions import Action
 from mas_sandbox.core.models import Position
 from mas_sandbox.core.observation import Observation
 from mas_sandbox.core.rng import DeterministicRng
-from mas_sandbox.rl.qlearning import QLearner, episode, train
+from mas_sandbox.rl.hybrid import Mode, ReturnRule
+from mas_sandbox.rl.qlearning import QLearner, action_key, episode, train
 from mas_sandbox.scenarios.config import ScenarioConfig, load_scenario_config
 from mas_sandbox.scenarios.maps import parse_map_bytes
 
@@ -46,6 +48,7 @@ def layout(config: ScenarioConfig, start: int, target: int, wall: int) -> Scenar
 @dataclass
 class Probe(QLearner):
     force_exit: bool = False
+    change: tuple[int, str, str, str] | None = None
     arrived: bool = False
     visited_old: bool = False
 
@@ -53,12 +56,21 @@ class Probe(QLearner):
         self.visited_old |= obs.self_position() == Position(4, 4)
         if Action.extract() in obs.legal_actions:
             self.arrived = True
-            if self.force_exit:
-                return Action.extract()
-        return super().choose(obs, rng, epsilon)
+        proposal = super().choose(obs, rng, epsilon)
+        if self.force_exit:
+            action, reason = ReturnRule(Mode.EXTRACT).decide(obs, proposal)
+            if action != proposal and reason:
+                self.change = (obs.tick, reason, action_key(proposal), action_key(action))
+            return action
+        return proposal
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--changes", action="store_true", help="Log overrides as CSV to stderr")
+    changes = csv.writer(sys.stderr, lineterminator="\n") if parser.parse_args().changes else None
+    if changes:
+        changes.writerow(["seed", "exit", "trial", "tick", "reason", "proposal", "action"])
     config = load_scenario_config(TINY)
     writer = csv.writer(sys.stdout, lineterminator="\n")
     writer.writerow(
@@ -94,6 +106,8 @@ def main() -> None:
                         table=model.table if policy in ("Q", "force_exit") else {},
                     )
                     row = episode(cfg, probe, trial, greedy=policy == "Greedy")
+                    if changes and probe.change:
+                        changes.writerow([seed, target, trial, *probe.change])
                     successes += int(row["extracted"])
                     ticks += int(row["ticks"])
                     arrivals += probe.arrived
