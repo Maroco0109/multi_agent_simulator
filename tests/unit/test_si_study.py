@@ -64,3 +64,29 @@ def test_llm_error_consumes_opportunity_and_preserves_usage(study, monkeypatch, 
     resumed.finish()
     assert len(calls) == 2
     assert resumed.history[1]["usage"]["inputs"] == 312
+
+
+def test_resume_marks_restored_response_once(study, monkeypatch, tmp_path):
+    import si_session
+
+    def measure(genes, cases):
+        return {"": dict.fromkeys((*study.FAILURES, "agents"), 0)}, []
+
+    monkeypatch.setattr(study, "measure", measure)
+    monkeypatch.setattr(study, "resources", lambda: dict(pressure=1, swap_mib=0))
+    monkeypatch.setattr(study.si_maps, "SEEDS", (11,))
+    monkeypatch.setattr(si_session, "LIMIT", 2)
+    monkeypatch.setitem(study.ARMS, "A", lambda *_: {"error": "TIMEOUT"})
+    identity = study.contract(11, "A", "offline", dict(recall=0, policy="SI03-v1"))
+    session = si_session.Session(tmp_path / "A-11", identity, evaluator=measure)
+    assert session.prepare(study.ARMS["A"])
+    study.run(tmp_path, ["A"], resume=True)
+    events = (tmp_path / "resources.jsonl").read_text().splitlines()
+    assert [json.loads(line)["event"] for line in events] == [
+        "start",
+        "restored",
+        "decision",
+        "response",
+        "decision",
+        "end",
+    ]

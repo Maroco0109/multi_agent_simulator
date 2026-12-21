@@ -87,6 +87,34 @@ def measure(genes, cases):
     return stats, [dict(suffix=s, seed=n, **r) for (s, n), r in zip(cases, games, strict=True)]
 
 
+def recall_examples(history, diagnosis, limit, method):
+    """Select completed cases from one session, then present both arms chronologically."""
+    if method == "similar":
+
+        def rank(h):
+            past = h["diagnosis"]
+            # All development batches have the same denominator (150 agents).
+            if past["agents"] != diagnosis["agents"]:
+                raise ValueError("Inconsistent development batch size")
+            distance = sum(abs(past["counts"][k] - diagnosis["counts"][k]) for k in FAILURES)
+            return distance, -h["step"]
+
+        selected = sorted(sorted(history, key=rank)[:limit], key=lambda h: h["step"])
+    elif method == "recent":
+        selected = history[max(0, len(history) - limit) :]
+    else:
+        raise ValueError("Unknown retrieval method")
+    return [
+        dict(
+            step=h["step"],
+            decision=h["decision"],
+            diagnosis=h["diagnosis"],
+            response=h["response"] if h["candidate"] is not None else None,
+        )
+        for h in selected
+    ]
+
+
 class Session:
     """One isolated arm/seed. Only checkpoint.json is authoritative; exports are rebuilt."""
 
@@ -155,15 +183,9 @@ class Session:
             raise ValueError("At most three completed experiences")
         stats, games = self.measure(self.active, si_maps.training(self.identity["seed"]))
         diagnosis = diagnose(stats)
-        examples = [
-            dict(
-                step=h["step"],
-                decision=h["decision"],
-                diagnosis=h["diagnosis"],
-                response=h["response"] if h["candidate"] is not None else None,
-            )
-            for h in self.history[max(0, len(self.history) - recall) :]
-        ]
+        examples = recall_examples(
+            self.history, diagnosis, recall, self.identity["settings"].get("retrieval", "recent")
+        )
         request = dict(
             parameters=dict(zip(NAMES, self.active, strict=True)),
             summary=stats,

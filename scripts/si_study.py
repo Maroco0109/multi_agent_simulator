@@ -1,4 +1,4 @@
-"""SI-03: frozen FM and three bounded proposal methods, on development/gate only."""
+"""SI-03/04: frozen FM and five bounded proposal methods, on development/gate only."""
 
 import argparse
 import json
@@ -58,7 +58,8 @@ def llm_choice(step, prompt, menu, seed):
     return response, usage
 
 
-ARMS = {"A": random_choice, "B": rule_choice, "C": llm_choice}
+ARMS = {"A": random_choice, "B": rule_choice, "C": llm_choice, "D": llm_choice, "E": llm_choice}
+RETRIEVAL = {"D": "recent", "E": "similar"}
 
 
 def run(out, arms, resume):
@@ -99,8 +100,10 @@ def run(out, arms, resume):
         record(event="start", initial=initial)
         for arm in arms:
             settings = dict(recall=0, policy="SI03-v1")
+            if arm in RETRIEVAL:
+                settings.update(recall=3, retrieval=RETRIEVAL[arm], policy="SI04-v1")
             model_id = "offline"
-            if arm == "C":
+            if arm in ("C", "D", "E"):
                 if cli("ps").count("\n"):
                     raise RuntimeError("Ollama busy")
                 ids = {s.split()[0]: s.split()[1] for s in cli("list").splitlines()[1:]}
@@ -119,7 +122,7 @@ def run(out, arms, resume):
 
             def propose(step, prompt, menu, rng, arm=arm):
                 nonlocal used_model
-                if arm == "C":
+                if arm in ("C", "D", "E"):
                     guard(resources(), initial)
                     used_model = True
                 return ARMS[arm](step, prompt, menu, rng)
@@ -130,9 +133,12 @@ def run(out, arms, resume):
                     identity = contract(seed, arm, model_id, settings)
                     run = Session(path, identity, resume=resume and path.exists(), evaluator=cached)
                     previous = len(run.history)
+                    restored = run.pending is not None
                     while run.prepare(propose):
                         step = run.pending["step"]
-                        record(event="response", arm=arm, seed=seed, step=step)
+                        event = "restored" if restored else "response"
+                        record(event=event, arm=arm, seed=seed, step=step)
+                        restored = False
                         run.finish()
                         record(event="decision", arm=arm, seed=seed, step=step)
                     run.export()
@@ -152,7 +158,7 @@ def run(out, arms, resume):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
-    parser.add_argument("--arms", nargs="+", choices=tuple(ARMS), default=list(ARMS))
+    parser.add_argument("--arms", nargs="+", choices=tuple(ARMS), default=["A", "B", "C"])
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     run(args.out, args.arms, args.resume)

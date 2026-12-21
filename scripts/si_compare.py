@@ -1,12 +1,12 @@
-"""Validate SI-03 recorded comparisons without model calls or new simulations."""
+"""Validate SI-03/04 recorded comparisons without model calls or new simulations."""
 
 import argparse
 import csv
 import json
 from pathlib import Path
 
-from si_session import LIMIT, Session, contract, diagnose, gate
-from si_study import ARMS, INSTRUCTION
+from si_session import LIMIT, Session, contract, diagnose, gate, recall_examples
+from si_study import ARMS, INSTRUCTION, RETRIEVAL
 
 from mas_sandbox.core.canonical import canonical_json
 from mas_sandbox.core.rng import derive_seed
@@ -44,6 +44,10 @@ def equal(a, b):
 def verify_session(folder, arm, seed, baseline):
     raw = json.loads((folder / "checkpoint.json").read_text())["data"]
     identity = raw["identity"]
+    limit = 3 if arm in RETRIEVAL else 0
+    settings = identity["settings"]
+    equal(settings["recall"], limit)
+    equal(settings.get("retrieval"), RETRIEVAL.get(arm))
     expected = contract(seed, arm, identity["model_id"], identity["settings"])
     session = Session(folder, expected, resume=True)
     if session.pending is not None or len(session.history) > LIMIT:
@@ -56,14 +60,17 @@ def verify_session(folder, arm, seed, baseline):
         equal([h["step"], h["parent"], h["version_before"]], [step, current, version])
         request = json.loads(h["prompt"])
         keys = {"menu", "parameters", "examples", "summary", "diagnosis"}
-        if arm == "C":
+        if arm in ("C", "D", "E"):
             keys.add("instruction")
             equal(request.get("instruction"), INSTRUCTION)
         equal(sorted(request), sorted(keys))
         equal(request["menu"], menu)
         equal(request["parameters"], dict(zip(NAMES, current, strict=True)))
-        equal(request["examples"], [])
-        equal(h["recall"], [])
+        examples = recall_examples(
+            session.history[: step - 1], h["diagnosis"], limit, RETRIEVAL.get(arm, "recent")
+        )
+        equal(request["examples"], examples)
+        equal(h["recall"], [e["step"] for e in examples])
         summary = aggregate(h["games"]["train"], si_maps.training(seed))
         equal(h["summary"], summary)
         equal(request["summary"], summary)
@@ -101,7 +108,7 @@ def verify_session(folder, arm, seed, baseline):
             [decision, delta, current, version],
         )
         usage = h.get("usage", {})
-        if arm == "C":
+        if arm in ("C", "D", "E"):
             fields = ["elapsed_ms"] if candidate is None else ["elapsed_ms", "inputs", "outputs"]
             if any(type(usage.get(k)) is not int or usage[k] < 0 for k in fields):
                 raise ValueError("Missing or invalid model usage")
@@ -146,14 +153,33 @@ def verify_session(folder, arm, seed, baseline):
     )
 
 
-def report(root):
+def report(root, control=None):
     baseline = json.loads((root / "baseline.json").read_text())
     games = [json.loads(line) for line in (root / "baseline.jsonl").read_text().splitlines()]
     equal(aggregate(games, si_maps.GATE), baseline)
     rows, summaries = [], []
-    for arm in ("A", "B", "C"):
+    if control is not None:
+        equal(json.loads((control / "baseline.json").read_text()), baseline)
+    reference = None
+    for arm in ("C", "D", "E") if control is not None else ("A", "B", "C"):
         for seed in si_maps.SEEDS:
-            rr, ss = verify_session(root / f"{arm}-{seed}", arm, seed, baseline)
+            source = control if arm == "C" and control is not None else root
+            folder = source / f"{arm}-{seed}"
+            rr, ss = verify_session(folder, arm, seed, baseline)
+            if control is not None:
+                data = json.loads((folder / "checkpoint.json").read_text())["data"]
+                identity = data["identity"]
+                shared = {
+                    k: v
+                    for k, v in identity["settings"].items()
+                    if k not in ("policy", "retrieval", "recall")
+                }
+                model = [identity["model_id"], shared]
+                if reference is None:
+                    reference = model
+                equal(model, reference)
+                for row, h in zip(rr, data["history"], strict=True):
+                    row["recall"] = json.dumps(h["recall"])
             rows.extend(rr)
             summaries.append(ss)
     summaries.insert(
@@ -181,4 +207,6 @@ def report(root):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
-    print(json.dumps(report(parser.parse_args().root), indent=2))
+    parser.add_argument("--control", type=Path, help="SI-03 directory for a C/D/E comparison")
+    args = parser.parse_args()
+    print(json.dumps(report(args.root, args.control), indent=2))
