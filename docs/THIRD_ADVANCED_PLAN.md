@@ -1,8 +1,10 @@
 # 3차 고도화 계획 — 경험으로 전략과 개선 방법을 바꾸는 에이전트
 
-2026-12-21 · 설계 단계 · [1차 자기개선](experiments/08-improvement.md) · [2차 최종 평가](experiments/19-final.md) · [로컬 예산](RESOURCE_BUDGET.md)
+2026-12-21 · [SI-01 파일럿 결과](experiments/20-si-pilot.md) · [1차 자기개선](experiments/08-improvement.md) · [2차 최종 평가](experiments/19-final.md) · [로컬 예산](RESOURCE_BUDGET.md)
 
 **같은 수의 전략 후보를 시험할 때, 과거에 어떤 수정이 왜 실패했는지 기억하는 에이전트가 더 좋은 전략을 찾는가? 개선 방법 자체를 경험에 따라 선택하면 고정된 방법보다 나은가?**
+
+SI-01에서 기존 기록과 배치 분리를 확인했다. EXAONE은 10개 진단을 통과했고 Qwen은 메모리 경고로 첫 진단 후 중단했다. SI-02는 EXAONE과 CPU 작업자 1개 기준으로 진행한다. 아래 실험 규모는 사전 계획이다.
 
 ## 1. 출발점과 범위
 
