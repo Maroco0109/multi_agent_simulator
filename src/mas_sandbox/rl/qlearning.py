@@ -145,9 +145,15 @@ def episode(
     *,
     training: bool = False,
     greedy: bool = False,
+    training_budget: tuple[int, int] | None = None,
 ) -> dict[str, float]:
     if config.agents != 1:
         raise ValueError("Tabular curriculum requires one agent")
+    # Optional global tick schedule for RL-06. Budget cutoff is not a game terminal.
+    if training_budget is not None:
+        used, limit = training_budget
+        if not training or not 0 <= used < limit:
+            raise ValueError("Invalid training tick budget")
     spec, state = generate_world(config, seed)
     agent_id = spec.agent_ids[0]
     rules = public_rules_from(spec, config.score.loot, config.score.extraction)
@@ -158,6 +164,11 @@ def episode(
     while state.agent(agent_id).status is AgentStatus.ACTIVE:
         obs = build_observation(spec, state, agent_id, rules)
         epsilon = max(0.05, 0.8 * (0.999**model.episodes)) if training else 0.0
+        if training_budget is not None:
+            elapsed = used + state.tick
+            if elapsed >= limit:
+                break
+            epsilon = max(0.05, 0.8 * 0.999 ** (elapsed / 15))
         action = baseline.decide(obs).action if greedy else model.choose(obs, rng, epsilon)
         result = step(spec, state, {agent_id: action})
         state = result.state

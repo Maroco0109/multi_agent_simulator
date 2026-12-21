@@ -18,13 +18,13 @@ SEED = 20261221
 QUOTA = {1: 1, 2: 2, 3: 2, 4: 2, 5: 1, 6: 1, 7: 1}
 
 
-def transform(cell: int, turns: int, mirror: bool) -> int:
-    x, y = cell % 5, cell // 5
+def transform(cell: int, turns: int, mirror: bool, size: int = 5) -> int:
+    x, y = cell % size, cell // size
     if mirror:
-        x = 4 - x
+        x = size - 1 - x
     for _ in range(turns):
-        x, y = 4 - y, x
-    return y * 5 + x
+        x, y = size - 1 - y, x
+    return y * size + x
 
 
 def family(cells: Cells) -> Cells:
