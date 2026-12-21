@@ -5,7 +5,7 @@ import json
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from mas_sandbox.core.models import AgentStatus
+from mas_sandbox.core.models import AgentStatus, TileType
 from mas_sandbox.rl.benchmark_data import playback
 from mas_sandbox.rl.environment import ACTIONS, RaceEnv
 from mas_sandbox.rl.hybrid import Mode, ReturnRule
@@ -14,10 +14,17 @@ from mas_sandbox.scenarios.config import load_scenario_config
 
 def verify(record, config):
     row, steps, changes = record["row"], record["steps"], record["changes"]
+    metrics = replay_metrics(config, row["world"], Mode(row["mode"]), steps, changes)
+    if any(row[k] != v for k, v in metrics.items() if k != "collisions"):
+        raise ValueError((row, metrics))
+
+
+def replay_metrics(config, world, mode, steps, changes):
     env = RaceEnv(config)
-    frames = playback(env, row["world"], steps)
+    frames = playback(env, world, steps)
+    seen, arrived = set(), set()
     views, score = next(frames)
-    rules = {key: ReturnRule(Mode(row["mode"])) for key in views}
+    rules = {key: ReturnRule(mode) for key in views}
     proposals = {(tick, key): i for tick, key, _, i, _ in changes}
     actual = []
     triggered = decisions = 0
@@ -25,6 +32,10 @@ def verify(record, config):
         before = views
         views, score = next(frames)
         for key, obs in before.items():
+            if any(tile.tile is TileType.EXIT for tile in obs.visible_tiles):
+                seen.add(key)
+            if obs.tile_at(obs.self_position()) is TileType.EXIT:
+                arrived.add(key)
             applied = step[0][key]
             i = proposals.get((obs.tick, key), applied)
             if type(i) is not int or not 0 <= i < len(ACTIONS):
@@ -40,7 +51,10 @@ def verify(record, config):
         raise ValueError("Intervention log mismatch")
     agents = env.state.agents
     winners = [a for a in agents if a.status is AgentStatus.EXTRACTED]
-    metrics = dict(
+    return dict(
+        seen=len(seen),
+        arrived=len(arrived),
+        collisions=env.collisions,
         score=score,
         ticks=len(steps),
         decisions=decisions,
@@ -51,8 +65,6 @@ def verify(record, config):
         exhausted=sum(a.status is AgentStatus.EXHAUSTED for a in agents),
         timeout=sum(a.status is AgentStatus.TIMED_OUT for a in agents),
     )
-    if any(row[k] != v for k, v in metrics.items()):
-        raise ValueError((row, metrics))
 
 
 def check(path):

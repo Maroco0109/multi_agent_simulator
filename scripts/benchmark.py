@@ -85,8 +85,9 @@ def actor(path, seed):
     return choose
 
 
-def play(scenario, seed, policy, params, choose=None):
-    env = RaceEnv(scenario_config(scenario))
+def play(scenario, seed, policy, params, choose=None, *, env=None):
+    if env is None:
+        env = RaceEnv(scenario_config(scenario))
     views = env.reset(seed)
     agents = {}
     if choose is None:
