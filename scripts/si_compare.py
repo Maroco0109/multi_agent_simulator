@@ -1,11 +1,20 @@
-"""Validate SI-03/04 recorded comparisons without model calls or new simulations."""
+"""Validate SI-03/04/05 recorded comparisons without model calls or new simulations."""
 
 import argparse
 import csv
 import json
 from pathlib import Path
 
-from si_session import LIMIT, Session, contract, diagnose, gate, recall_examples
+from si_session import (
+    LIMIT,
+    METHODS,
+    Session,
+    adaptive_method,
+    contract,
+    diagnose,
+    gate,
+    recall_examples,
+)
 from si_study import ARMS, INSTRUCTION, RETRIEVAL
 
 from mas_sandbox.core.canonical import canonical_json
@@ -60,15 +69,18 @@ def verify_session(folder, arm, seed, baseline):
         equal([h["step"], h["parent"], h["version_before"]], [step, current, version])
         request = json.loads(h["prompt"])
         keys = {"menu", "parameters", "examples", "summary", "diagnosis"}
-        if arm in ("C", "D", "E"):
+        if arm == "C" or arm in RETRIEVAL:
             keys.add("instruction")
             equal(request.get("instruction"), INSTRUCTION)
         equal(sorted(request), sorted(keys))
         equal(request["menu"], menu)
         equal(request["parameters"], dict(zip(NAMES, current, strict=True)))
-        examples = recall_examples(
-            session.history[: step - 1], h["diagnosis"], limit, RETRIEVAL.get(arm, "recent")
-        )
+        past = session.history[: step - 1]
+        method = RETRIEVAL.get(arm, "recent")
+        if arm == "F":
+            method = adaptive_method(past)
+            equal(h["method"], method)
+        examples = recall_examples(past, h["diagnosis"], limit, method)
         equal(request["examples"], examples)
         equal(h["recall"], [e["step"] for e in examples])
         summary = aggregate(h["games"]["train"], si_maps.training(seed))
@@ -108,7 +120,7 @@ def verify_session(folder, arm, seed, baseline):
             [decision, delta, current, version],
         )
         usage = h.get("usage", {})
-        if arm in ("C", "D", "E"):
+        if arm == "C" or arm in RETRIEVAL:
             fields = ["elapsed_ms"] if candidate is None else ["elapsed_ms", "inputs", "outputs"]
             if any(type(usage.get(k)) is not int or usage[k] < 0 for k in fields):
                 raise ValueError("Missing or invalid model usage")
@@ -129,6 +141,15 @@ def verify_session(folder, arm, seed, baseline):
                 elapsed_ms=usage.get("elapsed_ms", ""),
             )
         )
+        if arm == "F":
+            reward = sum(d["score"] for d in delta.values())
+            if step == 1 or decision != "accept":
+                reward = 0
+            equal(h["reward_total"], reward)
+            rounds[-1].update(method=method, reward=reward / len(si_maps.GATE))
+            for alternative in METHODS:
+                cases = recall_examples(past, h["diagnosis"], limit, alternative)
+                rounds[-1][alternative] = json.dumps([case["step"] for case in cases])
         exported.append({k: v for k, v in h.items() if k != "games"})
         for role in ("train", "parent", "candidate"):
             games.extend(dict(step=step, role=role, **r) for r in h["games"].get(role, []))
@@ -153,7 +174,27 @@ def verify_session(folder, arm, seed, baseline):
     )
 
 
-def report(root, control=None):
+def method_summary(rows):
+    for seed in si_maps.SEEDS:
+        for method in METHODS:
+            selected = [r for r in rows if r["seed"] == seed and r.get("method") == method]
+            total = sum(r["reward"] for r in selected)
+            yield dict(
+                seed=seed,
+                method=method,
+                uses=len(selected),
+                accepted=sum(r["decision"] == "accept" for r in selected),
+                reward_sum=total,
+                mean_reward=total / len(selected) if selected else "",
+            )
+
+
+def report(root, control=None, *, adaptive=False):
+    if adaptive and control is None:
+        raise ValueError("SI-04 control required")
+    arms = ("A", "B", "C") if control is None else ("C", "D", "E")
+    if adaptive:
+        arms = ("E", "F")
     baseline = json.loads((root / "baseline.json").read_text())
     games = [json.loads(line) for line in (root / "baseline.jsonl").read_text().splitlines()]
     equal(aggregate(games, si_maps.GATE), baseline)
@@ -161,9 +202,9 @@ def report(root, control=None):
     if control is not None:
         equal(json.loads((control / "baseline.json").read_text()), baseline)
     reference = None
-    for arm in ("C", "D", "E") if control is not None else ("A", "B", "C"):
+    for arm in arms:
         for seed in si_maps.SEEDS:
-            source = control if arm == "C" and control is not None else root
+            source = control if control is not None and arm == arms[0] else root
             folder = source / f"{arm}-{seed}"
             rr, ss = verify_session(folder, arm, seed, baseline)
             if control is not None:
@@ -196,9 +237,16 @@ def report(root, control=None):
             strategy=json.dumps(DEFAULT),
         ),
     )
-    for filename, data in (("rounds.csv", rows), ("summary.csv", summaries)):
+    outputs = {"rounds.csv": rows, "summary.csv": summaries}
+    if adaptive:
+        outputs["methods.csv"] = list(method_summary(rows))
+    for filename, data in outputs.items():
         with (root / filename).open("w") as f:
-            writer = csv.DictWriter(f, fieldnames=list(data[0]), lineterminator="\n")
+            writer = csv.DictWriter(
+                f,
+                fieldnames=list(dict.fromkeys(k for row in data for k in row)),
+                lineterminator="\n",
+            )
             writer.writeheader()
             writer.writerows(data)
     return summaries
@@ -207,6 +255,19 @@ def report(root, control=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
-    parser.add_argument("--control", type=Path, help="SI-03 directory for a C/D/E comparison")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--control", type=Path, help="SI-03 directory for a C/D/E comparison")
+    group.add_argument(
+        "--adaptive-control", type=Path, help="SI-04 directory for an E/F comparison"
+    )
     args = parser.parse_args()
-    print(json.dumps(report(args.root, args.control), indent=2))
+    print(
+        json.dumps(
+            report(
+                args.root,
+                args.control or args.adaptive_control,
+                adaptive=args.adaptive_control is not None,
+            ),
+            indent=2,
+        )
+    )

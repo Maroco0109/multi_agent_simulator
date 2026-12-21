@@ -23,7 +23,7 @@ def test_aggregate_rejects_other_cases_and_impossible_counts(compare):
         compare.aggregate([{**r, "escaped": 1}], (("", 11),))
 
 
-@pytest.mark.parametrize("arm", ["C", "D", "E"])
+@pytest.mark.parametrize("arm", ["C", "D", "E", "F"])
 def test_offline_error_session_and_changed_export(compare, tmp_path, monkeypatch, arm):
     import si_session
 
@@ -59,6 +59,18 @@ def test_offline_error_session_and_changed_export(compare, tmp_path, monkeypatch
     (out / "history.jsonl").write_text("\n".join(json.dumps(r) for r in rows))
     with pytest.raises(ValueError, match="mismatch"):
         compare.verify_session(out, arm, seed, baseline)
+
+    if arm == "F":
+        assert [r["method"] for r in rounds] == ["none", "recent", "similar"]
+        assert all(r["reward"] == 0 for r in rounds)
+        for key, value in (("method", "counterexample"), ("reward_total", 10)):
+            original = run.history[1][key]
+            run.history[1][key] = value
+            run.save()
+            run.export()
+            with pytest.raises(ValueError, match="mismatch"):
+                compare.verify_session(out, arm, seed, baseline)
+            run.history[1][key] = original
 
     # Even consistent exports and a fresh digest cannot legitimize a future example.
     run.history[0]["recall"] = [2]

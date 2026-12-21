@@ -87,9 +87,31 @@ def measure(genes, cases):
     return stats, [dict(suffix=s, seed=n, **r) for (s, n), r in zip(cases, games, strict=True)]
 
 
+METHODS = ("recent", "similar", "counterexample")
+
+
+def adaptive_method(history):
+    """Rebuild the selector from this session's completed decisions only."""
+    step = len(history) + 1
+    if step == 1:
+        return "none"
+    if step <= 4:
+        return METHODS[step - 2]
+    counts = Counter(h["method"] for h in history)
+    if step % 2:
+        return min(METHODS, key=counts.__getitem__)
+    # Identical gate sizes make mean total gain and mean per-game gain rank equally.
+    rewards = Counter()
+    for h in history:
+        rewards[h["method"]] += h["reward_total"]
+    return max(METHODS, key=lambda m: rewards[m] / counts[m])
+
+
 def recall_examples(history, diagnosis, limit, method):
-    """Select completed cases from one session, then present both arms chronologically."""
-    if method == "similar":
+    """Select completed cases from one session, then present them chronologically."""
+    if method == "none":
+        return []
+    if method in ("similar", "counterexample"):
 
         def rank(h):
             past = h["diagnosis"]
@@ -97,6 +119,14 @@ def recall_examples(history, diagnosis, limit, method):
             if past["agents"] != diagnosis["agents"]:
                 raise ValueError("Inconsistent development batch size")
             distance = sum(abs(past["counts"][k] - diagnosis["counts"][k]) for k in FAILURES)
+            if (
+                method == "counterexample"
+                and diagnosis["primary"] is not None
+                and past["primary"] == diagnosis["primary"]
+                and h["candidate"] is not None
+                and h["decision"] not in ("accept", "error")
+            ):
+                return -1, -h["step"]
             return distance, -h["step"]
 
         selected = sorted(sorted(history, key=rank)[:limit], key=lambda h: h["step"])
@@ -183,9 +213,9 @@ class Session:
             raise ValueError("At most three completed experiences")
         stats, games = self.measure(self.active, si_maps.training(self.identity["seed"]))
         diagnosis = diagnose(stats)
-        examples = recall_examples(
-            self.history, diagnosis, recall, self.identity["settings"].get("retrieval", "recent")
-        )
+        retrieval = self.identity["settings"].get("retrieval", "recent")
+        method = adaptive_method(self.history) if retrieval == "adaptive" else retrieval
+        examples = recall_examples(self.history, diagnosis, recall, method)
         request = dict(
             parameters=dict(zip(NAMES, self.active, strict=True)),
             summary=stats,
@@ -213,6 +243,7 @@ class Session:
             diagnosis=diagnosis,
             summary=stats,
             recall=[h["step"] for h in examples],
+            **({"method": method} if retrieval == "adaptive" else {}),
             prompt=prompt,
             response=response,
             **({"usage": usage} if usage else {}),
@@ -234,6 +265,12 @@ class Session:
             after, event["games"]["candidate"] = self.measure(tuple(candidate), si_maps.GATE)
             decision, delta = gate(before, after)
         active = candidate if decision == "accept" else self.active
+        if "method" in event:
+            event["reward_total"] = (
+                sum(d["score"] for d in delta.values())
+                if decision == "accept" and event["method"] != "none"
+                else 0
+            )
         self.history.append(
             dict(
                 event,

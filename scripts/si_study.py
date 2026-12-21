@@ -1,4 +1,4 @@
-"""SI-03/04: frozen FM and five bounded proposal methods, on development/gate only."""
+"""SI-03/04/05: frozen FM and six bounded proposal methods, on development/gate only."""
 
 import argparse
 import json
@@ -58,8 +58,15 @@ def llm_choice(step, prompt, menu, seed):
     return response, usage
 
 
-ARMS = {"A": random_choice, "B": rule_choice, "C": llm_choice, "D": llm_choice, "E": llm_choice}
-RETRIEVAL = {"D": "recent", "E": "similar"}
+ARMS = {
+    "A": random_choice,
+    "B": rule_choice,
+    "C": llm_choice,
+    "D": llm_choice,
+    "E": llm_choice,
+    "F": llm_choice,
+}
+RETRIEVAL = {"D": "recent", "E": "similar", "F": "adaptive"}
 
 
 def run(out, arms, resume):
@@ -101,9 +108,13 @@ def run(out, arms, resume):
         for arm in arms:
             settings = dict(recall=0, policy="SI03-v1")
             if arm in RETRIEVAL:
-                settings.update(recall=3, retrieval=RETRIEVAL[arm], policy="SI04-v1")
+                settings.update(
+                    recall=3,
+                    retrieval=RETRIEVAL[arm],
+                    policy="SI05-v1" if arm == "F" else "SI04-v1",
+                )
             model_id = "offline"
-            if arm in ("C", "D", "E"):
+            if arm == "C" or arm in RETRIEVAL:
                 if cli("ps").count("\n"):
                     raise RuntimeError("Ollama busy")
                 ids = {s.split()[0]: s.split()[1] for s in cli("list").splitlines()[1:]}
@@ -122,7 +133,7 @@ def run(out, arms, resume):
 
             def propose(step, prompt, menu, rng, arm=arm):
                 nonlocal used_model
-                if arm in ("C", "D", "E"):
+                if arm == "C" or arm in RETRIEVAL:
                     guard(resources(), initial)
                     used_model = True
                 return ARMS[arm](step, prompt, menu, rng)
