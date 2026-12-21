@@ -8,11 +8,33 @@ from pathlib import Path
 from unittest.mock import patch
 
 import ppo
+import ppo_study
 import torch
 from ppo import advantages, distribution, model, train
 
 
+def check_study():
+    for count in (0, 12, 92, 952):
+        rows = list(ppo_study.panel(count))
+        seen = {world for group, _, world in rows if group == "train"}
+        assert len(seen) == min(30, count) and all(100000 <= x < 100000 + count for x in seen)
+        assert len({world for _, _, world in rows}) == len(rows) == len(seen) + 60
+    cfg = ppo.load_scenario_config(Path("configs/resource_race.toml"))
+    env = ppo_study.ObservedRace(cfg)
+    actor = ppo.model()
+    torch.manual_seed(400000)
+    plain = ppo.episode(actor, ppo.RaceEnv(cfg), 200000)
+    torch.manual_seed(400000)
+    recorded = ppo.episode(actor, env, 200000)
+    assert recorded == plain
+    assert env.arrived <= env.seen and len(env.visits) <= env.observations
+    views = env.reset(200001)
+    assert len(views) == env.observations == len(env.visits) == 3
+    assert all(len(ppo.encode(obs)) == 297 and ppo.encode(obs)[-1] == 1 for obs in views.values())
+
+
 def main():
+    check_study()
     assert advantages([1.0], [0.5], 0.0) == [0.5]
     assert abs(advantages([1.0], [0.5], 1.0)[0] - 1.49) < 1e-6
     mask = torch.tensor([[True] + [False] * 6])
