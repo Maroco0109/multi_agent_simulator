@@ -1,0 +1,631 @@
+{
+  "worlds": {
+    "610000": [
+      "base",
+      "d5240e5771e2d218480308b6b61fdac1f223d2c412f04aec071782fb569483e3"
+    ],
+    "610001": [
+      "base",
+      "d14a82b71a565f2458a7d9515a68084f4247781748f08d53f870b90629d772e7"
+    ],
+    "610002": [
+      "base",
+      "e788c24a9d17a4220569b46354cf53f5e89fc97d981b9d729e99796bbbf05795"
+    ],
+    "610003": [
+      "base",
+      "ab9cb6fc53e37ea005b72f4bfee23da523683ed1f67bf23a8876142c06209dba"
+    ],
+    "610004": [
+      "base",
+      "d6cac6dd212f0c788a07dfb8cab6937b07054b6ef4fade698eccad824caec2b8"
+    ],
+    "610005": [
+      "base",
+      "b2d915fb5989b5b200b1d37689545515a39648f3c2979526e07e669a8c89e436"
+    ],
+    "610006": [
+      "base",
+      "1e65ce002450f097ae2146cd95eda4f24a070c61000da93ce87e0481f3194795"
+    ],
+    "610007": [
+      "base",
+      "71ccd06a05e2506599d6da64ff85956752af15c569860b19a42d8bd3ba676abd"
+    ],
+    "610008": [
+      "base",
+      "4f874e248e4064c569ae7528d4e5c61cd0cf9262eaab09ae036168dafb001045"
+    ],
+    "610009": [
+      "base",
+      "0658fcb7ad47be014a9245a60df8465d7027df0fa2afb04371f3cbe435135b6e"
+    ],
+    "610010": [
+      "base",
+      "1f4c142ba8a318bcc8af21da8d4e02bfd36029d621d9537eba265823441ba45d"
+    ],
+    "610011": [
+      "base",
+      "9e16a8200c45e649b017852fdbf75ef5c2b5a30bf4a80f855fe21dbc23ca3260"
+    ],
+    "610012": [
+      "base",
+      "c4b04e5ccd506877dd97f900d647e42e75eacc83f935e27e4b021d549263df5c"
+    ],
+    "610013": [
+      "base",
+      "a8066e034db092d09e46694d0677149e8652859a18574afc06df42615dea64cd"
+    ],
+    "610014": [
+      "base",
+      "4704942a8796c2be155ee8508f3e652d46b84d86672367a92e0711d0aec7019d"
+    ],
+    "610100": [
+      "loop",
+      "3175556498f5461d25eb381eb4b832ae76bc20315b0bbacb3a34fa20f565d4f0"
+    ],
+    "610101": [
+      "loop",
+      "4f1d0a8a1c2e46124e3d2d9312d0b923547d4a73dac76847146ebfd4428b58dd"
+    ],
+    "610102": [
+      "loop",
+      "986364f8d6581159697450b240434bb0029992cacb74096903512c9f708e338c"
+    ],
+    "610103": [
+      "loop",
+      "b2cd668b46c9bb5bb06c473c038f942e4745afc06935a98c79c280efeacba573"
+    ],
+    "610104": [
+      "loop",
+      "3858f447947dbb2845e01dae70ec8450002a9280ac7ca8093b297566c54ad5aa"
+    ],
+    "610105": [
+      "loop",
+      "2f388c68bff89bffa34bb5f5c889633ece93d45ebfa2164dee888fce6d92a442"
+    ],
+    "610106": [
+      "loop",
+      "4854ef5fdeb742a5a6fea1571188a90ff142861847ed15a064b786b031ce4d98"
+    ],
+    "610107": [
+      "loop",
+      "9660c43af821fb0a072684afec6ad13b3996953b6474ef77855cbb6122101686"
+    ],
+    "610108": [
+      "loop",
+      "e03b7397de934d1510b1104020af68217eb2fe927533cb09a732ca39f0f68b7c"
+    ],
+    "610109": [
+      "loop",
+      "766f2e4f038a2a8bc8d3fe6461ac79bc318b724a993ea2e1a4436137970a0ff6"
+    ],
+    "610110": [
+      "loop",
+      "db7cf0ad1682234d8dd2c5ca448f9e0ac4acbcbf2c9316baaded238fdeeadc1f"
+    ],
+    "610111": [
+      "loop",
+      "b2726a8eb46e4009621122ea7d46f68880b02c072d9de01943a17bc473e26c86"
+    ],
+    "610112": [
+      "loop",
+      "8f8baef1610bbca8551f9556ec5d0d16e284a117035477d6db8ffff7c76a8b0c"
+    ],
+    "610113": [
+      "loop",
+      "0b0eeeb0ebd6246daff8e394750006512819dfe2cc08ea5ec47efd33de644f8e"
+    ],
+    "610114": [
+      "loop",
+      "d8cc713ed4ab535e7204b3886a716b2785a84f76082a0de4d9814c4bad1d88ed"
+    ],
+    "610200": [
+      "fork",
+      "e10931fbc4b3445ee6b3ed96d843f460d4ef36c6ecf4cfcf35b491c840d1df51"
+    ],
+    "610201": [
+      "fork",
+      "a3600f8f09991c737eb349afe1dc0e6933ff33882b9e576e12bf3de436bac4a8"
+    ],
+    "610202": [
+      "fork",
+      "d633fb09ab8d5730606447146572312e7aa7ef6dcb293a9325a480bed4049940"
+    ],
+    "610203": [
+      "fork",
+      "afffbcaf7958bf87c71710e08dcc6b6748ae4a0e0f28a1aa269ee140f12d3f7b"
+    ],
+    "610204": [
+      "fork",
+      "ab991ad044fa96b0ba00868825d2ff96d04c52a587f25a19d10ac4c04c0cb432"
+    ],
+    "610205": [
+      "fork",
+      "bdd825aebfe728029027ac73b9867c758239fd0473774d33e0947d392b05497b"
+    ],
+    "610206": [
+      "fork",
+      "679613ffe7bbe3b105ca7b07456b3dc4bf8a095551d9d47bd702c9562c656e7e"
+    ],
+    "610207": [
+      "fork",
+      "a3d6294b7d28eaa0c5bfd7804a2672583a834ba71de9b1e73e3c0ae33cf10b2e"
+    ],
+    "610208": [
+      "fork",
+      "87c437408686b99b6ecbc487b42ff6fd16ab83014d42ba5af9e4b0d9c127c465"
+    ],
+    "610209": [
+      "fork",
+      "571a78a7048d9d197a6d1bcf94c30c66fe5c04081227bd8581190a114407ee0b"
+    ],
+    "610210": [
+      "fork",
+      "8078d944d4674be48a3779be61da55e01ce171733ef8e1838099bc514dd0a8d7"
+    ],
+    "610211": [
+      "fork",
+      "c6fd4007f8b8ba2db1ec2918ebca919ddacde521a42eddd35d94ed46dd5caff8"
+    ],
+    "610212": [
+      "fork",
+      "dfcb0ff4629ce3f3f32c81771190f08ed5e73515810e62f712bd1a1efebcfbea"
+    ],
+    "610213": [
+      "fork",
+      "c9209f5d8a43e3a6b8c685c4d86056e55ae5eea0b51e345f2bdb2f209013f1ca"
+    ],
+    "610214": [
+      "fork",
+      "921dc781c5924db1d5d2228a4c2b1fb5c1d560db36ed98c482781e3cb6db11f8"
+    ]
+  },
+  "methods": [
+    [
+      "planner",
+      0,
+      "planner",
+      {}
+    ],
+    [
+      "greedy",
+      0,
+      "greedy",
+      {}
+    ],
+    [
+      "utility",
+      0,
+      "utility",
+      {}
+    ],
+    [
+      "fm",
+      0,
+      "adaptive_fm",
+      {}
+    ],
+    [
+      "evolution",
+      11,
+      "adaptive_fm",
+      {
+        "low_energy": 45,
+        "return_loot": 3,
+        "critical_energy": 40,
+        "exploration_weight": 3,
+        "contention_weight": 2
+      }
+    ],
+    [
+      "failure",
+      11,
+      "adaptive_fm",
+      {
+        "low_energy": 45,
+        "return_loot": 3,
+        "critical_energy": 30,
+        "exploration_weight": 3,
+        "contention_weight": 2
+      }
+    ],
+    [
+      "revision",
+      11,
+      "adaptive_fm",
+      {
+        "low_energy": 30,
+        "return_loot": 6,
+        "critical_energy": 20,
+        "exploration_weight": 0,
+        "contention_weight": 0
+      }
+    ],
+    [
+      "search",
+      11,
+      "adaptive_fm",
+      {
+        "low_energy": 30,
+        "return_loot": 4,
+        "critical_energy": 25,
+        "exploration_weight": 0,
+        "contention_weight": 1
+      }
+    ],
+    [
+      "ppo",
+      11,
+      "ppo",
+      {}
+    ],
+    [
+      "evolution",
+      22,
+      "adaptive_fm",
+      {
+        "low_energy": 50,
+        "return_loot": 6,
+        "critical_energy": 45,
+        "exploration_weight": 1,
+        "contention_weight": 1
+      }
+    ],
+    [
+      "failure",
+      22,
+      "adaptive_fm",
+      {
+        "low_energy": 50,
+        "return_loot": 4,
+        "critical_energy": 30,
+        "exploration_weight": 4,
+        "contention_weight": 2
+      }
+    ],
+    [
+      "revision",
+      22,
+      "adaptive_fm",
+      {
+        "low_energy": 30,
+        "return_loot": 6,
+        "critical_energy": 20,
+        "exploration_weight": 0,
+        "contention_weight": 0
+      }
+    ],
+    [
+      "search",
+      22,
+      "adaptive_fm",
+      {
+        "low_energy": 35,
+        "return_loot": 3,
+        "critical_energy": 20,
+        "exploration_weight": 1,
+        "contention_weight": 1
+      }
+    ],
+    [
+      "ppo",
+      22,
+      "ppo",
+      {}
+    ],
+    [
+      "evolution",
+      33,
+      "adaptive_fm",
+      {
+        "low_energy": 55,
+        "return_loot": 6,
+        "critical_energy": 45,
+        "exploration_weight": 3,
+        "contention_weight": 4
+      }
+    ],
+    [
+      "failure",
+      33,
+      "adaptive_fm",
+      {
+        "low_energy": 50,
+        "return_loot": 4,
+        "critical_energy": 30,
+        "exploration_weight": 4,
+        "contention_weight": 2
+      }
+    ],
+    [
+      "revision",
+      33,
+      "adaptive_fm",
+      {
+        "low_energy": 30,
+        "return_loot": 6,
+        "critical_energy": 20,
+        "exploration_weight": 0,
+        "contention_weight": 0
+      }
+    ],
+    [
+      "search",
+      33,
+      "adaptive_fm",
+      {
+        "low_energy": 30,
+        "return_loot": 3,
+        "critical_energy": 20,
+        "exploration_weight": 1,
+        "contention_weight": 1
+      }
+    ],
+    [
+      "ppo",
+      33,
+      "ppo",
+      {}
+    ],
+    [
+      "goal",
+      0,
+      "llm",
+      {
+        "mode": "goal",
+        "model": "exaone3.5:7.8b",
+        "budget": 2
+      }
+    ],
+    [
+      "none",
+      11,
+      "v2",
+      {}
+    ],
+    [
+      "none",
+      22,
+      "v2",
+      {}
+    ],
+    [
+      "none",
+      33,
+      "v2",
+      {}
+    ],
+    [
+      "seen",
+      11,
+      "v2",
+      {}
+    ],
+    [
+      "seen",
+      22,
+      "v2",
+      {}
+    ],
+    [
+      "seen",
+      33,
+      "v2",
+      {}
+    ],
+    [
+      "offset",
+      11,
+      "v2",
+      {}
+    ],
+    [
+      "offset",
+      22,
+      "v2",
+      {}
+    ],
+    [
+      "offset",
+      33,
+      "v2",
+      {}
+    ],
+    [
+      "visits",
+      11,
+      "v2",
+      {}
+    ],
+    [
+      "visits",
+      22,
+      "v2",
+      {}
+    ],
+    [
+      "visits",
+      33,
+      "v2",
+      {}
+    ],
+    [
+      "none_conditional",
+      11,
+      "v2",
+      {}
+    ],
+    [
+      "none_conditional",
+      22,
+      "v2",
+      {}
+    ],
+    [
+      "none_conditional",
+      33,
+      "v2",
+      {}
+    ],
+    [
+      "visits_conditional",
+      11,
+      "v2",
+      {}
+    ],
+    [
+      "visits_conditional",
+      22,
+      "v2",
+      {}
+    ],
+    [
+      "visits_conditional",
+      33,
+      "v2",
+      {}
+    ]
+  ],
+  "maps": {
+    "base": "5209c4eb2f2fdcc7498da5f6d1e7c0442f5909cb0334d8212cc8cc25bb5fe897",
+    "loop": "daebecfb50fcc54a3e4cecd2c156a332b83f86387713a305cce6314cb593989e",
+    "fork": "d314d91157164d26c6273a95de9ddef692a3fd7d2621a63d905de13b2faa9f84"
+  },
+  "scenarios": {
+    "base": {
+      "scenario": {
+        "name": "resource_race",
+        "map": "maps/resource_race_01.txt",
+        "agents": 3,
+        "max_ticks": 200
+      },
+      "energy": {
+        "initial": 100,
+        "max": 100,
+        "per_tick": 1,
+        "supply_gain": 20
+      },
+      "vision": {
+        "radius": 3
+      },
+      "resources": {
+        "supply_cells": 8,
+        "supply_stack": 1,
+        "loot_cells": 12,
+        "loot_stack": 1
+      },
+      "exits": {
+        "count": 1
+      },
+      "score": {
+        "loot": 10,
+        "extraction": 20
+      }
+    },
+    "loop": {
+      "scenario": {
+        "name": "resource_race",
+        "map": "maps/resource_race_loop.txt",
+        "agents": 3,
+        "max_ticks": 200
+      },
+      "energy": {
+        "initial": 100,
+        "max": 100,
+        "per_tick": 1,
+        "supply_gain": 20
+      },
+      "vision": {
+        "radius": 3
+      },
+      "resources": {
+        "supply_cells": 8,
+        "supply_stack": 1,
+        "loot_cells": 12,
+        "loot_stack": 1
+      },
+      "exits": {
+        "count": 1
+      },
+      "score": {
+        "loot": 10,
+        "extraction": 20
+      }
+    },
+    "fork": {
+      "scenario": {
+        "name": "resource_race",
+        "map": "maps/resource_race_fork.txt",
+        "agents": 3,
+        "max_ticks": 200
+      },
+      "energy": {
+        "initial": 100,
+        "max": 100,
+        "per_tick": 1,
+        "supply_gain": 20
+      },
+      "vision": {
+        "radius": 3
+      },
+      "resources": {
+        "supply_cells": 8,
+        "supply_stack": 1,
+        "loot_cells": 12,
+        "loot_stack": 1
+      },
+      "exits": {
+        "count": 1
+      },
+      "score": {
+        "loot": 10,
+        "extraction": 20
+      }
+    }
+  },
+  "checkpoints": {
+    "runs/adv04/100k/shaped-11.pt": "a16f5dd02b9102c1e49f20e62e2e4af297825c3d8f92994f0138bd0c1ea4a456",
+    "runs/adv04/100k/shaped-22.pt": "3a7b78491fd670903740444448eb092dde7887a35159cad57b0f275890a69ecb",
+    "runs/adv04/100k/shaped-33.pt": "ebed987f7c9376850417f65d86bfb19e0a71ad9a8277f2d6a1395c107aab446f",
+    "runs/rl09-study/none/11-100000.pt": "4eba30afbcf43c510a82a760eff46b89695b733cb04e290981deafb5986c7999",
+    "runs/rl09-study/none/22-100000.pt": "737680e2fb294a53459b2ed5aa4551efd8f8da77cd53bd966fcb8954a57f3fd7",
+    "runs/rl09-study/none/33-100000.pt": "8bbb184aaf57fc7435a0375ec2f7f6ae34ce6948f0b30c7d1ab7e62d8b98e1d8",
+    "runs/rl09-study/seen/11-100000.pt": "d6bd3908c66e66826b2c49cb1da7930ed21c3f1d6f6ee9a9420e3fa260252dbd",
+    "runs/rl09-study/seen/22-100000.pt": "4839071f8ef454a8c4a66b7d4adea09d29f05d3c47788be57b4ef47b84d3330c",
+    "runs/rl09-study/seen/33-100000.pt": "6ae4dac72a9d06e1b49fd93f9f3e3bbad69f6ad59faa0c8a8f6555b8e90dcdcf",
+    "runs/rl09-study/offset/11-100000.pt": "4cc07dbbd56782d6acc8a898fcd0a4b9b2a354fd6a4adb5cf20feb2ae3337002",
+    "runs/rl09-study/offset/22-100000.pt": "18ae48c87dbe4a333aa325230f05d4762d9b61bb7bf931b9eb00f332bd2e6411",
+    "runs/rl09-study/offset/33-100000.pt": "c82d4a188ede3f79982e3b85314cb47eb41a83317d49caff957cc2d6dcab9bea",
+    "runs/rl09-study/visits/11-100000.pt": "e6698529fad794363b72e0561f9bcb7705292880c753df2021ef47598dea99dd",
+    "runs/rl09-study/visits/22-100000.pt": "625f2c2746c06a9d6458ac59626e8051b5fe8e419aaf1725a85b96642896dbc5",
+    "runs/rl09-study/visits/33-100000.pt": "6cdc8fc75f4ec72c1e0bbc8e3d29d6e075a9f4abc580abffe4dac1ba5aca2f9f"
+  },
+  "actions": [
+    {
+      "type": "MOVE",
+      "direction": "N"
+    },
+    {
+      "type": "MOVE",
+      "direction": "E"
+    },
+    {
+      "type": "MOVE",
+      "direction": "S"
+    },
+    {
+      "type": "MOVE",
+      "direction": "W"
+    },
+    {
+      "type": "COLLECT"
+    },
+    {
+      "type": "WAIT"
+    },
+    {
+      "type": "EXTRACT"
+    }
+  ]
+}

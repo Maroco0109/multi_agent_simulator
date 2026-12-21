@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 
-from mas_sandbox.core.actions import Action
+from mas_sandbox.core.actions import Action, Outcome
 from mas_sandbox.core.engine import step
 from mas_sandbox.core.models import AgentStatus, Direction, ResourceType, WorldState
 from mas_sandbox.core.observation import (
@@ -54,11 +54,13 @@ class RaceEnv:
         self.legacy_timeout = legacy_timeout
         self.spec, self.state = generate_world(config, 0)
         self.final_observations: dict[str, Observation] = {}
+        self.collisions = 0
         self._ready = False
 
     def reset(self, seed: int) -> dict[str, Observation]:
         self.spec, self.state = generate_world(self.config, seed)
         self.final_observations = {}
+        self.collisions = 0
         self._ready = True
         return build_all(self.spec, self.state, self._rules())
 
@@ -76,6 +78,7 @@ class RaceEnv:
         if set(actions) != set(acting):
             raise ValueError("actions must contain exactly the active agent IDs")
         result = step(self.spec, self.state, actions)
+        self.collisions += sum(r.outcome is Outcome.COLLISION_LOST for r in result.records)
         self.state = result.state
         rewards: dict[str, float] = {}
         terminations: dict[str, bool] = {}
