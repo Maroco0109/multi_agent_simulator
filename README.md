@@ -45,6 +45,8 @@ uv run --frozen --extra viewer python scripts/compare.py
 
 설계 문서: [docs/PLAN.md](docs/PLAN.md)(명세와 기능 목록), [docs/design/](docs/design/)(기능별 설계, 세부 결정, 계획 검토 결과).
 
+[3차 고도화 계획 — 경험 기반 전략 자기개선](docs/THIRD_ADVANCED_PLAN.md)
+
 ## 결과
 
 ### RL-11 — 새 배치에서 일반화 검증
