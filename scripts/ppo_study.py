@@ -32,8 +32,8 @@ def check_equal(a, b):
         raise ValueError("Resume mismatch: actor or RNG")
 
 
-def train_seed(out, seed):
-    args = argparse.Namespace(seed=seed, shaped=False, device="cpu", skip_eval=True)
+def train_seed(out, seed, memory="none"):
+    args = argparse.Namespace(memory=memory, seed=seed, shaped=False, device="cpu", skip_eval=True)
     previous = None
     for steps in STEPS:
         args.out = out / f"{seed}-{steps}.pt"
@@ -86,9 +86,9 @@ def panel(episodes):
         yield "rooms", i, 3000 + i
 
 
-def actor_for(out, seed, steps, config):
+def actor_for(out, seed, steps, config, memory="none"):
     torch.manual_seed(seed)
-    actor = ppo.model()
+    actor = ppo.model(memory=memory)
     if not steps:
         return actor.eval(), 0, 0
     saved = load(out / f"{seed}-{steps}.pt")
@@ -100,6 +100,8 @@ def actor_for(out, seed, steps, config):
         scenario=config.to_dict(),
         contract=ppo_contract(),
     )
+    if memory != "none":
+        expected["memory"] = memory
     if (
         saved["spec"] != expected
         or not steps <= saved["ticks"] < steps + 4 * config.rules.max_ticks

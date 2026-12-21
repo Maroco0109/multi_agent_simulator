@@ -47,6 +47,8 @@ uv run --frozen --extra viewer python scripts/compare.py
 
 ## 결과
 
+[RL-09 PPO 기억 실험](docs/experiments/17-memory.md)에서 방 구조의 출구 발견은 270명 중 71명에서 84명으로 늘었지만, 발견 후 미도착도 31명에서 51명으로 늘었다. 전체 탈출률은 14.81%에서 12.22%로 낮아졌다.
+
 [2차 고도화 계획 — 강화학습 에이전트의 일반화 검증](docs/SECOND_ADVANCED_PLAN.md)
 
 ### ADV-08 — 정책 10종 통합 벤치마크

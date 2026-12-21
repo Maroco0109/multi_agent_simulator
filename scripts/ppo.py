@@ -13,6 +13,7 @@ from torch.distributions import Categorical
 
 from mas_sandbox.core.models import AgentStatus, ResourceType, TileType
 from mas_sandbox.rl.environment import ACTIONS, RaceEnv, action_mask, ppo_contract
+from mas_sandbox.rl.ppo_memory import WIDTH, Memory
 from mas_sandbox.scenarios.config import load_scenario_config
 
 
@@ -42,10 +43,23 @@ def encode(obs, *, legacy=False):
     return features
 
 
-def model(*, legacy=False):
-    return nn.Sequential(
+def model(*, legacy=False, memory="none"):
+    if legacy and memory != "none":
+        raise ValueError("Legacy PPO cannot use memory")
+    net = nn.Sequential(
         nn.Linear(296 if legacy else 297, 64), nn.Tanh(), nn.Linear(64, len(ACTIONS) + 1)
     )
+
+    if WIDTH[memory]:
+        # Keep baseline parameters and the subsequent RNG stream identical at initialization.
+        with torch.random.fork_rng(devices=[]), torch.no_grad():
+            layer = nn.Linear(297 + WIDTH[memory], 64)
+            layer.weight.zero_()
+            layer.weight[:, :297].copy_(net[0].weight)
+            layer.bias.copy_(net[0].bias)
+            net[0] = layer
+    net.memory_mode = memory
+    return net
 
 
 def distribution(net, x, mask):
@@ -65,16 +79,26 @@ def advantages(rewards, values, bootstrap):
 
 
 @torch.no_grad()
-def episode(net, env, seed, batch=None):
+def episode(net, env, seed, batch=None, *, timings=None):
     views = env.reset(seed)
     paths = {key: [] for key in views}
+    mode = getattr(net, "memory_mode", "none")
+    memories = {key: Memory(mode) for key in views} if mode != "none" else {}
     total = 0
     while views:
+        if timings is not None:
+            start = time.perf_counter_ns()
         ids = list(views)
-        x = torch.tensor([encode(v, legacy=env.legacy_timeout) for v in views.values()])
+        features = [encode(v, legacy=env.legacy_timeout) for v in views.values()]
+        if memories:
+            for key, row in zip(ids, features, strict=True):
+                row.extend(memories[key].features(views[key]))
+        x = torch.tensor(features)
         mask = torch.tensor([action_mask(v) for v in views.values()])
         dist, values = distribution(net, x, mask)
         chosen = dist.sample()
+        if timings is not None:
+            timings.append(time.perf_counter_ns() - start)
         logp = dist.log_prob(chosen)
         views, rewards, done, timeout, scores = env.step(
             {key: ACTIONS[idx] for key, idx in zip(ids, chosen.tolist(), strict=True)}
@@ -144,6 +168,9 @@ def train(args):
     torch.manual_seed(args.seed)
     settings = load_scenario_config(Path("configs/resource_race.toml"))
     spec = dict(seed=args.seed, shaped=args.shaped, device=args.device, map=settings.map_sha256)
+    memory = getattr(args, "memory", "none")
+    if memory != "none":
+        spec["memory"] = memory
     saved = None
     if args.resume:
         saved = torch.load(args.out, map_location="cpu", weights_only=True)
@@ -161,8 +188,8 @@ def train(args):
             "Resuming legacy checkpoint with unverified rules and timeout bootstrap", stacklevel=2
         )
     env = RaceEnv(settings, shaped=args.shaped, legacy_timeout=legacy)
-    actor = model(legacy=legacy)
-    learner = model(legacy=legacy).to(args.device)
+    actor = model(legacy=legacy, memory=memory)
+    learner = model(legacy=legacy, memory=memory).to(args.device)
     learner.load_state_dict(actor.state_dict())
     optimizer = torch.optim.Adam(learner.parameters(), lr=0.0005)
     ticks = count = 0
@@ -222,6 +249,7 @@ if __name__ == "__main__":
     parser.add_argument("--steps", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=11)
     parser.add_argument("--device", choices=("cpu", "mps"), default="cpu")
+    parser.add_argument("--memory", choices=tuple(WIDTH), default="none")
     parser.add_argument("--shaped", action="store_true")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument(

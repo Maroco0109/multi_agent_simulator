@@ -33,7 +33,35 @@ def check_study():
     assert all(len(ppo.encode(obs)) == 297 and ppo.encode(obs)[-1] == 1 for obs in views.values())
 
 
+def check_memory():
+    cfg = ppo.load_scenario_config(Path("configs/resource_race.toml"), {"scenario.max_ticks": 2})
+    torch.manual_seed(11)
+    original = model()
+    expected = torch.get_rng_state()
+    for mode, width in ppo.WIDTH.items():
+        torch.manual_seed(11)
+        net = model(memory=mode)
+        assert torch.equal(expected, torch.get_rng_state())
+        assert net[0].in_features == 297 + width
+        assert torch.equal(net[0].weight[:, :297], original[0].weight)
+        assert not net[0].weight[:, 297:].count_nonzero()
+        batches = []
+        for _ in range(2):
+            torch.manual_seed(11)
+            timings = []
+            batch = []
+            ppo.episode(net, ppo.RaceEnv(cfg), 42, batch, timings=timings)
+            assert len(timings) == 2 and min(timings) > 0
+            batches.append(torch.stack([row[0] for row in batch]))
+        assert torch.equal(*batches)
+        if mode == "visits":
+            # Three independent paths, each with an empty patch on its first tick.
+            assert not batches[0][::2, -49:].count_nonzero()
+            assert batches[0][1::2, -49:].sum() == 3
+
+
 def main():
+    check_memory()
     check_study()
     assert advantages([1.0], [0.5], 0.0) == [0.5]
     assert abs(advantages([1.0], [0.5], 1.0)[0] - 1.49) < 1e-6
@@ -64,6 +92,14 @@ def main():
         assert a["history"] == b["history"]
         assert torch.equal(a["rng"], b["rng"])
         assert all(torch.equal(v, b["weights"][k]) for k, v in a["weights"].items())
+        args.memory = "seen"
+        try:
+            train(args)
+        except ValueError as error:
+            assert "configuration mismatch" in str(error)
+        else:
+            raise AssertionError("Incompatible memory encoder accepted on resume")
+        args.memory = "none"
         original = ppo.load_scenario_config(Path("configs/resource_race.toml"))
         changed = replace(original, rules=replace(original.rules, initial_energy=90))
         with patch.object(ppo, "load_scenario_config", return_value=changed):

@@ -4,7 +4,7 @@
 
 **출구를 옮겨도 에이전트가 출구를 찾고, 그 위에서 탈출할 수 있는가?** 먼저 5×5 단일 에이전트에서 위치 의존성을 진단한다. 이후 20×20 다중 에이전트 환경에서 기억과 규칙이 PPO의 새로운 맵 성능과 실행 비용에 주는 영향을 측정한다.
 
-현재 RL-01·02는 로컬 탐색 실험과 재현 검증을 마쳤다. RL-03의 [출구 인식 실험](experiments/11-exit.md)을 완료했다. RL-04의 [고정 맵 A·C 비교](experiments/12-relative.md)를 완료했다. RL-05의 [학습 환경 2×2 비교](experiments/13-generalization.md)를 완료했다. RL-06의 [단계별 학습 비교](experiments/14-curriculum.md)를 완료했다. RL-07의 [탐색 보상 비교](experiments/15-rewards.md)를 완료했다. RL-08의 [PPO v2 일반화 평가](experiments/16-ppo.md)를 완료했다. 다음 구현은 RL-09다. 아래 실험 규모와 목표는 사전 계획이며 실측 결과는 별도 표시한다.
+현재 RL-01·02는 로컬 탐색 실험과 재현 검증을 마쳤다. RL-03의 [출구 인식 실험](experiments/11-exit.md)을 완료했다. RL-04의 [고정 맵 A·C 비교](experiments/12-relative.md)를 완료했다. RL-05의 [학습 환경 2×2 비교](experiments/13-generalization.md)를 완료했다. RL-06의 [단계별 학습 비교](experiments/14-curriculum.md)를 완료했다. RL-07의 [탐색 보상 비교](experiments/15-rewards.md)를 완료했다. RL-08의 [PPO v2 일반화 평가](experiments/16-ppo.md)를 완료했다. RL-09의 [PPO 기억 비교](experiments/17-memory.md)를 완료했다. 다음 구현은 RL-10이다. 아래 실험 규모와 목표는 사전 계획이며 실측 결과는 별도 표시한다.
 
 ## 1. 출발점과 확인한 실패
 
@@ -52,8 +52,8 @@ diff -u docs/experiments/10-transfer.csv runs/10-transfer.csv
 | RL-06 | [완료](experiments/14-curriculum.md) | 단계별 학습과 같은 예산의 혼합 난이도 학습 비교 | 단계별 통과율, 소요 틱, 이전 단계 망각 여부 |
 | RL-07 | [완료](experiments/15-rewards.md) | 출구 발견·새 칸 방문 보상을 각각 분리 | 원래 게임 점수, 반복 방문·시간 초과와 보상 악용 사례 |
 | RL-08 | [완료](experiments/16-ppo.md) | PPO v2의 학습·검증 환경 성능 비교 | 학습량별 점수와 탈출률, 복구 일치, 과소학습·과적합 진단 |
-| RL-09 | 다음 | PPO에 관측 기억을 단계별로 추가 | 동일 틱 예산에서 기억별 차이와 추론 비용 |
-| RL-10 | 예정 | 규칙 개입 전후와 순수 규칙·순수 학습 비교 | 규칙 개입률, 전리품 포기 비용, 성공·실패 리플레이 |
+| RL-09 | [완료](experiments/17-memory.md) | PPO에 관측 기억을 단계별로 추가 | 동일 틱 예산에서 기억별 차이와 추론 비용 |
+| RL-10 | 다음 | 규칙 개입 전후와 순수 규칙·순수 학습 비교 | 규칙 개입률, 전리품 포기 비용, 성공·실패 리플레이 |
 | RL-11 | 예정 | 정책 동결 후 새 평가 세트에서 최종 비교 | 두 과제별 결과표, 원본 CSV, 실행 명령, 신뢰구간, 재생 검증 |
 
 ## 3. 첫 본 실험 — 상태 표현과 학습 환경 분리
