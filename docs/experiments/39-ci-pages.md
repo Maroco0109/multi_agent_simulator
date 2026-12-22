@@ -2,7 +2,7 @@
 
 2026-12-22 · [4.5차 계획](../FOURTH_HALF_ADVANCED_PLAN.md) · [워크플로](../../.github/workflows/ci.yml) · [빌더](../../scripts/build_pages.py) · [브라우저 검증](38-ci-demo.md)
 
-**로컬 빌드와 검증 완료, 공개 배포 대기.** 구현 시점에 저장소의 Pages는 비활성 상태였다. 첫 배포 전에 저장소 Settings → Pages → Build and deployment → Source에서 GitHub Actions를 선택한다. [공식 배포 절차](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)를 따른다.
+**[공개 데모](https://maroco0109.github.io/multi_agent_simulator/) 배포 완료.** 2026년 12월 22일 GitHub Actions를 배포 원본으로 설정하고 github-pages 환경의 배포 브랜치를 main으로 제한했다. [최초 배포 실행](https://github.com/Maroco0109/multi_agent_simulator/actions/runs/51011110402)과 [CI-06 인수 결과](../ADVANCED_04_5.md)에서 실제 배포 파일과 검증 결과를 확인할 수 있다.
 
 ## 실행 조건
 

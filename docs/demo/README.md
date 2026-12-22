@@ -1,6 +1,6 @@
 # ADV-15 · 정책 비교 리플레이
 
-[설치 없이 경기 비교](index.html) · [30초 영상](overview.mp4) · [벤치마크 결과](../experiments/09-benchmark.md) · [원본 점수](../experiments/09-scores.csv)
+[공개 플레이그라운드](https://maroco0109.github.io/multi_agent_simulator/) · [오프라인 경기 비교](index.html) · [30초 영상](overview.mp4) · [벤치마크 결과](../experiments/09-benchmark.md) · [원본 점수](../experiments/09-scores.csv)
 
 [플레이그라운드 가이드](../experiments/40-playground.md)에서 여덟 프리셋과 PPO 실행 방법을 확인할 수 있다. 첫 화면은 Greedy와 기본 FM이다. 양쪽 팀의 정책을 직접 바꾸거나 추천 조합을 선택한다. ‘PPO 개입 기록’은 별도 파일 없이 열리고, ‘다음 개입’을 누르면 귀환 규칙이 행동을 바꾼 장면으로 이동한다.
 
