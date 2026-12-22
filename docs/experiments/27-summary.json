@@ -1,0 +1,48 @@
+{
+  "python": "3.12.14",
+  "initial": {
+    "swap_mib": 1552.56,
+    "pressure": 1,
+    "free_mib": 281771
+  },
+  "final": {
+    "swap_mib": 1552.56,
+    "pressure": 1,
+    "free_mib": 281768
+  },
+  "elapsed_seconds": 15.2885892088525,
+  "peak_rss_bytes": 297287680,
+  "latency": {
+    "recent": {
+      "median_ns": 1208.0,
+      "p95_ns": 1833
+    },
+    "similar": {
+      "median_ns": 4062.5,
+      "p95_ns": 6542
+    },
+    "counterexample": {
+      "median_ns": 3375.0,
+      "p95_ns": 5875
+    },
+    "response": {
+      "median_ns": 4168000.0,
+      "p95_ns": 7829250
+    },
+    "decision": {
+      "median_ns": 4620875.0,
+      "p95_ns": 8273000
+    },
+    "resume": {
+      "median_ns": 3075271.0,
+      "p95_ns": 5554125
+    }
+  },
+  "rounds": 180,
+  "games": 19800,
+  "accepted": 51,
+  "model_calls": 0,
+  "final_bytes": 5773794,
+  "written_bytes": 60530111,
+  "save_ns": 1631590209
+}
