@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 
-DEMO_FILES = (
+PAGES_FILES = (
     "index.html",
     "demo.css",
     "demo.js",
@@ -11,8 +11,6 @@ DEMO_FILES = (
     "policy.js",
     "simulation.js",
     "replay-data.js",
-    "actions.jsonl",
-    "manifest.json",
     "overview.mp4",
     "preview.gif",
     "rl11.mp4",
@@ -23,6 +21,8 @@ DEMO_FILES = (
     "si07-success.mp4",
     "si07-failure.mp4",
 )
+DEMO_FILES = (*PAGES_FILES, "actions.jsonl", "manifest.json")
+
 # The comparison archive and JS-selected movies need checks even without HTML links.
 REFERENCES = {
     ".md": r"\]\(<?([^\s)>]+)",

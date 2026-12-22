@@ -1,6 +1,6 @@
 # 4.5차 고도화 계획 · CI 자동화와 공개 데모
 
-2026-12-22 · [CI-01 완료](experiments/35-ci-environment.md) · [CI-02 완료](experiments/36-ci-actions.md) · [CI-03 완료](experiments/37-ci-reproduction.md) · [CI-04 완료](experiments/38-ci-demo.md) · CI-05 예정 · [4차 결과](ADVANCED_04.md) · [5차 계획](FIFTH_ADVANCED_PLAN.md) · [로컬 예산](RESOURCE_BUDGET.md)
+2026-12-22 · [CI-01 완료](experiments/35-ci-environment.md) · [CI-02 완료](experiments/36-ci-actions.md) · [CI-03 완료](experiments/37-ci-reproduction.md) · [CI-04 완료](experiments/38-ci-demo.md) · [CI-05 구현 · 공개 검증 대기](experiments/39-ci-pages.md) · [4차 결과](ADVANCED_04.md) · [5차 계획](FIFTH_ADVANCED_PLAN.md) · [로컬 예산](RESOURCE_BUDGET.md)
 
 **목표는 방문자가 설치 없이 90초 안에 실험의 질문과 결과를 확인하고, 기여자가 같은 결과를 자신의 변경에서도 검증할 수 있게 하는 것이다.** 공개 데모는 평가 기록과 판정을 재생하고, 두 FM 정책은 임의 시드로 브라우저에서도 실행한다. 다른 정책을 직접 실행할 때는 [Pygame 빠른 시작](../README.md)을 사용한다.
 
