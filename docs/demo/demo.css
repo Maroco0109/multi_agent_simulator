@@ -1,0 +1,146 @@
+:root {
+  --mint:#66efc1; --ink:#f1f6fc; --dim:#afbed0; --line:#304053; --panel:#111e2d;
+  font:16px/1.65 system-ui,sans-serif; color:var(--ink); background:#09121d;
+  word-break:keep-all; overflow-wrap:anywhere; font-variant-numeric:tabular-nums;
+}
+* {box-sizing:border-box}
+body,h1,h2,h3,p {margin:0}
+.wrap {width:min(1120px,92%); margin:auto}
+header {border-bottom:1px solid var(--line); background:#0d1724}
+header .wrap,.heading,.player,.meta,.legend,.team,nav,.brand,.markers,.choices,footer,.stat,#chart p {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+}
+header .wrap {min-height:70px}
+.brand {font-size:17px; font-weight:750; letter-spacing:-.04em; color:var(--ink); gap:6px}
+.brand svg {color:var(--mint)}
+a,summary {color:var(--mint); text-underline-offset:4px}
+a {text-decoration:none}
+a:hover,summary:hover {text-decoration:underline}
+nav {gap:32px}
+nav a,.repo {font-size:14px; color:var(--dim)}
+.repo,.video {border:1px solid #46586c; border-radius:8px; padding:8px 16px; color:var(--ink); display:inline-block}
+.video {font-size:14px; white-space:nowrap}
+nav a:hover,.repo:hover,.video:hover {color:var(--mint)}
+section {padding:52px 0; border-bottom:1px solid var(--line)}
+#match {padding-top:36px}
+.heading {align-items:flex-end}
+.kicker,small,.meta,.score,output,.big {font-family:ui-monospace,monospace}
+.kicker {color:var(--mint); letter-spacing:.11em; font-weight:700; font-size:13px; margin-bottom:8px}
+h1,h2,h3 {letter-spacing:-.045em; line-height:1.25}
+h1 {font-size:clamp(32px,4vw,48px)}
+h2 {font-size:clamp(26px,3vw,34px)}
+p {color:var(--dim)}
+.intro {margin:12px 0 24px; font-size:17px}
+.console,.panel {background:var(--panel); border:1px solid var(--line); border-radius:16px}
+.meta {font-size:13px; padding:12px 24px; color:var(--dim); border-bottom:1px solid var(--line)}
+.legend {gap:20px}
+.legend span:first-child {color:#ffcf70}
+.legend span:last-child {color:var(--mint)}
+.boards,.split {display:grid; grid-template-columns:1fr 1fr}
+article {min-width:0; padding:22px 24px}
+article + article {border-left:1px solid var(--line)}
+article h2 {font-size:19px; margin-bottom:16px}
+small {display:inline-block; padding:2px 7px; color:#b7d4ff; background:#263c58; margin-right:10px; border-radius:5px}
+article + article small {color:var(--mint); background:#15433f}
+.team {gap:5%}
+canvas {width:64%; height:auto; aspect-ratio:1; border-radius:8px; border:1px solid #34485e; background:#0a1522}
+.stats {width:31%; font-size:13px; color:var(--dim)}
+.score {font-size:clamp(32px,3vw,44px); font-weight:700; line-height:1.3; color:var(--ink)}
+article + article .score,.big b {color:var(--mint)}
+.score span {font:14px system-ui; color:var(--dim)}
+.stat {margin-top:16px; gap:4px}
+.stat b {color:var(--agent)}
+.energy {height:4px; border-radius:4px; background:#29394e; margin-top:6px}
+.energy i {display:block; height:100%; background:var(--agent); border-radius:4px}
+.player {padding:18px 24px; border-top:1px solid var(--line)}
+button,select {background:#1a2a3b; border:1px solid #41546a; border-radius:8px; font:inherit; font-size:14px; padding:8px 14px; cursor:pointer; color:inherit}
+button:hover,select:hover {border-color:var(--mint)}
+:focus-visible {outline:3px solid #ffd478; outline-offset:3px}
+#play {background:var(--mint); color:#072621; font-weight:750; width:106px; padding-inline:4px; border-color:transparent}
+#reset {font-size:21px; padding:2px 11px}
+#time {flex:1; min-width:0; accent-color:var(--mint); cursor:pointer; height:30px}
+output {font-size:14px; min-width:106px; text-align:center}
+.markers {padding:0 24px; justify-content:flex-start; flex-wrap:wrap; gap:8px}
+.markers button {border-radius:24px; font-size:13px; padding:6px 13px}
+button[aria-pressed=true] {background:#133e39; color:var(--mint); border-color:#3d9985}
+#story {padding:14px 24px 20px; color:var(--ink)}
+.note,footer {font-size:14px; color:var(--dim); margin-top:16px}
+.note b {color:var(--ink)}
+.split {align-items:center; gap:7%}
+.split p:not(.kicker) {margin:16px 0}
+.split a,summary {font-size:14px; font-weight:600}
+.secondary {display:inline-block; margin-left:16px}
+.panel {padding:28px; min-width:0}
+h3 {font-size:20px}
+.choices {margin-top:22px}
+.choices button {flex:1}
+.track {background:#26394f; border-radius:4px}
+.track i {display:block; background:#98baff; height:14px; border-radius:4px}
+.track:last-child i {background:var(--mint)}
+#chart b,dd {color:var(--ink); font:bold 20px monospace}
+.reject {color:#ffab96; float:right}
+dl {display:grid; grid-template-columns:1fr auto; row-gap:14px}
+dd {margin:0; text-align:right}
+summary {cursor:pointer}
+.big {font-size:clamp(20px,2.1vw,28px); color:var(--ink)}
+code {display:block; padding:16px; border:1px solid var(--line); margin-bottom:16px; font-size:14px; background:#07101a; border-radius:8px}
+footer {padding:28px 0 48px}
+@media(max-width:970px){
+  .team {flex-direction:column; gap:12px}
+  canvas,.stats {width:100%}
+  .stats {display:grid; grid-template-columns:repeat(3,1fr); gap:8px; align-items:center}
+  .stats .points {grid-column:1/-1; display:flex; align-items:center; justify-content:space-between}
+  .stat {display:block; margin:0}
+  .stat b {display:block}
+  nav {gap:15px}
+}
+@media(max-width:760px){
+  header .wrap {flex-wrap:wrap; gap:10px; padding:12px 0}
+  nav {order:3; width:100%; justify-content:space-around}
+  .heading {align-items:flex-start; flex-direction:column}
+  .split {grid-template-columns:1fr; gap:24px}
+  article {padding:14px 10px}
+  article h2 {font-size:15px; min-height:24px}
+  small {margin-right:6px; font-size:12px}
+  .meta,.legend {font-size:12px; gap:8px}
+  .meta {padding:10px; flex-wrap:wrap}
+  .stats {display:block}
+  .stat {display:flex; margin-top:9px}
+  .player {flex-wrap:wrap; padding:12px; gap:6px}
+  #time {order:-1; flex-basis:100%; margin:0}
+  #play {width:90px; padding-inline:4px}
+  select {padding-inline:6px}
+  output {font-size:12px; min-width:0}
+  .markers {padding:0 12px; display:grid; grid-template-columns:1fr 1fr}
+  .markers button {padding:7px 2px}
+  #story {padding:14px; font-size:14px}
+  .panel {padding:18px}
+  .secondary {display:block; margin:15px 0 0}
+  .intro {font-size:15px; margin-bottom:16px}
+  section,#match {padding:28px 0}
+  .brand {font-size:15px}
+  .repo {padding:6px 10px}
+  .choices button {padding:9px 4px}
+}
+
+#seed-form:not([hidden]) {display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:16px 24px; border-bottom:1px solid var(--line)}
+#seed-form label {font-weight:650; font-size:14px}
+#seed {width:130px; margin-left:8px; font:16px monospace; color:var(--ink); background:#091421; border:1px solid #526882; border-radius:7px; padding:10px}
+#range {font-size:13px; color:var(--dim); margin-left:auto}
+#apply {background:var(--mint); color:#072621; font-weight:700}
+#example {color:var(--mint); border:none; background:none; text-decoration:underline; padding:4px}
+#error {padding:12px; color:#ffab96}
+#prev,#next {padding-inline:10px; white-space:nowrap}
+button:disabled {opacity:.48; cursor:default}
+@media(max-width:760px){
+  #seed-form:not([hidden]) {padding:12px;gap:8px}
+  #range {margin:0; flex-basis:100%}
+  #seed {width:114px; margin-left:2px; padding:9px 5px}
+  #seed-form button {padding:8px 10px}
+  .player {display:grid; grid-template-columns:repeat(4,1fr)}
+  #time {grid-column:1/-1;width:100%}
+  #play,output,select#speed {width:100%}
+  output,select#speed {grid-column:span 2}
+  #play {font-size:12px}
+}
+.position {font-size:12px; margin-top:4px; color:var(--dim)}

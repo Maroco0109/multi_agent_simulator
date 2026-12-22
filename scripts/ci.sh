@@ -17,5 +17,11 @@ uv run --frozen mypy
 uv run --frozen python scripts/ci_assets.py
 uv run --frozen pytest -q -rs --junitxml=ci-results.xml
 uv run --frozen python scripts/ci_report.py ci-results.xml
+if command -v node >/dev/null || [ "${GITHUB_ACTIONS:-}" = true ]; then
+    uv run --frozen python scripts/ci_demo.py --check --browser
+else
+    echo "Node.js unavailable: checking Python replay only"
+    uv run --frozen python scripts/ci_demo.py --check
+fi
 uv run --frozen python scripts/si_demo.py --check
 uv run --frozen python scripts/mm_demo.py --check

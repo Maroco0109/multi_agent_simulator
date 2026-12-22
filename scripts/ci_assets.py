@@ -4,6 +4,13 @@ import re
 from pathlib import Path
 
 DEMO_FILES = (
+    "index.html",
+    "demo.css",
+    "demo.js",
+    "world.js",
+    "policy.js",
+    "simulation.js",
+    "replay-data.js",
     "actions.jsonl",
     "manifest.json",
     "overview.mp4",

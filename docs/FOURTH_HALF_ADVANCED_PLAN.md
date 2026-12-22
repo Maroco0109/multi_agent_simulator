@@ -1,8 +1,8 @@
 # 4.5차 고도화 계획 · CI 자동화와 공개 데모
 
-2026-12-22 · [CI-01 완료](experiments/35-ci-environment.md) · [CI-02 완료](experiments/36-ci-actions.md) · [CI-03 완료](experiments/37-ci-reproduction.md) · CI-04 예정 · [4차 결과](ADVANCED_04.md) · [5차 계획](FIFTH_ADVANCED_PLAN.md) · [로컬 예산](RESOURCE_BUDGET.md)
+2026-12-22 · [CI-01 완료](experiments/35-ci-environment.md) · [CI-02 완료](experiments/36-ci-actions.md) · [CI-03 완료](experiments/37-ci-reproduction.md) · [CI-04 완료](experiments/38-ci-demo.md) · CI-05 예정 · [4차 결과](ADVANCED_04.md) · [5차 계획](FIFTH_ADVANCED_PLAN.md) · [로컬 예산](RESOURCE_BUDGET.md)
 
-**목표는 방문자가 설치 없이 90초 안에 실험의 질문과 결과를 확인하고, 기여자가 같은 결과를 자신의 변경에서도 검증할 수 있게 하는 것이다.** 공개 데모는 저장된 경기와 판정을 재생한다. 새 경기를 직접 실행하는 경로는 [Pygame 빠른 시작](../README.md)으로 유지한다.
+**목표는 방문자가 설치 없이 90초 안에 실험의 질문과 결과를 확인하고, 기여자가 같은 결과를 자신의 변경에서도 검증할 수 있게 하는 것이다.** 공개 데모는 평가 기록과 판정을 재생하고, 두 FM 정책은 임의 시드로 브라우저에서도 실행한다. 다른 정책을 직접 실행할 때는 [Pygame 빠른 시작](../README.md)을 사용한다.
 
 ## 1. 출발점과 완료 기준
 
@@ -36,11 +36,12 @@ uv run --frozen mypy
 uv run --frozen python scripts/ci_assets.py
 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy uv run --frozen pytest -q -rs --junitxml=ci-results.xml
 uv run --frozen python scripts/ci_report.py ci-results.xml
+uv run --frozen python scripts/ci_demo.py --check --browser
 uv run --frozen python scripts/si_demo.py --check
 uv run --frozen python scripts/mm_demo.py --check
 ```
 
-- **필수 검사**는 위 명령으로 실행한다. mypy의 현재 범위는 src/mas_sandbox다. JUnit 결과에서 [ADV-07 감사](../tests/unit/test_si_audit.py)의 로컬 원본 부재만 예외로 허용한다. 새 제외나 수집 실패를 성공으로 처리하지 않는다.
+- **필수 검사**는 위 명령으로 실행한다. 브라우저 대조에는 Node.js가 필요하다. Node.js가 없는 로컬에서는 scripts/ci.sh가 Python 기록만 검사한다. mypy의 현재 범위는 src/mas_sandbox다. JUnit 결과에서 [ADV-07 감사](../tests/unit/test_si_audit.py)의 로컬 원본 부재만 예외로 허용한다. 새 제외나 수집 실패를 성공으로 처리하지 않는다.
 - **실행 검증**은 [README](../README.md)의 시드 42, greedy·frontier_memory_greedy·planner 순서를 고정한다. 현재 160틱, 두 번째 에이전트 70점이다. 정책 순서나 판정 규칙 변경 시 기존 기록과 차이를 검토한 뒤 기대값을 갱신한다. 가상 화면 검사와 실제 브라우저의 시각 점검은 별도로 기록한다.
 - **로컬 전용 검사**는 실제 Q·PPO 체크포인트 로드, Ollama 호출, [MM-07 복원](experiments/33-mm-backup.md), 대규모 부하 실험이다. CI용 예제로 원본 검증 성공을 대신 표기하지 않는다.
 - **운영 목표**는 정상 실행 중앙값 10분 이내, 작업당 제한 20분이다. 초과하면 설치와 테스트 시간을 나눠 측정하고 uv 캐시를 조정한다. 검사 범위 축소는 근거를 먼저 남긴다. 외부 서비스 비용이 발생하는 설정은 사용하지 않는다.

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>탈출 전략 비교 · Multi-Agent Sandbox</title>
+<link rel="stylesheet" href="demo.css">
+<script defer src="replay-data.js"></script>
+<script defer src="world.js"></script>
+<script defer src="policy.js"></script>
+<script defer src="simulation.js"></script>
+<script defer src="demo.js"></script>
+</head>
+<body>
+<header><div class="wrap">
+  <a class="brand" href="#match"><svg width="31" height="31" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M2 23 12 4h8L10 23zm11 5 10-19 5 9-6 10z"/></svg>Multi-Agent Sandbox</a>
+  <nav aria-label="실험 목차"><a href="#match">경기 비교</a><a href="#rl">일반화</a><a href="#strategy">자기개선</a><a href="#memory">복구 검증</a></nav>
+  <a class="repo" href="https://github.com/Maroco0109/multi_agent_simulator">GitHub ↗</a>
+</div></header>
+<main class="wrap">
+<section id="match">
+  <div class="heading">
+    <div><p class="kicker">01 / 04　 POLICY REPLAY</p>
+    <h1>같은 맵, 다른 탈출 전략</h1></div>
+    <a class="video" href="overview.mp4">▷　9000번 비교 영상</a>
+  </div>
+  <p class="intro">전리품은 출구에 도착해야 점수가 됩니다. B팀은 실패 기록을 바탕으로 규칙 5개를 조정했습니다. 시드를 바꿔 어느 팀이 먼저 탈출하는지 확인해 보세요.</p>
+  <div class="console">
+    <form id="seed-form" hidden>
+      <label>시드 <input type="number" id="seed" min="9000" max="9029" value="9000" step="1" required></label>
+      <select id="scenario" aria-label="맵 선택" hidden><option value="auto">맵 자동</option><option value="loop">순환형</option><option value="fork">분기형</option></select>
+      <button id="apply" type="submit">적용</button>
+      <button id="random" type="button">무작위</button>
+      <span id="range">평가 시드 9000–9029</span>
+    </form>
+    <p id="error" role="alert" hidden></p>
+    <div class="meta"><span id="current" aria-live="polite">순환형 맵　·　시드 9000</span><span class="legend"><span>◆ 전리품</span><span>✚ 보급</span><span>▣ 출구</span></span></div>
+    <div class="boards">
+      <article><h2><small>A</small>기본 FM</h2><div class="team"><canvas width="800" height="800" aria-label="기본 전략 이동 경로"></canvas><div class="stats"></div></div></article>
+      <article><h2><small>B</small>조정한 FM</h2><div class="team"><canvas width="800" height="800" aria-label="조정한 전략 이동 경로"></canvas><div class="stats"></div></div></article>
+    </div>
+    <div id="controls" hidden>
+      <div class="player">
+        <button id="play">▶ 재생</button><button id="reset" aria-label="처음으로" title="처음으로">↺</button>
+        <button id="prev" aria-label="이전 틱">−1틱</button><button id="next" aria-label="다음 틱">+1틱</button>
+        <input id="time" type="range" min="0" step="1" aria-label="경기 틱">
+        <output id="clock" for="time"></output>
+        <select id="speed" aria-label="재생 속도"><option value="5">0.5×</option><option value="10" selected>1×</option><option value="20">2×</option></select>
+      </div>
+      <div class="markers" aria-label="주요 장면"></div>
+    </div>
+    <p id="story">기본 FM은 70점, 조정한 FM은 180점입니다. 지도가 표시되지 않으면 위의 비교 영상을 열어 주세요.</p>
+  </div>
+  <p class="note"><span id="result"></span>평가 시드 30개에서 기본 FM은 6승, 조정한 FM은 23승, 무승부는 1회입니다. <button id="example">기본 FM 승리 보기 · 9015</button><br> 정책 10종을 총 600판 비교한 실험에서 두 정책의 평균은 각각 132.00점과 155.22점이었습니다. <a href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/experiments/09-benchmark.md">전체 평가 ↗</a> · <a href="preview.gif">GIF로 보기</a></p>
+</section>
+<section id="rl" class="split">
+  <div><p class="kicker">02 / 04　 Q-LEARNING</p>
+    <h2>출구가 바뀌어도 찾을까?</h2>
+    <p>한 곳의 절대 좌표를 학습한 에이전트는 훈련 맵에서 매번 성공했지만, 처음 보는 배치에서는 열 번 중 한 번 정도만 탈출했습니다.</p>
+    <p>각 조건에서 5,000판씩 학습한 뒤 같은 100개 배치에서 평가했습니다. 학습 배치 수를 바꿔 두 관측 방식을 비교하세요.</p>
+    <a href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/experiments/19-tiny.md">5×5 평가 근거 ↗</a>
+    <a class="secondary" href="rl11.mp4">별도 실험 · 20×20 PPO 영상 ↗</a>
+    <p class="note">영상은 귀환 규칙을 추가한 효과가 컸던 한 판입니다. 왼쪽은 전원이 소진해 0점, 오른쪽은 전원이 탈출해 120점이었습니다. <a href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/experiments/19-final.md">전체 PPO 평가 ↗</a></p>
+  </div>
+  <div class="panel">
+    <h3>5×5 새 배치 탈출률</h3>
+    <div class="choices"><button aria-pressed="false">학습 배치 1개</button><button aria-pressed="true">학습 배치 100개</button></div>
+    <div id="chart" aria-live="polite">
+      <p>절대 좌표 <b>39.60%</b></p><div class="track"><i style="width:39.60%"></i></div>
+      <p>상대 관측 <b>87.52%</b></p><div class="track"><i style="width:87.52%"></i></div>
+    </div>
+  </div>
+</section>
+<section id="strategy" class="split">
+  <div><p class="kicker">03 / 04　 STRATEGY LAB</p>
+    <h2>총점이 올라도 기각한 이유</h2>
+    <p>로컬 LLM은 가중치를 고정한 채 경기 사이에 전략 변수 하나의 변경을 제안합니다. 제안 180건을 확인하고 이전 버전으로 되돌려 보세요.</p>
+    <p>최종 60개 배치에서 적응형 검색과 유사 검색은 모두 동점이었습니다. 검색 방식을 바꾼 효과는 확인하지 못했습니다.</p>
+    <a class="video" href="si07.html">전략 실험실 열기　→</a>
+    <a class="secondary" href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/experiments/25-si-final.md">1,140판 평가 ↗</a>
+  </div>
+  <div class="panel">
+    <h3>F-11 · 4회차 <span class="reject">기각</span></h3>
+    <p>탐색 가중치 0 → 1</p>
+    <dl><dt>검증 30판 총점 변화</dt><dd>+180점</dd><dt>방 지형 6판 평균 변화</dt><dd class="reject">−16.67점</dd></dl>
+    <details><summary>기각 기준 확인</summary><p>지형별 평균 하락 허용치는 10점입니다. 방 지형에서 이 한도를 넘겨 v1을 유지했습니다. 실험실 9회차에서는 채택된 v3를 v2로 되돌려 볼 수 있습니다.</p></details>
+  </div>
+</section>
+<section id="memory" class="split">
+  <div><p class="kicker">04 / 04　 RECOVERY</p>
+    <h2>중단된 판단부터 다시 시작</h2>
+    <p>응답을 저장한 뒤 실행이 끊겨도 같은 제안을 다시 요청하지 않습니다. 아래 합성 예제는 4회차에서 재개하고 배포 전략을 v2에서 v1로 되돌립니다.</p>
+    <p class="note">저장소 루트에서 Python 3.12와 uv로 실행하세요.</p>
+    <code>uv run --frozen python scripts/mm_demo.py --check</code>
+    <a href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/experiments/34-mm-demo.md">합성 예제 재현 방법 ↗</a>
+  </div>
+  <div class="panel">
+    <h3>10만 건 합성 이력 복구</h3>
+    <p class="big">411.86 → <b>3.14 MiB</b></p>
+    <p>Mac에서 재개할 때 추가로 사용한 최대 메모리입니다. 순차 검증을 적용하고 검색 값까지 대조한 뒤 재개 시간 중앙값은 1.596초였습니다.</p>
+    <a href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/REVIEW_MM08.md">리뷰 후 재측정 ↗</a>
+    <p>별도의 로컬 백업에서 Q 40개와 PPO 15개를 복원했습니다.</p>
+    <a href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/experiments/33-mm-backup.md">실제 모델 복원 기록 ↗</a>
+  </div>
+</section>
+</main>
+<footer class="wrap"><span>2026.12 · 저장된 실험 기록 재생</span><a href="#match">맨 위로 ↑</a></footer>
+</body>
+</html>
