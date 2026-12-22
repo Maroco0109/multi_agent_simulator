@@ -20,9 +20,31 @@ from si_study import ARMS, INSTRUCTION, RETRIEVAL
 from mas_sandbox.core.canonical import canonical_json
 from mas_sandbox.core.rng import derive_seed
 from mas_sandbox.rl import si_maps
-from mas_sandbox.rl.evolution import DEFAULT, NAMES
+from mas_sandbox.rl.evolution import DEFAULT, NAMES, config
 from mas_sandbox.rl.improvement import options
 from mas_sandbox.rl.si_diagnostics import COUNTERS
+
+
+def secured_loot(row):
+    """SI records use positive loot weights and count inventory on failed agents as lost."""
+    cfg = config(row["suffix"])
+    if cfg.score.loot <= 0:
+        raise ValueError("Cannot infer secured loot without a positive loot score")
+    escaped, lost = row["escaped"], row["lost"]
+    carriers = escaped - row["empty"]
+    secured, remainder = divmod(row["score"] - cfg.score.extraction * escaped, cfg.score.loot)
+    if (
+        remainder
+        or secured < 0
+        or secured + lost > cfg.loot_cells * cfg.loot_stack
+        or ("secured" in row and (type(row["secured"]) is not int or row["secured"] != secured))
+        or not 0 <= carriers <= secured
+        or bool(carriers) != bool(secured)
+        or row["lost_agents"] > min(lost, row["agents"] - escaped)
+        or bool(row["lost_agents"]) != bool(lost)
+    ):
+        raise ValueError("Impossible inventory or score")
+    return secured
 
 
 def aggregate(rows, cases):
@@ -35,10 +57,13 @@ def aggregate(rows, cases):
         if (
             r["games"] != 1
             or r["agents"] != 3
+            or r["collided"] > min(r["agents"], r["collisions"])
+            or r["seen_exhausted"] > min(r["exhausted"], r["agents"] - r["unseen"])
             or r["escaped"] + r["exhausted"] + r["timeout"] != 3
             or r["unseen"] + r["seen_not_arrived"] + r["arrived_not_escaped"] + r["escaped"] != 3
         ):
             raise ValueError("Impossible episode")
+        secured_loot(r)
         totals = groups.setdefault(r["suffix"], dict.fromkeys(COUNTERS, 0))
         for k in COUNTERS:
             totals[k] += r[k]
@@ -48,6 +73,17 @@ def aggregate(rows, cases):
 def equal(a, b):
     if canonical_json(a) != canonical_json(b):
         raise ValueError("Recorded comparison mismatch")
+
+
+def check_model(reference, identity):
+    """Only the retrieval policy may differ across the LLM comparison arms."""
+    shared = {
+        k: v for k, v in identity["settings"].items() if k not in ("policy", "retrieval", "recall")
+    }
+    signature = canonical_json([identity["model_id"], shared])
+    if reference is not None and reference != signature:
+        raise ValueError("Inconsistent model or generation settings")
+    return signature
 
 
 def verify_session(folder, arm, seed, baseline):
@@ -207,18 +243,10 @@ def report(root, control=None, *, adaptive=False):
             source = control if control is not None and arm == arms[0] else root
             folder = source / f"{arm}-{seed}"
             rr, ss = verify_session(folder, arm, seed, baseline)
-            if control is not None:
+            if arm not in ("A", "B"):
                 data = json.loads((folder / "checkpoint.json").read_text())["data"]
-                identity = data["identity"]
-                shared = {
-                    k: v
-                    for k, v in identity["settings"].items()
-                    if k not in ("policy", "retrieval", "recall")
-                }
-                model = [identity["model_id"], shared]
-                if reference is None:
-                    reference = model
-                equal(model, reference)
+                reference = check_model(reference, data["identity"])
+            if control is not None:
                 for row, h in zip(rr, data["history"], strict=True):
                     row["recall"] = json.dumps(h["recall"])
             rows.extend(rr)

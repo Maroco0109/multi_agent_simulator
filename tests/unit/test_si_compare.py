@@ -78,3 +78,45 @@ def test_offline_error_session_and_changed_export(compare, tmp_path, monkeypatch
     run.export()
     with pytest.raises(ValueError, match="mismatch"):
         compare.verify_session(out, arm, seed, baseline)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"score": 9990, "secured": 993, "lost": 999},
+        {"lost": 1, "lost_agents": 1},
+        {"score": 139},
+        {"score": 140, "secured": 11},
+        {"empty": 2},
+        {"escaped": 0, "exhausted": 3, "unseen": 3, "score": 120},
+        {"collided": 4, "collisions": 5},
+        {"lost_agents": 1},
+        {"seen_exhausted": 2},
+    ],
+)
+def test_reject_impossible_loot_and_diagnostics(compare, change):
+    row = dict.fromkeys(COUNTERS, 0)
+    row.update(
+        suffix="",
+        seed=11,
+        games=1,
+        agents=3,
+        escaped=1,
+        exhausted=2,
+        unseen=2,
+        score=140,
+        secured=12,
+    )
+    assert compare.aggregate([row], (("", 11),))[""]["score"] == 140
+    with pytest.raises(ValueError):
+        compare.aggregate([{**row, **change}], (("", 11),))
+
+
+def test_model_comparison_allows_retrieval_but_not_generation_changes(compare):
+    identity = dict(model_id="same", settings=dict(temperature=0, recall=0, policy="SI03-v1"))
+    ref = compare.check_model(None, identity)
+    identity["settings"].update(recall=3, retrieval="adaptive", policy="SI05-v1")
+    assert compare.check_model(ref, identity) == ref
+    identity["settings"]["temperature"] = 1
+    with pytest.raises(ValueError, match="generation"):
+        compare.check_model(ref, identity)
