@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from mm_migrate import backup_registry, insert_rows, project, upgrade
+from mm_recall import retrieve
 from mm_registry import strategy
 from si_session import ProposalLoop, contract, export_history, measure
 
@@ -125,6 +126,10 @@ class SQLiteSession(ProposalLoop):
                 self.unanswered = event
             else:
                 self.pending = event
+
+    def retrieve(self, step, diagnosis, limit, retrieval):
+        with registry.connect(self.root) as db:
+            return retrieve(db, self.sid, self.identity, step, diagnosis, limit, retrieval)
 
     def boundary(self, stage):
         """Crash-test hook at the four transaction boundaries."""

@@ -92,18 +92,21 @@ METHODS = ("recent", "similar", "counterexample")
 
 def adaptive_method(history):
     """Rebuild the selector from this session's completed decisions only."""
-    step = len(history) + 1
+    counts = Counter(h["method"] for h in history)
+    rewards = Counter()
+    for h in history:
+        rewards[h["method"]] += h["reward_total"]
+    return choose_method(len(history) + 1, counts, rewards)
+
+
+def choose_method(step, counts, rewards):
     if step == 1:
         return "none"
     if step <= 4:
         return METHODS[step - 2]
-    counts = Counter(h["method"] for h in history)
     if step % 2:
         return min(METHODS, key=counts.__getitem__)
     # Identical gate sizes make mean total gain and mean per-game gain rank equally.
-    rewards = Counter()
-    for h in history:
-        rewards[h["method"]] += h["reward_total"]
     return max(METHODS, key=lambda m: rewards[m] / counts[m])
 
 
@@ -173,6 +176,10 @@ class ProposalLoop:
             and bool(options(self.active, set(self.state()["seen"])))
         )
 
+    def retrieve(self, step, diagnosis, limit, retrieval):
+        method = adaptive_method(self.history) if retrieval == "adaptive" else retrieval
+        return method, recall_examples(self.history, diagnosis, limit, method)
+
     def make_request(self):
         state = self.state()
         menu = options(self.active, set(state["seen"]))
@@ -182,8 +189,7 @@ class ProposalLoop:
         stats, games = self.measure(self.active, si_maps.training(self.identity["seed"]))
         diagnosis = diagnose(stats)
         retrieval = self.identity["settings"].get("retrieval", "recent")
-        method = adaptive_method(self.history) if retrieval == "adaptive" else retrieval
-        examples = recall_examples(self.history, diagnosis, recall, method)
+        method, examples = self.retrieve(state["step"], diagnosis, recall, retrieval)
         request = dict(
             parameters=dict(zip(NAMES, self.active, strict=True)),
             summary=stats,

@@ -1,6 +1,6 @@
 # 4차 고도화 계획 — 모델 버전 관리와 SQLite 기반 장기 기억
 
-2026-12-22 · [MM-01 완료](experiments/27-mm-baseline.md) · [MM-02 완료](experiments/28-mm-registry.md) · [MM-03 완료](experiments/29-mm-migration.md) · [MM-04 완료](experiments/30-mm-session.md) · MM-05 예정 · [3차 리뷰](REVIEW_SI07.md) · [로컬 예산](RESOURCE_BUDGET.md) · [3차 실험 설계](THIRD_ADVANCED_PLAN.md) · [재현 가이드](experiments/26-si-demo.md)
+2026-12-22 · [MM-01 완료](experiments/27-mm-baseline.md) · [MM-02 완료](experiments/28-mm-registry.md) · [MM-03 완료](experiments/29-mm-migration.md) · [MM-04 완료](experiments/30-mm-session.md) · [MM-05 완료](experiments/31-mm-recall.md) · MM-06 예정 · [3차 리뷰](REVIEW_SI07.md) · [로컬 예산](RESOURCE_BUDGET.md) · [3차 실험 설계](THIRD_ADVANCED_PLAN.md) · [재현 가이드](experiments/26-si-demo.md)
 
 **목표는 실험 ID로 사용한 모델과 전략을 찾아 복원하고, 경험이 늘어도 전체 경기 기록을 메모리에 올리지 않고 다음 제안을 만드는 것이다.** 첫 합격 기준은 기존 180개 결정의 재현이다. 장기 기억이 점수를 높이는지는 저장 방식의 정확성과 비용을 검증한 뒤 별도 실험으로 다룬다.
 
