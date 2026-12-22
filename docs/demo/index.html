@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>탈출 전략 비교 · Multi-Agent Sandbox</title>
@@ -9,6 +10,8 @@
 <script defer src="replay-data.js"></script>
 <script defer src="world.js"></script>
 <script defer src="policy.js"></script>
+<script defer src="ppo.js"></script>
+<script defer src="ppo-replay.js"></script>
 <script defer src="simulation.js"></script>
 <script defer src="demo.js"></script>
 </head>
@@ -21,24 +24,27 @@
 <main class="wrap">
 <section id="match">
   <div class="heading">
-    <div><p class="kicker">01 / 04　 POLICY REPLAY</p>
+    <div><p class="kicker">01 / 04　 AGENT PLAYGROUND</p>
     <h1>같은 맵, 다른 탈출 전략</h1></div>
-    <a class="video" href="overview.mp4">▷　9000번 비교 영상</a>
+    <a class="video" href="overview.mp4">▷　FM 비교 영상 · 9000</a>
   </div>
-  <p class="intro">전리품은 출구에 도착해야 점수가 됩니다. B팀은 실패 기록을 바탕으로 규칙 5개를 조정했습니다. 시드를 바꿔 어느 팀이 먼저 탈출하는지 확인해 보세요.</p>
+  <p class="intro">전리품은 출구에 도착해야 점수가 됩니다. 두 팀의 전략을 고르고 한 틱씩 움직여 판단이 갈리는 순간을 찾아보세요.</p>
   <div class="console">
     <form id="seed-form" hidden>
-      <label>시드 <input type="number" id="seed" min="9000" max="9029" value="9000" step="1" required></label>
-      <select id="scenario" aria-label="맵 선택" hidden><option value="auto">맵 자동</option><option value="loop">순환형</option><option value="fork">분기형</option></select>
+      <select id="preset" aria-label="추천 비교"></select>
+      <label>시드 <input type="number" id="seed" min="0" max="2147483647" value="9000" step="1" required></label>
+      <select id="scenario" aria-label="맵 선택"><option value="auto">맵 자동</option><option value="loop">순환형</option><option value="fork">분기형</option></select>
       <button id="apply" type="submit">적용</button>
       <button id="random" type="button">무작위</button>
-      <span id="range">평가 시드 9000–9029</span>
+      <button type="button" id="archive">PPO 개입 기록 ↗</button>
     </form>
     <p id="error" role="alert" hidden></p>
     <div class="meta"><span id="current" aria-live="polite">순환형 맵　·　시드 9000</span><span class="legend"><span>◆ 전리품</span><span>✚ 보급</span><span>▣ 출구</span></span></div>
     <div class="boards">
-      <article><h2><small>A</small>기본 FM</h2><div class="team"><canvas width="800" height="800" aria-label="기본 전략 이동 경로"></canvas><div class="stats"></div></div></article>
-      <article><h2><small>B</small>조정한 FM</h2><div class="team"><canvas width="800" height="800" aria-label="조정한 전략 이동 경로"></canvas><div class="stats"></div></div></article>
+      <article><h2><small>A</small><select class="policy" aria-label="A팀 정책"></select></h2>
+        <p class="explain"></p><div class="team"><canvas width="800" height="800" aria-label="A팀 이동 경로"></canvas><div class="stats"></div></div><p class="decision"></p></article>
+      <article><h2><small>B</small><select class="policy" aria-label="B팀 정책"></select></h2>
+        <p class="explain"></p><div class="team"><canvas width="800" height="800" aria-label="B팀 이동 경로"></canvas><div class="stats"></div></div><p class="decision"></p></article>
     </div>
     <div id="controls" hidden>
       <div class="player">
@@ -48,11 +54,24 @@
         <output id="clock" for="time"></output>
         <select id="speed" aria-label="재생 속도"><option value="5">0.5×</option><option value="10" selected>1×</option><option value="20">2×</option></select>
       </div>
+      <div class="inspect">
+        <select id="agent" aria-label="판단을 볼 에이전트"><option value="0">1번 관찰</option><option value="1" selected>2번 관찰</option><option value="2">3번 관찰</option></select>
+        <select id="view" aria-label="지도 표시"><option value="all">전체 지도</option><option value="vision">현재 시야</option><option value="memory">시야 + 관측 이력</option></select>
+        <button id="intervention" hidden>다음 개입</button>
+        <span id="view-hint"></span>
+      </div>
       <div class="markers" aria-label="주요 장면"></div>
     </div>
-    <p id="story">기본 FM은 70점, 조정한 FM은 180점입니다. 지도가 표시되지 않으면 위의 비교 영상을 열어 주세요.</p>
+    <p id="story">지도가 표시되지 않으면 위의 비교 영상을 열어 주세요.</p>
   </div>
-  <p class="note"><span id="result"></span>평가 시드 30개에서 기본 FM은 6승, 조정한 FM은 23승, 무승부는 1회입니다. <button id="example">기본 FM 승리 보기 · 9015</button><br> 정책 10종을 총 600판 비교한 실험에서 두 정책의 평균은 각각 132.00점과 155.22점이었습니다. <a href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/experiments/09-benchmark.md">전체 평가 ↗</a> · <a href="preview.gif">GIF로 보기</a></p>
+  <p class="note"><b id="result"></b><span id="context"></span></p>
+  <details class="note" id="genes"><summary>선택한 FM 전략 변수</summary><p id="parameters" style="white-space:pre-line"></p></details>
+  <details class="note" id="more"><summary>기존 평가 결과와 PPO 가중치 불러오기</summary>
+    <p>시드 9000–9029에서 기본 FM은 6승, 실패 기반 FM(학습 시드 22)은 23승, 무승부는 1회였습니다. <button id="example">기본 FM 승리 보기 · 9015</button> <a href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/experiments/09-benchmark.md">600판 평가 ↗</a> · <a href="preview.gif">GIF로 보기</a></p>
+    <p>‘PPO 개입 기록’은 확률에 따라 행동을 뽑은 평가 경기입니다. 다른 시드에서 PPO를 실행하려면 로컬에서 내보낸 방문 기억 모델의 weights.json을 선택하세요. 파일은 브라우저에만 머물며, 시연에서는 가장 확률이 높은 행동을 고릅니다.</p>
+    <label>방문 기억 PPO <input id="weights" type="file" accept=".json"></label>
+    <span id="weight-status" role="status"></span>
+  </details>
 </section>
 <section id="rl" class="split">
   <div><p class="kicker">02 / 04　 Q-LEARNING</p>

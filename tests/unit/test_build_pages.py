@@ -21,7 +21,9 @@ def test_real_bundle_is_self_contained(site, capsys):
     assert total == sum(p.stat().st_size for p in output.iterdir())
     assert {p.name for p in output.iterdir()} == set(pages.PAGES_FILES)
     assert {"index.html", "si07.html", "simulation.js"} <= set(pages.PAGES_FILES)
-    assert all(p.suffix in {".html", ".js", ".css", ".gif", ".mp4"} for p in output.iterdir())
+    assert all(
+        p.suffix in {".html", ".js", ".css", ".gif", ".mp4", ".svg"} for p in output.iterdir()
+    )
     assert f"{total} bytes" in capsys.readouterr().out
 
 

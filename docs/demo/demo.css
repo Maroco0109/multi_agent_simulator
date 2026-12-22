@@ -144,3 +144,27 @@ button:disabled {opacity:.48; cursor:default}
   #play {font-size:12px}
 }
 .position {font-size:12px; margin-top:4px; color:var(--dim)}
+article h2 {display:flex;align-items:center;margin-bottom:8px}
+.policy {min-width:0; flex:1; font-weight:650; font-size:17px; color:var(--ink)}
+.explain,.decision,.inspect {font-size:13px; color:var(--dim)}
+.explain {margin-bottom:12px; min-height:2em}
+.decision {margin-top:14px; min-height:3.3em; color:var(--ink)}
+.decision.intervened,#intervention {color:#ffcf70}
+.inspect {display:flex; align-items:center; gap:10px; padding:0 24px 16px; flex-wrap:wrap}
+#archive {margin-left:auto;color:var(--mint)}
+#more p {margin:10px 0}
+#weights {max-width:100%}
+#view-hint {flex:1;min-width:180px}
+#preset {color:var(--mint)}
+@media(max-width:760px) {
+  #archive {margin-left:0}
+  #seed-form select,#seed-form button,.policy,.inspect select,.inspect button {font-size:13px}
+  #preset {width:100%}
+  article h2 {align-items:center}
+  article h2 small {padding:2px 4px;margin-right:4px}
+  .policy {padding:8px 0;font-size:12px}
+  .explain {min-height:5em;font-size:12px}
+  .decision {font-size:12px}
+  .inspect {padding:0 12px 12px;gap:6px}
+  #view-hint {min-width:100%}
+}

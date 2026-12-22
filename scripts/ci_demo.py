@@ -11,13 +11,23 @@ from benchmark import play
 from mas_sandbox.core.models import TileType
 from mas_sandbox.rl.benchmark_data import CASES, playback, scenario_config
 from mas_sandbox.rl.environment import ACTIONS, RaceEnv
-from mas_sandbox.rl.evolution import NAMES, POLICY
+from mas_sandbox.rl.evolution import DEFAULT, NAMES, POLICY
 from mas_sandbox.viewer.comparison import load_pair
 
 DEMO = Path("docs/demo")
 OUTPUT = DEMO / "replay-data.js"
-# Frozen ADV-05 failure-search parameters, training seed 22 (docs/demo/README.md).
-ADJUSTED = dict(zip(NAMES, (50, 4, 30, 4, 2), strict=True))
+
+
+def frozen_genes():
+    experiments = DEMO.parent / "experiments"
+    methods = json.loads((experiments / "19-race-manifest.json").read_text())["methods"]
+    strategies = json.loads((experiments / "25-frozen.json").read_text())["strategies"]
+    genes = {"fm": list(DEFAULT)}
+    for method, train, _, params in methods:
+        if method in {"failure", "evolution"} and train == 22:
+            genes[method] = [params[name] for name in NAMES]
+    genes["si"] = next(s["genes"] for s in strategies if s["arm"] == "F" and s["train_seed"] == 11)
+    return genes
 
 
 def frame_data(state, score, resources):
@@ -28,7 +38,7 @@ def frame_data(state, score, resources):
     return dict(score=score, agents=agents, remaining=remaining)
 
 
-def simulate(seed: int, scenario: str) -> dict:
+def simulate(seed: int, scenario: str, ids=("fm", "failure")) -> dict:
     env = RaceEnv(scenario_config(scenario))
     env.reset(seed)
     tiles = {TileType.WALL: "#", TileType.EXIT: "E", TileType.EMPTY: "."}
@@ -36,8 +46,11 @@ def simulate(seed: int, scenario: str) -> dict:
     resources = sorted(env.state.resources, key=lambda p: (p.y, p.x))
     items = [[p.x, p.y, env.state.resources[p].type.name] for p in resources]
     teams = []
-    for params in ({}, ADJUSTED):
-        _, trajectory = play(scenario, seed, POLICY, params, env=env)
+    genes = frozen_genes()
+    for method in ids:
+        policy = POLICY if method in genes else method
+        params = dict(zip(NAMES, genes[method], strict=True)) if method in genes else {}
+        _, trajectory = play(scenario, seed, policy, params, env=env)
         steps = [
             ({key: ACTIONS.index(a) for key, a in moves.items()}, points, elapsed)
             for moves, points, elapsed in trajectory
@@ -76,7 +89,9 @@ def build() -> str:
         for name in ("loop", "fork")
     }
     return (
-        "window.MAPS = "
+        "window.GENES = "
+        + json.dumps(frozen_genes())
+        + ";\nwindow.MAPS = "
         + json.dumps(maps)
         + ";\nwindow.MATCHES = "
         + json.dumps(matches, separators=(",", ":"))
@@ -99,9 +114,10 @@ if __name__ == "__main__":
             )
         if args.browser:
             extra = [
-                simulate(seed, scenario)
+                dict(simulate(seed, scenario, ids), ids=ids)
                 for seed in (0, 42, 128, 65535, 2147483647)
                 for scenario in ("loop", "fork")
+                for ids in (("fm", "failure"), ("greedy", "planner"), ("evolution", "si"))
             ]
             subprocess.run(
                 ["node", "scripts/check_browser.cjs"],

@@ -5,10 +5,13 @@ from pathlib import Path
 
 PAGES_FILES = (
     "index.html",
+    "icon.svg",
     "demo.css",
     "demo.js",
     "world.js",
     "policy.js",
+    "ppo.js",
+    "ppo-replay.js",
     "simulation.js",
     "replay-data.js",
     "overview.mp4",

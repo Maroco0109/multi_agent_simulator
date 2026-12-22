@@ -13,7 +13,7 @@ const matches = [...Object.values(MATCHES), ...extra];
 let frames = 0;
 for (const expected of matches) {
   const { seed, scenario } = expected;
-  const actual = simulateMatch(seed, scenario);
+  const actual = simulateMatch(seed, scenario, expected.ids);
   const label = scenario + "/" + seed;
   assert.deepEqual(actual.grid, expected.grid, label + " map");
   assert.deepEqual(actual.items, expected.items, label + " resources");
@@ -22,6 +22,13 @@ for (const expected of matches) {
     const name = label + " team " + i;
     team.forEach((frame, tick) => {
       assert.deepEqual(result[tick], frame, name + " tick " + tick);
+      if (tick + 1 < team.length) {
+        frame.agents.forEach((agent, index) => {
+          const decision = actual.decisions[i][tick][index];
+          if (agent[4] === "ACTIVE") assert.ok(decision.action && decision.reason, name);
+          else assert.equal(decision, null);
+        });
+      }
       frames++;
     });
     assert.equal(result.length, team.length, name + " duration");

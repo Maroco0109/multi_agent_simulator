@@ -23,5 +23,6 @@ else
     echo "Node.js unavailable: checking Python replay only"
     uv run --frozen python scripts/ci_demo.py --check
 fi
+uv run --frozen python scripts/ppo_replay.py --check
 uv run --frozen python scripts/si_demo.py --check
 uv run --frozen python scripts/mm_demo.py --check
