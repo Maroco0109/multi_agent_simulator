@@ -7,12 +7,12 @@ import time
 from pathlib import Path
 from statistics import mean
 
-from si_compare import aggregate, equal, verify_session
+from si_compare import aggregate, check_model, equal, secured_loot, verify_session
 from si_session import measure
 
 from mas_sandbox.core.canonical import canonical_json, sha256_hex
 from mas_sandbox.rl import si_maps
-from mas_sandbox.rl.evolution import DEFAULT, config
+from mas_sandbox.rl.evolution import DEFAULT
 from mas_sandbox.rl.paired import summarize
 
 SOURCES = (("03", "ABC"), ("04", "DE"), ("05", "F"))
@@ -35,6 +35,7 @@ def freeze(runs):
     strategies = [dict(arm="FM", train_seed=None, genes=list(DEFAULT))]
     rounds = []
     reference = None
+    model = None
     for stage, arms in SOURCES:
         root = runs / f"si-{stage}"
         baseline = json.loads((root / "baseline.json").read_text())
@@ -51,12 +52,15 @@ def freeze(runs):
                 history, summary = verify_session(folder, arm, seed, baseline)
                 match = [r for r in published if r["arm"] == arm and r["seed"] == str(seed)]
                 equal(match, [{k: str(v) for k, v in summary.items()}])
+                checkpoint = json.loads((folder / "checkpoint.json").read_text())
+                if arm not in ("A", "B"):
+                    model = check_model(model, checkpoint["data"]["identity"])
                 strategies.append(
                     dict(
                         arm=arm,
                         train_seed=seed,
                         genes=json.loads(summary["strategy"]),
-                        checkpoint=json.loads((folder / "checkpoint.json").read_text())["digest"],
+                        checkpoint=checkpoint["digest"],
                     )
                 )
                 rounds.extend(history)
@@ -75,12 +79,7 @@ def play(frozen):
         _, games = measure(tuple(item["genes"]), si_maps.FINAL)
         aggregate(games, si_maps.FINAL)
         for game in games:
-            weights = config(game["suffix"]).score
-            secured, remainder = divmod(
-                game["score"] - weights.extraction * game["escaped"], weights.loot
-            )
-            if remainder or secured < 0:
-                raise ValueError("Invalid secured loot")
+            secured = secured_loot(game)
             rows.append(
                 dict(arm=item["arm"], train_seed=item["train_seed"], **game, secured=secured)
             )
@@ -170,9 +169,12 @@ def proposals(rounds):
 
 def load_games(path, frozen):
     with path.open() as f:
+        reader = csv.DictReader(f)
+        if not reader.fieldnames or "secured" not in reader.fieldnames:
+            raise ValueError("Missing secured loot column")
         rows = [
             {k: v if k in ("arm", "suffix") else int(v) if v else None for k, v in row.items()}
-            for row in csv.DictReader(f)
+            for row in reader
         ]
     known = {}
     for item in frozen["strategies"]:
@@ -180,14 +182,6 @@ def load_games(path, frozen):
             r for r in rows if (r["arm"], r["train_seed"]) == (item["arm"], item["train_seed"])
         ]
         aggregate(games, si_maps.FINAL)
-        for row in games:
-            weights = config(row["suffix"]).score
-            if (
-                row["secured"] < 0
-                or row["score"]
-                != weights.extraction * row["escaped"] + weights.loot * row["secured"]
-            ):
-                raise ValueError("Inconsistent loot")
         outcomes = [{k: v for k, v in r.items() if k not in ("arm", "train_seed")} for r in games]
         equal(known.setdefault(tuple(item["genes"]), outcomes), outcomes)
     return rows
