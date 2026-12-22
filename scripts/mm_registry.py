@@ -34,11 +34,11 @@ def checkpoints():
         yield (f"{kind}:{name}", 1, kind, capability, metadata, path.read_bytes(), row["sha256"])
 
 
-def strategy(name, version, genes, metadata):
+def strategy(name, version, genes, metadata, *, prefix="si"):
     params = dict(zip(NAMES, genes, strict=True))
     payload = canonical_json({POLICY: params}).encode()
     return (
-        f"si:{name}",
+        f"{prefix}:{name}",
         version,
         "strategy",
         "inference",

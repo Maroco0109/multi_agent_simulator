@@ -19,22 +19,28 @@ from mas_sandbox.core.canonical import canonical_json, sha256_hex
 
 def upgrade(db, root):
     version = db.execute("PRAGMA user_version").fetchone()[0]
-    if version == 2:
+    if version in (2, 3):
         return
     if version != 1 or db.in_transaction:
         raise ValueError("Expected an idle v1 registry")
-    with NamedTemporaryFile(dir=root, prefix="before-mm03-", suffix=".sqlite3", delete=False) as f:
+    backup_registry(db, root, "mm03")
+    db.executescript(Path(__file__).with_name("mm_memory.sql").read_text())
+
+
+def backup_registry(db, root, stage):
+    with NamedTemporaryFile(
+        dir=root, prefix=f"before-{stage}-", suffix=".sqlite3", delete=False
+    ) as f:
         with closing(sqlite3.connect(f.name)) as backup:
             db.backup(backup)
             if backup.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
                 raise ValueError("Registry backup failed integrity check")
-    db.executescript(Path(__file__).with_name("mm_memory.sql").read_text())
 
 
-def project(run_id, data, digest):
+def project(run_id, data, digest, *, model=None):
     identity, state = data["identity"], data["state"]
     arm, seed = identity["arm"], identity["seed"]
-    model = f"si:{arm}-{seed}"
+    model = model or f"si:{arm}-{seed}"
     sid = f"{run_id}/{arm}-{seed}"
     settings = identity["settings"]
     session = (
@@ -77,7 +83,7 @@ def project(run_id, data, digest):
                 canonical_json(event["active"]),
                 diagnosis["agents"],
                 *(diagnosis["counts"][k] for k in FAILURES),
-                diagnosis["primary"],
+                diagnosis["primary"] or "",
                 method,
                 event["decision"],
                 reward,
@@ -99,6 +105,12 @@ def project(run_id, data, digest):
     return rows
 
 
+def insert_rows(db, table, rows):
+    if rows:
+        marks = ",".join("?" for _ in rows[0])
+        db.executemany(f"INSERT INTO {table} VALUES ({marks})", rows)
+
+
 def import_session(db, rows):
     """Commit one session or roll it back. Never silently skip a conflicting retry."""
     sid = rows["sessions"][0][0]
@@ -106,9 +118,8 @@ def import_session(db, rows):
         db.execute("BEGIN IMMEDIATE")
         existing = db.execute("SELECT 1 FROM sessions WHERE id=?", (sid,)).fetchone()
         for table, expected in rows.items():
-            if not existing and expected:
-                marks = ",".join("?" for _ in expected[0])
-                db.executemany(f"INSERT INTO {table} VALUES ({marks})", expected)
+            if not existing:
+                insert_rows(db, table, expected)
             key = "id" if table == "sessions" else "session_id"
             stored = db.execute(f"SELECT * FROM {table} WHERE {key}=?", (sid,))
             if sorted(map(tuple, stored)) != sorted(expected):
