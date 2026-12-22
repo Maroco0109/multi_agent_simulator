@@ -22,7 +22,7 @@ RECOVERIES = ("recover", "recover2", "recover3")
 def worker(name, root, n, backend):
     def progress(step):
         if step % 25 == 0:
-            print(name, backend, n, step, flush=True)
+            print(name, backend, n, step, flush=True, file=sys.stderr)
 
     folder = root / f"storage-{n}-{backend}"
     start = monotonic()

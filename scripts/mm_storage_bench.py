@@ -239,7 +239,7 @@ def prepare_recovery(folder, n):
                 version += 1
                 run.register(db, version, active, event["step"])
             event.update(active=active, version=version)
-        run.history = history
+            run.history.append(event)
         state = run.state()
         for start in range(0, n, 1000):
             batch = [dict(h, games={}) for h in history[start : start + 1000]]

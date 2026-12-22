@@ -4,6 +4,8 @@ import argparse
 import json
 from pathlib import Path
 
+from mm_history import SessionHistory
+from mm_history import events as iter_events
 from mm_migrate import backup_registry, insert_rows, project, upgrade
 from mm_recall import retrieve
 from mm_registry import strategy
@@ -11,6 +13,7 @@ from si_session import ProposalLoop, contract, export_history, measure
 
 from mas_sandbox import registry
 from mas_sandbox.core.canonical import canonical_json, sha256_hex
+from mas_sandbox.core.rng import derive_seed
 
 
 def setup(db, root):
@@ -35,19 +38,9 @@ def setup(db, root):
 
 
 def history_rows(db, sid, *, games=False):
-    events = []
-    for row in db.execute(
-        "SELECT step,payload FROM step_details WHERE session_id=? ORDER BY step", (sid,)
-    ):
-        key = (sid, row["step"])
-        event = json.loads(row["payload"])
-        event["recall"] = [
-            r[0]
-            for r in db.execute(
-                "SELECT prior_step FROM recalls WHERE session_id=? AND step=? ORDER BY position",
-                key,
-            )
-        ]
+    result = []
+    for event in iter_events(db, sid):
+        key = (sid, event["step"])
         if games:
             event["games"] = {}
             for role, payload in db.execute(
@@ -56,8 +49,8 @@ def history_rows(db, sid, *, games=False):
                 key,
             ):
                 event["games"].setdefault(role, []).append(json.loads(payload))
-        events.append(event)
-    return events
+        result.append(event)
+    return result
 
 
 class SQLiteSession(ProposalLoop):
@@ -68,7 +61,7 @@ class SQLiteSession(ProposalLoop):
         self.sid = f"{run_id}/{identity['arm']}-{identity['seed']}"
         self.model = f"live:{self.sid}"
         self.measure = evaluator or measure
-        self.history = []
+        self.history = SessionHistory(root, self.sid, identity)
         self.pending = None
         self.unanswered = None
         with registry.connect(root, create=not resume) as db:
@@ -88,8 +81,18 @@ class SQLiteSession(ProposalLoop):
         meta = dict(identity=self.identity, step=step, status="verified", evaluation_set="SI gate")
         registry.register(db, self.root, *strategy(self.sid, version, genes, meta, prefix="live"))
 
+    def state(self):
+        step = len(self.history) + 1
+        return dict(
+            step=step,
+            active=self.active,
+            version=self.history.version,
+            seen=sorted(self.history.seen),
+            rng_seed=derive_seed(self.identity["seed"], "si", step),
+        )
+
     def checkpoint(self):
-        return sha256_hex(canonical_json([self.identity, self.history, self.state()]))
+        return self.history.checkpoint(self.state())
 
     def rows(self, events):
         data = dict(identity=self.identity, state=self.state(), history=events)
@@ -103,7 +106,10 @@ class SQLiteSession(ProposalLoop):
             or db.execute("PRAGMA user_version").fetchone()[0] != 3
         ):
             raise ValueError("Missing SQLite session or identity mismatch")
-        self.history = history_rows(db, self.sid)
+        if row["identity"] != canonical_json(self.identity):
+            raise ValueError("Session identity mismatch")
+        for event in iter_events(db, self.sid):
+            self.history.append(event)
         expected = (
             *self.rows([])["sessions"][0][:-1],
             "running" if self.can_prepare() else "complete",
@@ -180,7 +186,8 @@ class SQLiteSession(ProposalLoop):
     def finish(self):
         event = self.decide()
         prior = self.checkpoint()
-        self.history.append({k: v for k, v in event.items() if k != "games"})
+        committed = self.history
+        self.history = committed.staged({k: v for k, v in event.items() if k != "games"})
         try:
             rows = self.rows([event])
             state = self.state()
@@ -228,7 +235,7 @@ class SQLiteSession(ProposalLoop):
                 )
                 self.boundary("before_commit")
         except BaseException:
-            self.history.pop()
+            self.history = committed
             raise
         self.pending = None
         self.boundary("after_commit")

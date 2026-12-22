@@ -1,0 +1,80 @@
+{
+  "recovery_db_sha256": "05db56576b799868d714a5cf51606f273614977b1112ed1012cd48e36f040c6e",
+  "empty_rss": 30179328,
+  "recovery_before": {
+    "resume_ns": 1352945959,
+    "trials_ns": [
+      1352945959,
+      1361832458,
+      1341635667
+    ],
+    "resume_peak_rss": 461979648,
+    "extra_rss": 431865856
+  },
+  "recovery_trials": [
+    {
+      "resume_ns": 999031458,
+      "steps": 100000,
+      "peak_rss": 33570816,
+      "seconds": 1.002172000007704
+    },
+    {
+      "resume_ns": 996887292,
+      "steps": 100000,
+      "peak_rss": 33538048,
+      "seconds": 0.9969531251117587
+    },
+    {
+      "resume_ns": 1006558166,
+      "steps": 100000,
+      "peak_rss": 33554432,
+      "seconds": 1.0066164580639452
+    }
+  ],
+  "recovery_median_ns": 999031458,
+  "extra_rss": 3391488,
+  "write_before": {
+    "write_ns": 121955100854,
+    "peak_rss": 429064192,
+    "state_hash": "0d792a6732c2ca71965374e473d9663c57cdd2f7529003ebfe4bd228927265d3"
+  },
+  "write_after": {
+    "setup_ns": 9647625,
+    "initial_bytes": 270451,
+    "write_ns": 3607768008,
+    "measured_write_ns": 3607768008,
+    "untimed_rounds": 0,
+    "logical_bytes": 63172841,
+    "last_bytes": 63751,
+    "state_hash": "0d792a6732c2ca71965374e473d9663c57cdd2f7529003ebfe4bd228927265d3",
+    "files": 7,
+    "disk_bytes": 49156556,
+    "allocated_bytes": 49274880,
+    "peak_rss": 34914304,
+    "seconds": 4.402264583855867
+  },
+  "resume_1000": [
+    {
+      "resume_ns": 87132875,
+      "state_hash": "0d792a6732c2ca71965374e473d9663c57cdd2f7529003ebfe4bd228927265d3",
+      "peak_rss": 35815424,
+      "seconds": 0.08716662507504225
+    },
+    {
+      "resume_ns": 86122084,
+      "state_hash": "0d792a6732c2ca71965374e473d9663c57cdd2f7529003ebfe4bd228927265d3",
+      "peak_rss": 35831808,
+      "seconds": 0.08615679107606411
+    },
+    {
+      "resume_ns": 87081625,
+      "state_hash": "0d792a6732c2ca71965374e473d9663c57cdd2f7529003ebfe4bd228927265d3",
+      "peak_rss": 35897344,
+      "seconds": 0.08711370779201388
+    }
+  ],
+  "goals": {
+    "extra_rss_256_mib": true,
+    "resume_2s": true
+  }
+}
