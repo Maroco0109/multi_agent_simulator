@@ -30,4 +30,4 @@ checkout과 setup-uv는 전체 커밋 SHA로 고정했다. 저장소 읽기 권�
 | c2156ba | 최신 커밋 우선 | 의도적 실패를 제거한 다음 [두 번째 실행](https://github.com/Maroco0109/multi_agent_simulator/actions/runs/50999559541)이 진행 중일 때 문서를 추가로 푸시했다. 이전 실행은 자동 취소됐다. |
 | 6cf36ed | 복구 확인 | [최종 실행](https://github.com/Maroco0109/multi_agent_simulator/actions/runs/50999636155)에서 Python 3.12.16, pytest 1,217개 통과·1개 제외(155.16초), Ruff·mypy·SI·MM 공개 데모 검증까지 성공했다. |
 
-최종 작업은 2분 48초 걸렸다. 단일 작업의 시작부터 종료까지이며 대기 시간은 제외했다. PR을 병합 없이 닫고 진단용 원격 브랜치를 정리했다. 이번에 실제 확인한 이벤트는 develop 대상 PR이다. main·develop push와 수동 실행의 동작은 해당 브랜치에 설정이 반영된 후 확인한다.
+최종 작업은 2분 48초 걸렸다. 단일 작업의 시작부터 종료까지이며 대기 시간은 제외했다. PR을 병합 없이 닫고 진단용 원격 브랜치를 정리했다. 이후 [develop 첫 push 실행](https://github.com/Maroco0109/multi_agent_simulator/actions/runs/51001169478)도 3분 12초 만에 성공했다. f9242ea 기준 1,217개 통과, ADV-07 감사 1개 제외이며 CI-03 변경은 포함하지 않는다. main push와 수동 실행은 기본 브랜치에 설정을 반영한 후 확인한다.

@@ -1,5 +1,5 @@
 #!/bin/sh
-# CI-01: run the same public checks locally and on a fresh Linux checkout.
+# CI: run the same public checks locally and on a fresh Linux checkout.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -14,6 +14,7 @@ uv run --frozen python -V
 uv run --frozen ruff check .
 uv run --frozen ruff format --check .
 uv run --frozen mypy
+uv run --frozen python scripts/ci_assets.py
 uv run --frozen pytest -q -rs --junitxml=ci-results.xml
 uv run --frozen python scripts/ci_report.py ci-results.xml
 uv run --frozen python scripts/si_demo.py --check

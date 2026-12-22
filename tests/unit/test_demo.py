@@ -46,12 +46,24 @@ import sys
 sys.path.insert(0,'scripts')
 import compare
 import pygame as pg
-keys=iter([pg.K_f,pg.K_2,pg.K_v,pg.K_p,pg.K_LEFT,pg.K_r,pg.K_ESCAPE])
+from compare_render import Renderer
+frames = []
+draw = Renderer.draw
+def capture(self, surface, pair, tick, selected, paths, vision, footer):
+    frames.append((tick, selected, paths, vision, footer.split()[0]))
+    draw(self, surface, pair, tick, selected, paths, vision, footer)
+Renderer.draw = capture
+keys=iter([pg.K_f,pg.K_2,pg.K_v,pg.K_p,pg.K_LEFT,pg.K_r,pg.K_SPACE,pg.K_ESCAPE])
 pg.event.get=lambda:[pg.event.Event(pg.KEYDOWN,key=next(keys),unicode='')]
 compare.main()
+assert [frame[0] for frame in frames[:6]] == [120,120,120,120,119,0], frames
+assert frames[3][1:4] == (1, False, False), frames
+assert frames[6][4] == "PLAY", frames
+frames.clear()
 sys.argv=['compare.py','--seed','9015','--left','ppo:11','--right','goal']
 keys=iter([pg.K_RIGHT,pg.K_ESCAPE])
 compare.main()
+assert frames[0][0] == 1, frames
 """,
         ],
         env={**os.environ, "SDL_VIDEODRIVER": "dummy"},

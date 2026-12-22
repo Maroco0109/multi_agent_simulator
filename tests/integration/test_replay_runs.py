@@ -81,12 +81,16 @@ def run_module(*args: str, hash_seed: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_cli_replay_in_another_process(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("seed", "policies"),
+    [("7", "greedy,random,greedy"), ("42", "greedy,frontier_memory_greedy,planner")],
+)
+def test_cli_replay_in_another_process(tmp_path: Path, seed: str, policies: str) -> None:
     """T-F10-08을 프로세스 종료 코드로: 정상 0, 변조 1, 없는 디렉터리 2. 기록과 검증은 서로 다른
     `PYTHONHASHSEED` 프로세스에서 한다(체크섬이 해시 순서에 기대지 않는다)."""
     recorded = run_module(
         "run",
-        *("--scenario", "resource_race", "--seed", "7", "--policies", "greedy,random,greedy"),
+        *("--scenario", "resource_race", "--seed", seed, "--policies", policies),
         *("--out", str(tmp_path / "out")),
         hash_seed="0",
     )
@@ -95,7 +99,13 @@ def test_cli_replay_in_another_process(tmp_path: Path) -> None:
 
     ok = run_module("replay", str(run_dir), hash_seed="12345")
     assert ok.returncode == 0, ok.stdout + ok.stderr
-    final = json.loads((run_dir / "summary.json").read_text(encoding="ascii"))["final_checksum"]
+    summary = json.loads((run_dir / "summary.json").read_text(encoding="ascii"))
+    final = summary["final_checksum"]
+    if seed == "42":
+        # Pin the README example independently of the freshly generated replay.
+        assert summary["ticks_run"] == 160
+        assert [agent["score"] for agent in summary["agents"]] == [0, 70, 0]
+        assert final == "58e65c96bd74551643c03ba291f92ee598b2c5a2648480b62cbfb2ae6eaf8200"
     assert f"최종 체크섬 {final}" in ok.stdout
 
     events = run_dir / "events.jsonl"
