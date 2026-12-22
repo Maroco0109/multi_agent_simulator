@@ -1,6 +1,6 @@
 # 4.5차 고도화 계획 · CI 자동화와 공개 데모
 
-2026-12-22 · [CI-01 완료](experiments/35-ci-environment.md) · CI-02 예정 · [4차 결과](ADVANCED_04.md) · [5차 계획](FIFTH_ADVANCED_PLAN.md) · [로컬 예산](RESOURCE_BUDGET.md)
+2026-12-22 · [CI-01 완료](experiments/35-ci-environment.md) · [CI-02 완료](experiments/36-ci-actions.md) · CI-03 예정 · [4차 결과](ADVANCED_04.md) · [5차 계획](FIFTH_ADVANCED_PLAN.md) · [로컬 예산](RESOURCE_BUDGET.md)
 
 **목표는 방문자가 설치 없이 90초 안에 실험의 질문과 결과를 확인하고, 기여자가 같은 결과를 자신의 변경에서도 검증할 수 있게 하는 것이다.** 공개 데모는 저장된 경기와 판정을 재생한다. 새 경기를 직접 실행하는 경로는 [Pygame 빠른 시작](../README.md)으로 유지한다.
 
@@ -26,7 +26,7 @@
 
 ## 3. 검사 계약과 비용
 
-저장소 루트에서 uv 0.13.15로 `sh scripts/ci.sh`를 실행한다. [CI-01](experiments/35-ci-environment.md)에서 아래 검사를 한 명령으로 묶었다. CI-02부터 같은 스크립트를 호출한다. CI-03의 리플레이·자산 점검과 공개 배포는 후속 작업이다.
+저장소 루트에서 uv 0.13.15로 `sh scripts/ci.sh`를 실행한다. [CI-01](experiments/35-ci-environment.md)에서 아래 검사를 한 명령으로 묶었다. CI-02 워크플로도 같은 스크립트를 호출한다. CI-03의 리플레이·자산 점검과 공개 배포는 후속 작업이다.
 
 ```sh
 uv sync --locked --python 3.12 --extra viewer
