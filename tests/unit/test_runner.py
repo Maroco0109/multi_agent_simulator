@@ -502,6 +502,7 @@ def test_fallback_detail_has_no_memory_address(
     first, second = details(), details()
     assert first == second
     assert " at 0x" not in first[0] and "Thing object" in first[0]
+    assert first[0].endswith("<Thing object>")
 
 
 def test_latency_measures_only_decide(

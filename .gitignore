@@ -33,3 +33,6 @@ runs/
 **/.omc/*
 !**/.omc/skills/
 .claude/settings.local.json
+
+# Local CI test report
+/ci-results.xml
