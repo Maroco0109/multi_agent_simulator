@@ -1,10 +1,16 @@
 # Multi-Agent Simulation Sandbox
 
+[![main CI](https://github.com/Maroco0109/multi_agent_simulator/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/Maroco0109/multi_agent_simulator/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
+
+**[브라우저에서 플레이그라운드 열기](https://maroco0109.github.io/multi_agent_simulator/)** · [자기개선 실험실](https://maroco0109.github.io/multi_agent_simulator/si07.html) · [오프라인 실행 안내](docs/demo/README.md)
+
 **시야가 제한된 에이전트는 언제 탐색을 멈추고 출구로 돌아가야 할까?** 세 에이전트가 에너지를 소모하며 전리품을 모으는 Python 시뮬레이터다. 탈출해야 기본 20점과 전리품당 10점을 얻는다. 같은 맵과 시드에서 규칙 기반 정책, 강화학습, 로컬 LLM을 이용한 전략 자기개선을 비교한다.
 
 [![같은 맵에서 기본 전략과 실패 기록으로 조정한 전략을 비교하는 장면](docs/demo/preview.gif)](docs/demo/overview.mp4)
 
-[30초 영상](docs/demo/overview.mp4) · [정책 비교 뷰어](docs/demo/README.md) · [자기개선 실험실](docs/demo/si07.html)
+**먼저 한 판 비교하기** · [플레이그라운드](https://maroco0109.github.io/multi_agent_simulator/)에서 ‘실패 기반 개선’을 고른 뒤 분기형 맵과 시드 `42`를 적용한다. ±1틱으로 두 팀의 판단을 비교하면 최종 점수는 기본 FM 160점, 실패 기반 FM 120점이다. 위 [영상](docs/demo/overview.mp4)의 순환형 시드 `9000`에서는 반대로 70점 대 180점이다.
+
+여섯 정책을 설치 없이 조합할 수 있다. ‘PPO 개입 기록’에서는 귀환 규칙이 행동을 바꾼 13개 장면을 확인한다. PPO로 새 경기를 계산하려면 [로컬 가중치](docs/experiments/40-playground.md)가 필요하다. 오프라인에서는 저장소를 내려받아 `docs/demo/index.html`을 연다.
 
 ## 직접 실행하기
 
@@ -58,6 +64,8 @@ uv run --frozen python scripts/mm_demo.py --check
 
 새 클론에서는 로컬 ADV-07 실험 기록이 필요한 감사 테스트 1개를 건너뛴다. [실행 옵션과 Python 예제](docs/USAGE.md)에서 기록 형식과 실험 설정을 확인할 수 있다.
 
+GitHub Actions와 같은 검사는 uv 0.13.15와 Node.js가 있는 환경에서 `sh scripts/ci.sh`로 실행한다. [CI와 공개 데모 검증 결과](docs/ADVANCED_04_5.md)에 검사 범위와 제외 조건을 정리했다.
+
 ## 실험 과정과 결과
 
 먼저 동시 행동과 충돌을 처리하는 엔진, 시드 기반 실행, 리플레이를 구현했다. [기준 실험](docs/EXPERIMENTS.md)에서 같은 정책을 쓰는 3인 팀을 30개 시드로 비교했다. team_score 평균 Greedy 13.33 대 Random 0.67, 탈출률 8.9% 대 1.1%였다. Greedy 기준 8승 21무 1패, 부호 검정 p = 0.039였다. 두 팀 모두 탈출률이 낮아 탐색과 귀환을 분리해 실험했다.
@@ -72,5 +80,6 @@ uv run python -m mas_sandbox experiment --config configs/experiments/e01_baselin
 | [2차 · 강화학습 일반화](docs/ADVANCED_02.md) | 새로운 5×5 배치에서 한 곳의 절대 좌표를 학습한 Q 정책은 11.48%, 상대 관측과 100개 배치로 학습한 정책은 87.52%가 탈출했다. |
 | [3차 · 전략 자기개선](docs/ADVANCED_03.md) | 과거 경험을 고르는 방식을 바꿨다. 적응형 검색과 유사 검색은 최종 60개 배치에서 모두 동점이었다. |
 | [4차 · 모델 관리와 장기 기억](docs/ADVANCED_04.md) | SQLite로 기존 결정 180건을 재현했다. 복원한 Q 모델 40개와 PPO 모델 15개를 다시 불러오는 데 성공했다. |
+| [4.5차 · CI와 공개 데모](docs/ADVANCED_04_5.md) | 브라우저와 Python에서 15,833개 팀 프레임을 대조했다. 검사를 통과한 main의 정적 파일만 공개한다. |
 
 단계별 맵과 평가 조건이 다르므로 각 보고서 안에서 같은 조건끼리 비교한다. 대규모 학습과 실제 모델 복원에 쓰인 로컬 가중치는 저장소에 포함하지 않는다.
