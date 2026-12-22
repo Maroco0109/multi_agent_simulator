@@ -16,6 +16,16 @@
 uv run --frozen --extra viewer python scripts/compare.py
 ```
 
+### 모델 버전과 SQLite 장기 기억 시연
+
+[4차 고도화 시연 가이드](docs/experiments/34-mm-demo.md) · [공개 결과](docs/experiments/34-mm-demo.json) · [실제 모델 복원 실험](docs/experiments/33-mm-backup.md)
+
+Python 3.12 이상에서 합성 전략 4회분을 실행한다. 왜 가장 최근 기록 대신 2회차 실패를 검색했는지, 응답 저장 후 중단해도 중복 요청이 없는지, 배포 전략을 v2에서 v1로 되돌릴 수 있는지 확인한다. 가중치나 LLM 설치가 필요 없다.
+
+```sh
+PYTHONPATH=src python3 scripts/mm_demo.py --check
+```
+
 ### 10개 정책 중 주요 결과
 
 새 맵 2종과 환경 시드 30개에서 총 600회 평가했다. 각 행은 팀 점수와 개별 에이전트 탈출률, 한 판의 평균 실행 시간이다. 시간에는 시뮬레이션과 추론이 포함된다.
@@ -45,7 +55,7 @@ uv run --frozen --extra viewer python scripts/compare.py
 
 설계 문서: [docs/PLAN.md](docs/PLAN.md)(명세와 기능 목록), [docs/design/](docs/design/)(기능별 설계, 세부 결정, 계획 검토 결과).
 
-[3차 고도화 계획 — 경험 기반 전략 자기개선](docs/THIRD_ADVANCED_PLAN.md)
+[3차 고도화 계획 — 경험 기반 전략 자기개선](docs/THIRD_ADVANCED_PLAN.md) · [4차 고도화 계획 — 모델 관리와 SQLite 장기 기억](docs/FOURTH_ADVANCED_PLAN.md)
 
 ## 결과
 

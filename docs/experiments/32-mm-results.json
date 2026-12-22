@@ -1,0 +1,981 @@
+{
+  "environment": {
+    "started": 1797916624.062041,
+    "initial": {
+      "swap_mib": 1536.56,
+      "pressure": 1,
+      "free_mib": 282127
+    },
+    "python": "3.12.14",
+    "sqlite": "3.53.4",
+    "os": "27.2.1",
+    "chip": "Apple M5",
+    "ram": 25769803776
+  },
+  "complete": {
+    "final": {
+      "swap_mib": 1464.56,
+      "pressure": 1,
+      "free_mib": 281553
+    },
+    "elapsed": 1364.270931005478
+  },
+  "empty_rss": 30113792,
+  "paired": {
+    "json": {
+      "sessions": {
+        "A-11": {
+          "setup_ns": 660334,
+          "initial_bytes": 563,
+          "write_ns": 89615875,
+          "logical_bytes": 3294019,
+          "last_bytes": 611603,
+          "state_hash": "b832086152f266f672c95b7e059c0e71d24db3a29d184b8497af2bc92169f621",
+          "files": 1,
+          "disk_bytes": 314332,
+          "allocated_bytes": 315392
+        },
+        "A-22": {
+          "setup_ns": 260166,
+          "initial_bytes": 564,
+          "write_ns": 89066877,
+          "logical_bytes": 3290449,
+          "last_bytes": 611022,
+          "state_hash": "9574a4e02d048681193766cd3296dce21ffdf40404f5b33f80e5f6e965477b87",
+          "files": 1,
+          "disk_bytes": 314045,
+          "allocated_bytes": 315392
+        },
+        "A-33": {
+          "setup_ns": 235791,
+          "initial_bytes": 564,
+          "write_ns": 87875626,
+          "logical_bytes": 3291355,
+          "last_bytes": 611167,
+          "state_hash": "752aec37ada5077229eccaffdac3953b9061760ff83c80761f4740de7ba38247",
+          "files": 1,
+          "disk_bytes": 314114,
+          "allocated_bytes": 315392
+        },
+        "B-11": {
+          "setup_ns": 248541,
+          "initial_bytes": 563,
+          "write_ns": 88320211,
+          "logical_bytes": 3293224,
+          "last_bytes": 611524,
+          "state_hash": "2084d258accc546ed9d670d72ff4cbdb236e18e9d4354e0e8fef44c598a5b80d",
+          "files": 1,
+          "disk_bytes": 314296,
+          "allocated_bytes": 315392
+        },
+        "B-22": {
+          "setup_ns": 258042,
+          "initial_bytes": 564,
+          "write_ns": 88414539,
+          "logical_bytes": 3292692,
+          "last_bytes": 611390,
+          "state_hash": "a723f84bcc26a6626b046c4783099cec3d8c4040edf96f0a0e7e8c8bcc516197",
+          "files": 1,
+          "disk_bytes": 314229,
+          "allocated_bytes": 315392
+        },
+        "B-33": {
+          "setup_ns": 249667,
+          "initial_bytes": 564,
+          "write_ns": 87179666,
+          "logical_bytes": 3292715,
+          "last_bytes": 611414,
+          "state_hash": "20a38b6240e67b95a9f8980d50150a28f98d82c2340152f66a63d076cc62a549",
+          "files": 1,
+          "disk_bytes": 314235,
+          "allocated_bytes": 315392
+        },
+        "C-11": {
+          "setup_ns": 227750,
+          "initial_bytes": 1120,
+          "write_ns": 89485209,
+          "logical_bytes": 3357907,
+          "last_bytes": 622172,
+          "state_hash": "757823accb5e9632b5243e716cdff7f9a8503fbf6d6922cd4f5db0741018c70d",
+          "files": 1,
+          "disk_bytes": 319620,
+          "allocated_bytes": 323584
+        },
+        "C-22": {
+          "setup_ns": 254291,
+          "initial_bytes": 1121,
+          "write_ns": 87215833,
+          "logical_bytes": 3356306,
+          "last_bytes": 622097,
+          "state_hash": "fa430b0af413dd034ca7d8fe1296a6892eb238a04c47a0a461364e5efbddf101",
+          "files": 1,
+          "disk_bytes": 319583,
+          "allocated_bytes": 323584
+        },
+        "C-33": {
+          "setup_ns": 304875,
+          "initial_bytes": 1121,
+          "write_ns": 87727209,
+          "logical_bytes": 3356619,
+          "last_bytes": 622162,
+          "state_hash": "1d683b4dfdc181a9a351b0fd609fc586a62928e18a4b1520e61611f629eceea6",
+          "files": 1,
+          "disk_bytes": 319615,
+          "allocated_bytes": 323584
+        },
+        "D-11": {
+          "setup_ns": 281375,
+          "initial_bytes": 1141,
+          "write_ns": 90998961,
+          "logical_bytes": 3410049,
+          "last_bytes": 634053,
+          "state_hash": "4dd15693003c9ef71985140447c1434409c1f6c6c1b39beeb86414e6ce2d87b0",
+          "files": 1,
+          "disk_bytes": 325562,
+          "allocated_bytes": 327680
+        },
+        "D-22": {
+          "setup_ns": 281334,
+          "initial_bytes": 1142,
+          "write_ns": 102699336,
+          "logical_bytes": 3408716,
+          "last_bytes": 633830,
+          "state_hash": "01f6a6b0d95e2bce98529b47d6feeed1d626f8b4eff1753dc0ade5de101775ca",
+          "files": 1,
+          "disk_bytes": 325449,
+          "allocated_bytes": 327680
+        },
+        "D-33": {
+          "setup_ns": 260750,
+          "initial_bytes": 1142,
+          "write_ns": 87789916,
+          "logical_bytes": 3406606,
+          "last_bytes": 633321,
+          "state_hash": "5511d2905a34e02a82bfa6a3b9ce9d26ffcc415eb81cce7e2204b83343d6d463",
+          "files": 1,
+          "disk_bytes": 325188,
+          "allocated_bytes": 327680
+        },
+        "E-11": {
+          "setup_ns": 273250,
+          "initial_bytes": 1142,
+          "write_ns": 88215919,
+          "logical_bytes": 3410069,
+          "last_bytes": 634055,
+          "state_hash": "4dd15693003c9ef71985140447c1434409c1f6c6c1b39beeb86414e6ce2d87b0",
+          "files": 1,
+          "disk_bytes": 325563,
+          "allocated_bytes": 327680
+        },
+        "E-22": {
+          "setup_ns": 264375,
+          "initial_bytes": 1143,
+          "write_ns": 88524417,
+          "logical_bytes": 3408736,
+          "last_bytes": 633832,
+          "state_hash": "01f6a6b0d95e2bce98529b47d6feeed1d626f8b4eff1753dc0ade5de101775ca",
+          "files": 1,
+          "disk_bytes": 325450,
+          "allocated_bytes": 327680
+        },
+        "E-33": {
+          "setup_ns": 430625,
+          "initial_bytes": 1143,
+          "write_ns": 89339208,
+          "logical_bytes": 3406626,
+          "last_bytes": 633323,
+          "state_hash": "5511d2905a34e02a82bfa6a3b9ce9d26ffcc415eb81cce7e2204b83343d6d463",
+          "files": 1,
+          "disk_bytes": 325189,
+          "allocated_bytes": 327680
+        },
+        "F-11": {
+          "setup_ns": 278792,
+          "initial_bytes": 1143,
+          "write_ns": 87701790,
+          "logical_bytes": 3413925,
+          "last_bytes": 634792,
+          "state_hash": "4dd15693003c9ef71985140447c1434409c1f6c6c1b39beeb86414e6ce2d87b0",
+          "files": 1,
+          "disk_bytes": 325940,
+          "allocated_bytes": 327680
+        },
+        "F-22": {
+          "setup_ns": 229125,
+          "initial_bytes": 1144,
+          "write_ns": 86862581,
+          "logical_bytes": 3412576,
+          "last_bytes": 634551,
+          "state_hash": "01f6a6b0d95e2bce98529b47d6feeed1d626f8b4eff1753dc0ade5de101775ca",
+          "files": 1,
+          "disk_bytes": 325818,
+          "allocated_bytes": 327680
+        },
+        "F-33": {
+          "setup_ns": 257125,
+          "initial_bytes": 1144,
+          "write_ns": 86891457,
+          "logical_bytes": 3410494,
+          "last_bytes": 634059,
+          "state_hash": "266771956bf1d0b8e2942dd2806e98a7d4adef2c80ef0363b6718e0a0affb6b2",
+          "files": 1,
+          "disk_bytes": 325566,
+          "allocated_bytes": 327680
+        }
+      },
+      "logical_bytes": 60513083,
+      "write_ns": 1603924630,
+      "setup_ns": 5256208,
+      "disk_bytes": 5773794,
+      "initial_bytes": 17028,
+      "peak_rss": 44122112,
+      "seconds": 14.12450037500821
+    },
+    "sqlite": {
+      "sessions": {
+        "A-11": {
+          "setup_ns": 5014625,
+          "initial_bytes": 270451,
+          "write_ns": 47939790,
+          "logical_bytes": 599301,
+          "last_bytes": 59795,
+          "state_hash": "b832086152f266f672c95b7e059c0e71d24db3a29d184b8497af2bc92169f621",
+          "files": 7,
+          "disk_bytes": 725452,
+          "allocated_bytes": 741376
+        },
+        "A-22": {
+          "setup_ns": 2601000,
+          "initial_bytes": 270451,
+          "write_ns": 45092748,
+          "logical_bytes": 598425,
+          "last_bytes": 59728,
+          "state_hash": "9574a4e02d048681193766cd3296dce21ffdf40404f5b33f80e5f6e965477b87",
+          "files": 7,
+          "disk_bytes": 725452,
+          "allocated_bytes": 741376
+        },
+        "A-33": {
+          "setup_ns": 2565584,
+          "initial_bytes": 270451,
+          "write_ns": 47238834,
+          "logical_bytes": 598659,
+          "last_bytes": 59896,
+          "state_hash": "752aec37ada5077229eccaffdac3953b9061760ff83c80761f4740de7ba38247",
+          "files": 7,
+          "disk_bytes": 725452,
+          "allocated_bytes": 741376
+        },
+        "B-11": {
+          "setup_ns": 2808000,
+          "initial_bytes": 270451,
+          "write_ns": 46828540,
+          "logical_bytes": 599200,
+          "last_bytes": 59788,
+          "state_hash": "2084d258accc546ed9d670d72ff4cbdb236e18e9d4354e0e8fef44c598a5b80d",
+          "files": 6,
+          "disk_bytes": 725337,
+          "allocated_bytes": 737280
+        },
+        "B-22": {
+          "setup_ns": 2816917,
+          "initial_bytes": 270451,
+          "write_ns": 46228500,
+          "logical_bytes": 599014,
+          "last_bytes": 59668,
+          "state_hash": "a723f84bcc26a6626b046c4783099cec3d8c4040edf96f0a0e7e8c8bcc516197",
+          "files": 6,
+          "disk_bytes": 725337,
+          "allocated_bytes": 737280
+        },
+        "B-33": {
+          "setup_ns": 3118542,
+          "initial_bytes": 270451,
+          "write_ns": 51671584,
+          "logical_bytes": 599035,
+          "last_bytes": 59692,
+          "state_hash": "20a38b6240e67b95a9f8980d50150a28f98d82c2340152f66a63d076cc62a549",
+          "files": 6,
+          "disk_bytes": 725337,
+          "allocated_bytes": 737280
+        },
+        "C-11": {
+          "setup_ns": 3591834,
+          "initial_bytes": 270451,
+          "write_ns": 51208334,
+          "logical_bytes": 612930,
+          "last_bytes": 60950,
+          "state_hash": "757823accb5e9632b5243e716cdff7f9a8503fbf6d6922cd4f5db0741018c70d",
+          "files": 7,
+          "disk_bytes": 741836,
+          "allocated_bytes": 757760
+        },
+        "C-22": {
+          "setup_ns": 2948125,
+          "initial_bytes": 270451,
+          "write_ns": 47244002,
+          "logical_bytes": 612818,
+          "last_bytes": 61056,
+          "state_hash": "fa430b0af413dd034ca7d8fe1296a6892eb238a04c47a0a461364e5efbddf101",
+          "files": 7,
+          "disk_bytes": 741836,
+          "allocated_bytes": 757760
+        },
+        "C-33": {
+          "setup_ns": 2854875,
+          "initial_bytes": 270451,
+          "write_ns": 46777876,
+          "logical_bytes": 612917,
+          "last_bytes": 61068,
+          "state_hash": "1d683b4dfdc181a9a351b0fd609fc586a62928e18a4b1520e61611f629eceea6",
+          "files": 7,
+          "disk_bytes": 741836,
+          "allocated_bytes": 757760
+        },
+        "D-11": {
+          "setup_ns": 2631916,
+          "initial_bytes": 270451,
+          "write_ns": 48225626,
+          "logical_bytes": 630689,
+          "last_bytes": 63624,
+          "state_hash": "4dd15693003c9ef71985140447c1434409c1f6c6c1b39beeb86414e6ce2d87b0",
+          "files": 7,
+          "disk_bytes": 754124,
+          "allocated_bytes": 770048
+        },
+        "D-22": {
+          "setup_ns": 2579208,
+          "initial_bytes": 270451,
+          "write_ns": 47686166,
+          "logical_bytes": 630344,
+          "last_bytes": 63472,
+          "state_hash": "01f6a6b0d95e2bce98529b47d6feeed1d626f8b4eff1753dc0ade5de101775ca",
+          "files": 7,
+          "disk_bytes": 754124,
+          "allocated_bytes": 770048
+        },
+        "D-33": {
+          "setup_ns": 3079000,
+          "initial_bytes": 270451,
+          "write_ns": 49130497,
+          "logical_bytes": 629589,
+          "last_bytes": 63384,
+          "state_hash": "5511d2905a34e02a82bfa6a3b9ce9d26ffcc415eb81cce7e2204b83343d6d463",
+          "files": 7,
+          "disk_bytes": 754124,
+          "allocated_bytes": 770048
+        },
+        "E-11": {
+          "setup_ns": 2904250,
+          "initial_bytes": 270451,
+          "write_ns": 48858378,
+          "logical_bytes": 630689,
+          "last_bytes": 63624,
+          "state_hash": "4dd15693003c9ef71985140447c1434409c1f6c6c1b39beeb86414e6ce2d87b0",
+          "files": 7,
+          "disk_bytes": 754124,
+          "allocated_bytes": 770048
+        },
+        "E-22": {
+          "setup_ns": 2967500,
+          "initial_bytes": 270451,
+          "write_ns": 48480876,
+          "logical_bytes": 630344,
+          "last_bytes": 63472,
+          "state_hash": "01f6a6b0d95e2bce98529b47d6feeed1d626f8b4eff1753dc0ade5de101775ca",
+          "files": 7,
+          "disk_bytes": 754124,
+          "allocated_bytes": 770048
+        },
+        "E-33": {
+          "setup_ns": 3265834,
+          "initial_bytes": 270451,
+          "write_ns": 49068417,
+          "logical_bytes": 629589,
+          "last_bytes": 63384,
+          "state_hash": "5511d2905a34e02a82bfa6a3b9ce9d26ffcc415eb81cce7e2204b83343d6d463",
+          "files": 7,
+          "disk_bytes": 754124,
+          "allocated_bytes": 770048
+        },
+        "F-11": {
+          "setup_ns": 2886291,
+          "initial_bytes": 270451,
+          "write_ns": 47821419,
+          "logical_bytes": 631473,
+          "last_bytes": 63719,
+          "state_hash": "4dd15693003c9ef71985140447c1434409c1f6c6c1b39beeb86414e6ce2d87b0",
+          "files": 7,
+          "disk_bytes": 758220,
+          "allocated_bytes": 774144
+        },
+        "F-22": {
+          "setup_ns": 2795000,
+          "initial_bytes": 270451,
+          "write_ns": 47698086,
+          "logical_bytes": 631101,
+          "last_bytes": 63543,
+          "state_hash": "01f6a6b0d95e2bce98529b47d6feeed1d626f8b4eff1753dc0ade5de101775ca",
+          "files": 7,
+          "disk_bytes": 754124,
+          "allocated_bytes": 770048
+        },
+        "F-33": {
+          "setup_ns": 2819791,
+          "initial_bytes": 270451,
+          "write_ns": 47682837,
+          "logical_bytes": 630373,
+          "last_bytes": 63462,
+          "state_hash": "266771956bf1d0b8e2942dd2806e98a7d4adef2c80ef0363b6718e0a0affb6b2",
+          "files": 7,
+          "disk_bytes": 754124,
+          "allocated_bytes": 770048
+        }
+      },
+      "logical_bytes": 11106490,
+      "write_ns": 864882510,
+      "setup_ns": 54248292,
+      "disk_bytes": 13369087,
+      "initial_bytes": 4868118,
+      "peak_rss": 47693824,
+      "seconds": 13.24118504091166
+    }
+  },
+  "storage": {
+    "10": {
+      "json": {
+        "setup_ns": 5948750,
+        "initial_bytes": 1143,
+        "write_ns": 92221208,
+        "logical_bytes": 3413925,
+        "last_bytes": 634792,
+        "state_hash": "4dd15693003c9ef71985140447c1434409c1f6c6c1b39beeb86414e6ce2d87b0",
+        "files": 1,
+        "disk_bytes": 325940,
+        "allocated_bytes": 327680,
+        "peak_rss": 33390592,
+        "seconds": 0.11811595899052918,
+        "resume_ns": 11601500,
+        "trials_ns": [
+          11283833,
+          13857875,
+          11601500
+        ],
+        "resume_peak_rss": 33439744,
+        "extra_rss": 3325952
+      },
+      "sqlite": {
+        "setup_ns": 10862125,
+        "initial_bytes": 270451,
+        "write_ns": 46970251,
+        "logical_bytes": 631473,
+        "last_bytes": 63719,
+        "state_hash": "4dd15693003c9ef71985140447c1434409c1f6c6c1b39beeb86414e6ce2d87b0",
+        "files": 7,
+        "disk_bytes": 758220,
+        "allocated_bytes": 774144,
+        "peak_rss": 34734080,
+        "seconds": 0.0717702079564333,
+        "resume_ns": 10121958,
+        "trials_ns": [
+          7263125,
+          10470458,
+          10121958
+        ],
+        "resume_peak_rss": 33669120,
+        "extra_rss": 3555328
+      }
+    },
+    "100": {
+      "json": {
+        "setup_ns": 6130375,
+        "initial_bytes": 1144,
+        "write_ns": 8371466294,
+        "logical_bytes": 326379149,
+        "last_bytes": 6479490,
+        "state_hash": "8ba0543ea4b83e1847e17f9f1d5305d9e6a645dad6cc98dccb57f17d76a2cb40",
+        "files": 1,
+        "disk_bytes": 3248282,
+        "allocated_bytes": 3252224,
+        "peak_rss": 243367936,
+        "seconds": 8.387635749997571,
+        "resume_ns": 71876875,
+        "trials_ns": [
+          61618916,
+          71876875,
+          77689792
+        ],
+        "resume_peak_rss": 53755904,
+        "extra_rss": 23642112
+      },
+      "sqlite": {
+        "setup_ns": 10145708,
+        "initial_bytes": 270451,
+        "write_ns": 1469596038,
+        "logical_bytes": 6315901,
+        "last_bytes": 63735,
+        "state_hash": "8ba0543ea4b83e1847e17f9f1d5305d9e6a645dad6cc98dccb57f17d76a2cb40",
+        "files": 7,
+        "disk_bytes": 5132748,
+        "allocated_bytes": 6098944,
+        "peak_rss": 35504128,
+        "seconds": 1.5654318749438971,
+        "resume_ns": 16440083,
+        "trials_ns": [
+          14872208,
+          35533333,
+          16440083
+        ],
+        "resume_peak_rss": 36388864,
+        "extra_rss": 6275072
+      }
+    },
+    "1000": {
+      "json": {
+        "setup_ns": null,
+        "initial_bytes": 1145,
+        "write_ns": null,
+        "measured_write_ns": 255668175205,
+        "untimed_rounds": 839,
+        "logical_bytes": 32491252261,
+        "last_bytes": 64935916,
+        "state_hash": "0d792a6732c2ca71965374e473d9663c57cdd2f7529003ebfe4bd228927265d3",
+        "files": 1,
+        "disk_bytes": 32476495,
+        "allocated_bytes": 32477184,
+        "peak_rss": 2282307584,
+        "seconds": 165.37146291695535,
+        "resume_ns": 574453875,
+        "trials_ns": [
+          567115625,
+          574453875,
+          578376750
+        ],
+        "resume_peak_rss": 268369920,
+        "extra_rss": 238256128
+      },
+      "sqlite": {
+        "setup_ns": 10815792,
+        "initial_bytes": 270451,
+        "write_ns": 121955100854,
+        "logical_bytes": 63172841,
+        "last_bytes": 63751,
+        "state_hash": "0d792a6732c2ca71965374e473d9663c57cdd2f7529003ebfe4bd228927265d3",
+        "files": 7,
+        "disk_bytes": 49156556,
+        "allocated_bytes": 50073600,
+        "peak_rss": 429064192,
+        "seconds": 122.79755370900966,
+        "resume_ns": 90568375,
+        "trials_ns": [
+          90568375,
+          92214625,
+          90431125
+        ],
+        "resume_peak_rss": 68288512,
+        "extra_rss": 38174720
+      }
+    }
+  },
+  "stored_history_exact": true,
+  "search": {
+    "1000": {
+      "json": {
+        "n": 1000,
+        "backend": "json",
+        "load_ms": 1.011916,
+        "queries": 100,
+        "repeats": 3,
+        "methods": {
+          "recent": {
+            "median_ms": 0.0005,
+            "p95_ms": 0.000541,
+            "samples": 300,
+            "first_query_ms": 0.002792,
+            "exact_match": true
+          },
+          "similar": {
+            "median_ms": 0.507854,
+            "p95_ms": 0.544792,
+            "samples": 300,
+            "first_query_ms": 0.549583,
+            "exact_match": true
+          },
+          "counterexample": {
+            "median_ms": 0.5750415,
+            "p95_ms": 0.615667,
+            "samples": 300,
+            "first_query_ms": 0.553458,
+            "exact_match": true
+          }
+        },
+        "exact_match": true,
+        "peak_rss": 32866304,
+        "seconds": 0.3317798338830471,
+        "extra_rss": 2752512
+      },
+      "sqlite": {
+        "n": 1000,
+        "backend": "sqlite",
+        "load_ms": 0.138291,
+        "queries": 100,
+        "repeats": 3,
+        "methods": {
+          "recent": {
+            "median_ms": 0.043708,
+            "p95_ms": 0.045458,
+            "samples": 300,
+            "first_query_ms": 0.213417,
+            "exact_match": true
+          },
+          "similar": {
+            "median_ms": 0.2796455,
+            "p95_ms": 0.302,
+            "samples": 300,
+            "first_query_ms": 0.320917,
+            "exact_match": true
+          },
+          "counterexample": {
+            "median_ms": 0.355021,
+            "p95_ms": 0.370042,
+            "samples": 300,
+            "first_query_ms": 0.31225,
+            "exact_match": true
+          }
+        },
+        "exact_match": true,
+        "peak_rss": 32997376,
+        "seconds": 0.20529120787978172,
+        "extra_rss": 2883584
+      }
+    },
+    "10000": {
+      "json": {
+        "n": 10000,
+        "backend": "json",
+        "load_ms": 11.44925,
+        "queries": 100,
+        "repeats": 3,
+        "methods": {
+          "recent": {
+            "median_ms": 0.0005,
+            "p95_ms": 0.000542,
+            "samples": 300,
+            "first_query_ms": 0.004209,
+            "exact_match": true
+          },
+          "similar": {
+            "median_ms": 5.3043545,
+            "p95_ms": 5.608792,
+            "samples": 300,
+            "first_query_ms": 6.262666,
+            "exact_match": true
+          },
+          "counterexample": {
+            "median_ms": 5.824375,
+            "p95_ms": 6.0375,
+            "samples": 300,
+            "first_query_ms": 5.872625,
+            "exact_match": true
+          }
+        },
+        "exact_match": true,
+        "peak_rss": 48922624,
+        "seconds": 3.3608745001256466,
+        "extra_rss": 18808832
+      },
+      "sqlite": {
+        "n": 10000,
+        "backend": "sqlite",
+        "load_ms": 0.121208,
+        "queries": 100,
+        "repeats": 3,
+        "methods": {
+          "recent": {
+            "median_ms": 0.044583,
+            "p95_ms": 0.04675,
+            "samples": 300,
+            "first_query_ms": 0.224666,
+            "exact_match": true
+          },
+          "similar": {
+            "median_ms": 2.300125,
+            "p95_ms": 2.430625,
+            "samples": 300,
+            "first_query_ms": 2.447208,
+            "exact_match": true
+          },
+          "counterexample": {
+            "median_ms": 3.011104,
+            "p95_ms": 3.126208,
+            "samples": 300,
+            "first_query_ms": 2.596583,
+            "exact_match": true
+          }
+        },
+        "exact_match": true,
+        "peak_rss": 34242560,
+        "seconds": 1.5902462920639664,
+        "extra_rss": 4128768
+      }
+    },
+    "100000": {
+      "json": {
+        "n": 100000,
+        "backend": "json",
+        "load_ms": 128.389833,
+        "queries": 100,
+        "repeats": 3,
+        "methods": {
+          "recent": {
+            "median_ms": 0.0005,
+            "p95_ms": 0.00075,
+            "samples": 300,
+            "first_query_ms": 0.005666,
+            "exact_match": true
+          },
+          "similar": {
+            "median_ms": 56.3408335,
+            "p95_ms": 59.836583,
+            "samples": 300,
+            "first_query_ms": 133.368291,
+            "exact_match": true
+          },
+          "counterexample": {
+            "median_ms": 62.5000835,
+            "p95_ms": 67.095083,
+            "samples": 300,
+            "first_query_ms": 71.540625,
+            "exact_match": true
+          }
+        },
+        "exact_match": true,
+        "peak_rss": 206323712,
+        "seconds": 36.16858749999665,
+        "extra_rss": 176209920
+      },
+      "sqlite": {
+        "n": 100000,
+        "backend": "sqlite",
+        "load_ms": 0.30075,
+        "queries": 100,
+        "repeats": 3,
+        "methods": {
+          "recent": {
+            "median_ms": 0.0440625,
+            "p95_ms": 0.047958,
+            "samples": 300,
+            "first_query_ms": 0.8385,
+            "exact_match": true
+          },
+          "similar": {
+            "median_ms": 24.849313,
+            "p95_ms": 26.681667,
+            "samples": 300,
+            "first_query_ms": 72.266875,
+            "exact_match": true
+          },
+          "counterexample": {
+            "median_ms": 32.0903335,
+            "p95_ms": 32.827708,
+            "samples": 300,
+            "first_query_ms": 26.953667,
+            "exact_match": true
+          }
+        },
+        "exact_match": true,
+        "peak_rss": 35389440,
+        "seconds": 17.03517987485975,
+        "plans": [
+          {
+            "sql": "SELECT identity FROM sessions WHERE id='synthetic/F-11' AND arm='F' AND seed=11\n           AND 100001 <= next_step AND 100001 <= step_limit",
+            "plan": [
+              [
+                3,
+                0,
+                39,
+                "SEARCH sessions USING INDEX sqlite_autoindex_sessions_1 (id=?)"
+              ]
+            ]
+          },
+          {
+            "sql": "SELECT step,decision,candidate IS NOT NULL AS valid,agents,primary_failure,\n                   unseen,seen_exhausted,lost_agents,empty,collided\n            FROM steps WHERE session_id='synthetic/F-11' AND step<100001\n          AND decision IN ('accept','error','lower_score','tie','fewer_escapes','terrain_drop') AND agents=150\n            ORDER BY step DESC LIMIT 3",
+            "plan": [
+              [
+                5,
+                0,
+                50,
+                "SEARCH steps USING INDEX sqlite_autoindex_steps_1 (session_id=? AND step<?)"
+              ]
+            ]
+          },
+          {
+            "sql": "SELECT json_extract(payload,'$.response.choice') FROM step_details\n                   WHERE session_id='synthetic/F-11' AND step=99998",
+            "plan": [
+              [
+                3,
+                0,
+                39,
+                "SEARCH step_details USING INDEX sqlite_autoindex_step_details_1 (session_id=? AND step=?)"
+              ]
+            ]
+          },
+          {
+            "sql": "SELECT json_extract(payload,'$.response.choice') FROM step_details\n                   WHERE session_id='synthetic/F-11' AND step=99999",
+            "plan": [
+              [
+                3,
+                0,
+                39,
+                "SEARCH step_details USING INDEX sqlite_autoindex_step_details_1 (session_id=? AND step=?)"
+              ]
+            ]
+          },
+          {
+            "sql": "SELECT json_extract(payload,'$.response.choice') FROM step_details\n                   WHERE session_id='synthetic/F-11' AND step=100000",
+            "plan": [
+              [
+                3,
+                0,
+                39,
+                "SEARCH step_details USING INDEX sqlite_autoindex_step_details_1 (session_id=? AND step=?)"
+              ]
+            ]
+          },
+          {
+            "sql": "SELECT 1 FROM steps WHERE session_id='synthetic/F-11' AND step<100001\n          AND decision IN ('accept','error','lower_score','tie','fewer_escapes','terrain_drop') AND agents!=150 LIMIT 1",
+            "plan": [
+              [
+                4,
+                0,
+                50,
+                "SEARCH steps USING INDEX sqlite_autoindex_steps_1 (session_id=? AND step<?)"
+              ]
+            ]
+          },
+          {
+            "sql": "SELECT step,decision,candidate IS NOT NULL AS valid,agents,primary_failure,\n                   unseen,seen_exhausted,lost_agents,empty,collided\n            FROM steps WHERE session_id='synthetic/F-11' AND step<100001\n          AND decision IN ('accept','error','lower_score','tie','fewer_escapes','terrain_drop') AND agents=150\n            ORDER BY abs(unseen - 17) + abs(seen_exhausted - 20) + abs(lost_agents - 36) + abs(empty - 0) + abs(collided - 30), step DESC LIMIT 3",
+            "plan": [
+              [
+                5,
+                0,
+                50,
+                "SEARCH steps USING INDEX sqlite_autoindex_steps_1 (session_id=? AND step<?)"
+              ],
+              [
+                81,
+                0,
+                0,
+                "USE TEMP B-TREE FOR ORDER BY"
+              ]
+            ]
+          },
+          {
+            "sql": "SELECT json_extract(payload,'$.response.choice') FROM step_details\n                   WHERE session_id='synthetic/F-11' AND step=99933",
+            "plan": [
+              [
+                3,
+                0,
+                39,
+                "SEARCH step_details USING INDEX sqlite_autoindex_step_details_1 (session_id=? AND step=?)"
+              ]
+            ]
+          },
+          {
+            "sql": "SELECT json_extract(payload,'$.response.choice') FROM step_details\n                   WHERE session_id='synthetic/F-11' AND step=99961",
+            "plan": [
+              [
+                3,
+                0,
+                39,
+                "SEARCH step_details USING INDEX sqlite_autoindex_step_details_1 (session_id=? AND step=?)"
+              ]
+            ]
+          },
+          {
+            "sql": "SELECT json_extract(payload,'$.response.choice') FROM step_details\n                   WHERE session_id='synthetic/F-11' AND step=99991",
+            "plan": [
+              [
+                3,
+                0,
+                39,
+                "SEARCH step_details USING INDEX sqlite_autoindex_step_details_1 (session_id=? AND step=?)"
+              ]
+            ]
+          },
+          {
+            "sql": "SELECT step,decision,candidate IS NOT NULL AS valid,agents,primary_failure,\n                   unseen,seen_exhausted,lost_agents,empty,collided\n            FROM steps WHERE session_id='synthetic/F-11' AND step<100001\n          AND decision IN ('accept','error','lower_score','tie','fewer_escapes','terrain_drop') AND agents=150\n            ORDER BY CASE WHEN primary_failure='lost_agents' AND candidate IS NOT NULL\n        AND decision NOT IN ('accept','error') THEN -1 ELSE abs(unseen - 17) + abs(seen_exhausted - 20) + abs(lost_agents - 36) + abs(empty - 0) + abs(collided - 30) END, step DESC LIMIT 3",
+            "plan": [
+              [
+                5,
+                0,
+                50,
+                "SEARCH steps USING INDEX sqlite_autoindex_steps_1 (session_id=? AND step<?)"
+              ],
+              [
+                94,
+                0,
+                0,
+                "USE TEMP B-TREE FOR ORDER BY"
+              ]
+            ]
+          },
+          {
+            "sql": "SELECT json_extract(payload,'$.response.choice') FROM step_details\n                   WHERE session_id='synthetic/F-11' AND step=99993",
+            "plan": [
+              [
+                3,
+                0,
+                39,
+                "SEARCH step_details USING INDEX sqlite_autoindex_step_details_1 (session_id=? AND step=?)"
+              ]
+            ]
+          },
+          {
+            "sql": "SELECT json_extract(payload,'$.response.choice') FROM step_details\n                   WHERE session_id='synthetic/F-11' AND step=99994",
+            "plan": [
+              [
+                3,
+                0,
+                39,
+                "SEARCH step_details USING INDEX sqlite_autoindex_step_details_1 (session_id=? AND step=?)"
+              ]
+            ]
+          },
+          {
+            "sql": "SELECT json_extract(payload,'$.response.choice') FROM step_details\n                   WHERE session_id='synthetic/F-11' AND step=99995",
+            "plan": [
+              [
+                3,
+                0,
+                39,
+                "SEARCH step_details USING INDEX sqlite_autoindex_step_details_1 (session_id=? AND step=?)"
+              ]
+            ]
+          }
+        ],
+        "extra_rss": 5275648
+      }
+    }
+  },
+  "recovery": {
+    "resume_ns": 1352945959,
+    "trials_ns": [
+      1352945959,
+      1361832458,
+      1341635667
+    ],
+    "resume_peak_rss": 461979648,
+    "extra_rss": 431865856
+  },
+  "goals": {
+    "all_queries_exact": true,
+    "write_time_decreased": true,
+    "resume_peak_decreased": true,
+    "resume_2s": true,
+    "extra_rss_256_mib": false,
+    "recent_p95_50ms": true,
+    "similar_p95_500ms": true,
+    "counterexample_p95_500ms": true
+  }
+}

@@ -92,18 +92,21 @@ METHODS = ("recent", "similar", "counterexample")
 
 def adaptive_method(history):
     """Rebuild the selector from this session's completed decisions only."""
-    step = len(history) + 1
+    counts = Counter(h["method"] for h in history)
+    rewards = Counter()
+    for h in history:
+        rewards[h["method"]] += h["reward_total"]
+    return choose_method(len(history) + 1, counts, rewards)
+
+
+def choose_method(step, counts, rewards):
     if step == 1:
         return "none"
     if step <= 4:
         return METHODS[step - 2]
-    counts = Counter(h["method"] for h in history)
     if step % 2:
         return min(METHODS, key=counts.__getitem__)
     # Identical gate sizes make mean total gain and mean per-game gain rank equally.
-    rewards = Counter()
-    for h in history:
-        rewards[h["method"]] += h["reward_total"]
     return max(METHODS, key=lambda m: rewards[m] / counts[m])
 
 
@@ -145,7 +148,116 @@ def recall_examples(history, diagnosis, limit, method):
     ]
 
 
-class Session:
+class ProposalLoop:
+    """Shared SI proposal, selection and gate rules, independent of storage."""
+
+    @property
+    def active(self):
+        return tuple(self.history[-1]["active"]) if self.history else DEFAULT
+
+    def state(self):
+        step = len(self.history) + 1
+        seen = {DEFAULT}
+        seen.update(tuple(h["candidate"]) for h in self.history if h["candidate"] is not None)
+        return dict(
+            step=step,
+            active=self.active,
+            version=sum(h["decision"] == "accept" for h in self.history),
+            seen=sorted(seen),
+            rng_seed=derive_seed(self.identity["seed"], "si", step),
+        )
+
+    def can_prepare(self):
+        return (
+            len(self.history) < LIMIT
+            and not (
+                len(self.history) >= 3 and all(h["decision"] == "error" for h in self.history[-3:])
+            )
+            and bool(options(self.active, set(self.state()["seen"])))
+        )
+
+    def retrieve(self, step, diagnosis, limit, retrieval):
+        method = adaptive_method(self.history) if retrieval == "adaptive" else retrieval
+        return method, recall_examples(self.history, diagnosis, limit, method)
+
+    def make_request(self):
+        state = self.state()
+        menu = options(self.active, set(state["seen"]))
+        recall = self.identity["settings"].get("recall", 0)
+        if type(recall) is not int or not 0 <= recall <= 3:
+            raise ValueError("At most three completed experiences")
+        stats, games = self.measure(self.active, si_maps.training(self.identity["seed"]))
+        diagnosis = diagnose(stats)
+        retrieval = self.identity["settings"].get("retrieval", "recent")
+        method, examples = self.retrieve(state["step"], diagnosis, recall, retrieval)
+        request = dict(
+            parameters=dict(zip(NAMES, self.active, strict=True)),
+            summary=stats,
+            diagnosis=diagnosis,
+            examples=examples,
+            menu=menu,
+        )
+        if "instruction" in self.identity["settings"]:
+            request["instruction"] = self.identity["settings"]["instruction"]
+        prompt = canonical_json(request)
+        event = dict(
+            step=state["step"],
+            parent=self.active,
+            version_before=state["version"],
+            diagnosis=diagnosis,
+            summary=stats,
+            recall=[h["step"] for h in examples],
+            **({"method": method} if retrieval == "adaptive" else {}),
+            prompt=prompt,
+            games={"train": games},
+        )
+        return event, menu, state["rng_seed"]
+
+    @staticmethod
+    def answer(event, menu, response):
+        usage = {}
+        if isinstance(response, tuple):
+            response, usage = response
+        valid = (
+            isinstance(response, dict)
+            and set(response) == {"choice"}
+            and isinstance(response["choice"], str)
+        )
+        candidate = menu.get(response["choice"]) if valid else None
+        return dict(
+            event, response=response, candidate=candidate, **({"usage": usage} if usage else {})
+        )
+
+    def decide(self):
+        if self.pending is None:
+            raise ValueError("No saved proposal")
+        event = dict(self.pending, games=dict(self.pending["games"]))
+        before, after, delta = {}, {}, {}
+        candidate = event["candidate"]
+        decision = "error"
+        if candidate is not None:
+            before, event["games"]["parent"] = self.measure(self.active, si_maps.GATE)
+            after, event["games"]["candidate"] = self.measure(tuple(candidate), si_maps.GATE)
+            decision, delta = gate(before, after)
+        active = candidate if decision == "accept" else self.active
+        if "method" in event:
+            event["reward_total"] = (
+                sum(d["score"] for d in delta.values())
+                if decision == "accept" and event["method"] != "none"
+                else 0
+            )
+        return dict(
+            event,
+            before=before,
+            after=after,
+            delta=delta,
+            decision=decision,
+            active=active,
+            version=event["version_before"] + int(decision == "accept"),
+        )
+
+
+class Session(ProposalLoop):
     """One isolated arm/seed. Only checkpoint.json is authoritative; exports are rebuilt."""
 
     def __init__(self, out, identity, *, resume=False, evaluator=None):
@@ -170,22 +282,6 @@ class Session:
             out.mkdir(parents=True, exist_ok=False)
             self.save()
 
-    @property
-    def active(self):
-        return tuple(self.history[-1]["active"]) if self.history else DEFAULT
-
-    def state(self):
-        step = len(self.history) + 1
-        seen = {DEFAULT}
-        seen.update(tuple(h["candidate"]) for h in self.history if h["candidate"] is not None)
-        return dict(
-            step=step,
-            active=self.active,
-            version=sum(h["decision"] == "accept" for h in self.history),
-            seen=sorted(seen),
-            rng_seed=derive_seed(self.identity["seed"], "si", step),
-        )
-
     def save(self):
         data = dict(
             identity=self.identity, history=self.history, pending=self.pending, state=self.state()
@@ -196,122 +292,50 @@ class Session:
         )
 
     def prepare(self, respond):
-        """Persist a received response before running any promotion matches."""
         if self.pending is not None:
             return True
-        state = self.state()
-        menu = options(self.active, set(state["seen"]))
-        if (
-            state["step"] > LIMIT
-            or not menu
-            or len(self.history) >= 3
-            and all(h["decision"] == "error" for h in self.history[-3:])
-        ):
+        if not self.can_prepare():
             return False
-        recall = self.identity["settings"].get("recall", 0)
-        if type(recall) is not int or not 0 <= recall <= 3:
-            raise ValueError("At most three completed experiences")
-        stats, games = self.measure(self.active, si_maps.training(self.identity["seed"]))
-        diagnosis = diagnose(stats)
-        retrieval = self.identity["settings"].get("retrieval", "recent")
-        method = adaptive_method(self.history) if retrieval == "adaptive" else retrieval
-        examples = recall_examples(self.history, diagnosis, recall, method)
-        request = dict(
-            parameters=dict(zip(NAMES, self.active, strict=True)),
-            summary=stats,
-            diagnosis=diagnosis,
-            examples=examples,
-            menu=menu,
-        )
-        if "instruction" in self.identity["settings"]:
-            request["instruction"] = self.identity["settings"]["instruction"]
-        prompt = canonical_json(request)
-        response = respond(state["step"], prompt, tuple(menu), state["rng_seed"])
-        usage = {}
-        if isinstance(response, tuple):
-            response, usage = response
-        valid = (
-            isinstance(response, dict)
-            and set(response) == {"choice"}
-            and isinstance(response["choice"], str)
-        )
-        candidate = menu.get(response["choice"]) if valid else None
-        self.pending = dict(
-            step=state["step"],
-            parent=self.active,
-            version_before=state["version"],
-            diagnosis=diagnosis,
-            summary=stats,
-            recall=[h["step"] for h in examples],
-            **({"method": method} if retrieval == "adaptive" else {}),
-            prompt=prompt,
-            response=response,
-            **({"usage": usage} if usage else {}),
-            candidate=candidate,
-            games={"train": games},
-        )
+        event, menu, rng = self.make_request()
+        response = respond(event["step"], event["prompt"], tuple(menu), rng)
+        self.pending = self.answer(event, menu, response)
         self.save()
         return True
 
     def finish(self):
-        if self.pending is None:
-            raise ValueError("No saved proposal")
-        event = self.pending
-        before, after, delta = {}, {}, {}
-        candidate = event["candidate"]
-        decision = "error"
-        if candidate is not None:
-            before, event["games"]["parent"] = self.measure(self.active, si_maps.GATE)
-            after, event["games"]["candidate"] = self.measure(tuple(candidate), si_maps.GATE)
-            decision, delta = gate(before, after)
-        active = candidate if decision == "accept" else self.active
-        if "method" in event:
-            event["reward_total"] = (
-                sum(d["score"] for d in delta.values())
-                if decision == "accept" and event["method"] != "none"
-                else 0
-            )
-        self.history.append(
-            dict(
-                event,
-                before=before,
-                after=after,
-                delta=delta,
-                decision=decision,
-                active=active,
-                version=event["version_before"] + int(decision == "accept"),
-            )
-        )
+        self.history.append(self.decide())
         self.pending = None
         self.save()
 
     def export(self):
-        events = []
-        games = []
-        with (self.out / "summary.csv").open("w") as f:
-            writer = csv.writer(f, lineterminator="\n")
+        export_history(self.out, self.history)
+
+
+def export_history(out, history):
+    events = []
+    games = []
+    with (out / "summary.csv").open("w") as f:
+        writer = csv.writer(f, lineterminator="\n")
+        writer.writerow(["step", "version", "primary", "decision", "score_delta", "escape_delta"])
+        for h in history:
+            events.append(canonical_json({k: v for k, v in h.items() if k != "games"}))
+            for role in ("train", "parent", "candidate"):
+                for row in h["games"].get(role, []):
+                    games.append(canonical_json(dict(step=h["step"], role=role, **row)))
             writer.writerow(
-                ["step", "version", "primary", "decision", "score_delta", "escape_delta"]
+                [
+                    h["step"],
+                    h["version"],
+                    h["diagnosis"]["primary"],
+                    h["decision"],
+                    *(
+                        sum(d[k] for d in h["delta"].values()) if h["delta"] else ""
+                        for k in ("score", "escaped")
+                    ),
+                ]
             )
-            for h in self.history:
-                events.append(canonical_json({k: v for k, v in h.items() if k != "games"}))
-                for role in ("train", "parent", "candidate"):
-                    for row in h["games"].get(role, []):
-                        games.append(canonical_json(dict(step=h["step"], role=role, **row)))
-                writer.writerow(
-                    [
-                        h["step"],
-                        h["version"],
-                        h["diagnosis"]["primary"],
-                        h["decision"],
-                        *(
-                            sum(d[k] for d in h["delta"].values()) if h["delta"] else ""
-                            for k in ("score", "escaped")
-                        ),
-                    ]
-                )
-        for name, rows in (("history", events), ("games", games)):
-            atomic_write(self.out / f"{name}.jsonl", "".join(r + "\n" for r in rows))
+    for name, rows in (("history", events), ("games", games)):
+        atomic_write(out / f"{name}.jsonl", "".join(r + "\n" for r in rows))
 
 
 def main():

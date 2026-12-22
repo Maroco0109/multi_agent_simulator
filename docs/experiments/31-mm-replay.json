@@ -1,0 +1,257 @@
+{
+  "sessions": 18,
+  "steps": 180,
+  "games": 19800,
+  "recalls": 216,
+  "requests": 180,
+  "recorded_responses": 180,
+  "historical_queries": 180,
+  "model_calls": 0,
+  "new_games": 0,
+  "methods": {
+    "none": 93,
+    "recent": 42,
+    "similar": 38,
+    "counterexample": 7
+  },
+  "exact_match": true,
+  "sources_unchanged": true,
+  "foreign_keys": "ok",
+  "integrity": "ok",
+  "outcomes": [
+    {
+      "session": "A-11",
+      "steps": 10,
+      "version": 3,
+      "genes": [
+        35,
+        3,
+        20,
+        0,
+        0
+      ],
+      "history_sha256": "f8c5ebac89acaf4db16a71cb3fc815fe2e1352d386f2f1d8237212eb9760e596"
+    },
+    {
+      "session": "A-22",
+      "steps": 10,
+      "version": 3,
+      "genes": [
+        35,
+        3,
+        30,
+        0,
+        0
+      ],
+      "history_sha256": "bb26ed54c799c9b1f500f2fc0ecc2920c2c470ca2161222a5e818747872ef602"
+    },
+    {
+      "session": "A-33",
+      "steps": 10,
+      "version": 3,
+      "genes": [
+        35,
+        3,
+        30,
+        0,
+        0
+      ],
+      "history_sha256": "e32643bff658d8022c4a4d457e0616e3dc28bf3a0d61cd1d6e300a293d89f427"
+    },
+    {
+      "session": "B-11",
+      "steps": 10,
+      "version": 2,
+      "genes": [
+        30,
+        3,
+        30,
+        0,
+        0
+      ],
+      "history_sha256": "c9c89f009e93fe041571dd7ff7a519820fdcfb7aed4db96ac47eca65f46f5c19"
+    },
+    {
+      "session": "B-22",
+      "steps": 10,
+      "version": 2,
+      "genes": [
+        30,
+        3,
+        30,
+        0,
+        0
+      ],
+      "history_sha256": "2d97efbf776a9c7929f1eba485fb76cd49dd10e51db46151ae470fb8fd5c9185"
+    },
+    {
+      "session": "B-33",
+      "steps": 10,
+      "version": 2,
+      "genes": [
+        30,
+        3,
+        30,
+        0,
+        0
+      ],
+      "history_sha256": "7fd58e126ec6ec360fc5483c6b40de6f2fdf18508a70d3a899b3cd9fefb670ad"
+    },
+    {
+      "session": "C-11",
+      "steps": 10,
+      "version": 3,
+      "genes": [
+        35,
+        3,
+        30,
+        0,
+        0
+      ],
+      "history_sha256": "4fb4eb205ad5632de94a0b5b468b40c240e5e9e5e84eaca5c4eba702301ed0eb"
+    },
+    {
+      "session": "C-22",
+      "steps": 10,
+      "version": 3,
+      "genes": [
+        35,
+        3,
+        30,
+        0,
+        0
+      ],
+      "history_sha256": "f441aa6af7d81cc5ddda3435209923b9fdc951377ed4f560fd657725811beb73"
+    },
+    {
+      "session": "C-33",
+      "steps": 10,
+      "version": 3,
+      "genes": [
+        35,
+        3,
+        30,
+        0,
+        0
+      ],
+      "history_sha256": "bce3fce16d41d7ef88412aeea52e3ec7d661b49b53057c26bba4100632cfeeac"
+    },
+    {
+      "session": "D-11",
+      "steps": 10,
+      "version": 3,
+      "genes": [
+        35,
+        3,
+        30,
+        0,
+        0
+      ],
+      "history_sha256": "8fe29f94cba5bb7e3d5800094d0c3f15b774658b9391b48237f4bbf878b1a624"
+    },
+    {
+      "session": "D-22",
+      "steps": 10,
+      "version": 3,
+      "genes": [
+        35,
+        3,
+        30,
+        0,
+        0
+      ],
+      "history_sha256": "e1bb64f25ae938accbde257314ce89cab4864155cfd800001cf2bc813f5e1c8b"
+    },
+    {
+      "session": "D-33",
+      "steps": 10,
+      "version": 3,
+      "genes": [
+        35,
+        3,
+        30,
+        0,
+        0
+      ],
+      "history_sha256": "bd25bda723bceb25a8dd3b54757f9a50e01a5447125c2ec2fad3e44cb9f82fbb"
+    },
+    {
+      "session": "E-11",
+      "steps": 10,
+      "version": 3,
+      "genes": [
+        35,
+        3,
+        30,
+        0,
+        0
+      ],
+      "history_sha256": "ce12befa54977ded8ec2694f3571f5b095fc232b9aff2424d4ccb641d40be6fc"
+    },
+    {
+      "session": "E-22",
+      "steps": 10,
+      "version": 3,
+      "genes": [
+        35,
+        3,
+        30,
+        0,
+        0
+      ],
+      "history_sha256": "4f7b5b1b43f403e9741f31897e3faf532f3f712983b613faa460fabb76822478"
+    },
+    {
+      "session": "E-33",
+      "steps": 10,
+      "version": 3,
+      "genes": [
+        35,
+        3,
+        30,
+        0,
+        0
+      ],
+      "history_sha256": "0886c3b9664481fd3aca62b9b82ed20dafef1adee9379625c0d4a58ea20eb7c6"
+    },
+    {
+      "session": "F-11",
+      "steps": 10,
+      "version": 3,
+      "genes": [
+        35,
+        3,
+        30,
+        0,
+        0
+      ],
+      "history_sha256": "4742149950374a7e1598018fd656cc1a7407c494ab758710fa9b3315d951109d"
+    },
+    {
+      "session": "F-22",
+      "steps": 10,
+      "version": 3,
+      "genes": [
+        35,
+        3,
+        30,
+        0,
+        0
+      ],
+      "history_sha256": "1f345c181d23294937428fad954641b38eee1625ab9b51c39dd284af17da5ad4"
+    },
+    {
+      "session": "F-33",
+      "steps": 10,
+      "version": 3,
+      "genes": [
+        35,
+        3,
+        30,
+        0,
+        0
+      ],
+      "history_sha256": "21a8aa2fca0c295aec837438a70f950e69c34a715ad459b889b50ac5ba1aa33a"
+    }
+  ]
+}
