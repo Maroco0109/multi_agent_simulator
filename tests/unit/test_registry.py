@@ -86,6 +86,6 @@ def test_quarantine_and_unknown_schema(db, tmp_path):
     with pytest.raises(ValueError, match="Unsupported"):
         reg.activate(db, tmp_path, "model", 1, "try")
     assert reg.active(db, "model") is None
-    db.execute("PRAGMA user_version=2")
+    db.execute("PRAGMA user_version=3")
     with pytest.raises(ValueError, match="schema"), reg.connect(tmp_path, create=True):
         pass

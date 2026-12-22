@@ -49,14 +49,15 @@ def strategy(name, version, genes, metadata):
     )
 
 
-def strategies():
+FROZEN = Path("docs/experiments/25-frozen.json")
+
+
+def verified_sessions():
     from si_final import SOURCES, equal, freeze
 
     frozen, _ = freeze(Path("runs"))
-    source = Path("docs/experiments/25-frozen.json")
-    equal(frozen, json.loads(source.read_text()))
-    common = dict(source=str(source), panel=frozen["panel"], code_revision=None, status="verified")
-    yield strategy("FM", 0, DEFAULT, dict(common, seed=None, evaluation_set="SI final"))
+    equal(frozen, json.loads(FROZEN.read_text()))
+    sessions = []
     for row in frozen["strategies"][1:]:
         arm, seed = row["arm"], row["train_seed"]
         stage = next(stage for stage, arms in SOURCES if arm in arms)
@@ -64,6 +65,18 @@ def strategies():
         path = Path(f"runs/si-{stage}/{name}/checkpoint.json")
         data = json.loads(path.read_text())["data"]
         equal(reg.sha(canonical_json(data).encode()), row["checkpoint"])
+        sessions.append((path, data, row))
+    return frozen, sessions
+
+
+def strategies():
+    from si_final import equal
+
+    frozen, sessions = verified_sessions()
+    common = dict(source=str(FROZEN), panel=frozen["panel"], code_revision=None, status="verified")
+    yield strategy("FM", 0, DEFAULT, dict(common, seed=None, evaluation_set="SI final"))
+    for path, data, row in sessions:
+        name, seed = path.parent.name, row["train_seed"]
         identity = data["identity"]
         meta = dict(
             common,

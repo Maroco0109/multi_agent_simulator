@@ -61,7 +61,7 @@ def connect(root: Path, *, create: bool = False) -> Iterator[sqlite3.Connection]
         version = db.execute("PRAGMA user_version").fetchone()[0]
         if create and version == 0 and not db.execute("SELECT 1 FROM sqlite_master").fetchone():
             db.executescript(SCHEMA)
-        elif version != 1:
+        elif version not in (1, 2):
             raise ValueError(f"Unsupported registry schema {version}")
         yield db
 
