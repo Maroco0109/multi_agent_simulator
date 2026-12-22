@@ -89,3 +89,38 @@ def test_quarantine_and_unknown_schema(db, tmp_path):
     db.execute("PRAGMA user_version=4")
     with pytest.raises(ValueError, match="schema"), reg.connect(tmp_path, create=True):
         pass
+
+
+@pytest.mark.parametrize("create", [False, True])
+def test_database_symlink_rejected(tmp_path, create):
+    original = tmp_path / "original"
+    with reg.connect(original, create=True) as db:
+        add(db, original)
+    root = tmp_path / "linked"
+    root.mkdir()
+    (root / "registry.sqlite3").symlink_to(original / "registry.sqlite3")
+    before = (original / "registry.sqlite3").read_bytes()
+    with pytest.raises(ValueError, match="symlink"), reg.connect(root, create=create):
+        pass
+    assert (original / "registry.sqlite3").read_bytes() == before
+
+
+@pytest.mark.parametrize("operation", ["store", "resolve", "audit", "activate"])
+def test_artifact_directory_symlink_rejected(db, tmp_path, operation):
+    add(db, tmp_path)
+    reg.activate(db, tmp_path, "model", 1, "initial")
+    directory = tmp_path / "artifacts"
+    external = tmp_path / "external"
+    directory.rename(external)
+    directory.symlink_to(external, target_is_directory=True)
+    with pytest.raises(ValueError, match="symlink"):
+        if operation == "store":
+            reg.store(tmp_path, b"two", reg.sha(b"two"))
+        elif operation == "resolve":
+            reg.resolve(db, tmp_path, "model", 1)
+        elif operation == "audit":
+            reg.audit(db, tmp_path)
+        else:
+            reg.activate(db, tmp_path, "model", 1, "retry")
+    assert list(external.iterdir()) == [external / reg.sha(b"one")]
+    assert reg.active(db, "model") == 1

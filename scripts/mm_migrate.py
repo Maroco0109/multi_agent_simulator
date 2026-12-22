@@ -37,6 +37,19 @@ def backup_registry(db, root, stage):
                 raise ValueError("Registry backup failed integrity check")
 
 
+def search_fields(event, default_method):
+    """Columns used for ranking and adaptive search, in steps schema order."""
+    diagnosis = event["diagnosis"]
+    return (
+        diagnosis["agents"],
+        *(diagnosis["counts"][key] for key in FAILURES),
+        diagnosis["primary"] or "",
+        event.get("method", default_method),
+        event["decision"],
+        event.get("reward_total", 0),
+    )
+
+
 def project(run_id, data, digest, *, model=None):
     identity, state = data["identity"], data["state"]
     arm, seed = identity["arm"], identity["seed"]
@@ -64,9 +77,8 @@ def project(run_id, data, digest, *, model=None):
     uses, rewards = Counter(), Counter()
     for event in data["history"]:
         step = event["step"]
-        diagnosis = event["diagnosis"]
-        method = event.get("method", settings.get("retrieval", "none"))
-        reward = event.get("reward_total", 0)
+        search = search_fields(event, settings.get("retrieval", "none"))
+        method, _, reward = search[-3:]
         if method != "none":
             uses[method] += 1
             rewards[method] += reward
@@ -81,12 +93,7 @@ def project(run_id, data, digest, *, model=None):
                 canonical_json(event["parent"]),
                 canonical_json(event["candidate"]) if event["candidate"] is not None else None,
                 canonical_json(event["active"]),
-                diagnosis["agents"],
-                *(diagnosis["counts"][k] for k in FAILURES),
-                diagnosis["primary"] or "",
-                method,
-                event["decision"],
-                reward,
+                *search,
                 usage.get("inputs"),
                 usage.get("outputs"),
                 usage.get("elapsed_ms"),

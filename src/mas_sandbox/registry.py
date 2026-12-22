@@ -55,6 +55,8 @@ def connect(root: Path, *, create: bool = False) -> Iterator[sqlite3.Connection]
     if (root / "manifest.json").exists():
         raise ValueError("Restore the backup to a separate registry before use")
     path = root / "registry.sqlite3"
+    if path.is_symlink():
+        raise ValueError("Registry database cannot be a symlink")
     if create:
         root.mkdir(parents=True, exist_ok=True)
     elif not path.is_file():
@@ -70,11 +72,18 @@ def connect(root: Path, *, create: bool = False) -> Iterator[sqlite3.Connection]
         yield db
 
 
+def _artifact_directory(root: Path) -> Path:
+    directory = root / "artifacts"
+    if directory.is_symlink():
+        raise ValueError("Artifact directory cannot be a symlink")
+    return directory
+
+
 def store(root: Path, payload: bytes, expected: str) -> Path:
     """Publish only complete bytes. Never replace a referenced file."""
     if not payload or sha(payload) != expected:
         raise ValueError("Artifact digest mismatch")
-    directory = root / "artifacts"
+    directory = _artifact_directory(root)
     directory.mkdir(exist_ok=True)
     target = directory / expected
     if not target.exists():
@@ -134,7 +143,8 @@ def resolve(db: sqlite3.Connection, root: Path, model: str, version: int) -> Pat
     check_version(row)
     if row["capability"] == "unsupported" or row["kind"] == "legacy_q":
         raise ValueError("Unsupported checkpoint")
-    target = root / "artifacts" / str(row["digest"])
+    directory = _artifact_directory(root)
+    target = directory / str(row["digest"])
     if target.is_symlink() or sha(target.read_bytes()) != row["digest"]:
         raise ValueError("Artifact digest mismatch")
     return target
@@ -163,7 +173,8 @@ def activate(db: sqlite3.Connection, root: Path, model: str, version: int, reaso
 
 def audit(db: sqlite3.Connection, root: Path) -> dict[str, list[str]]:
     known = {r["digest"]: r["bytes"] for r in db.execute("SELECT * FROM artifacts")}
-    files = {p.name: p for p in (root / "artifacts").glob("*")}
+    directory = _artifact_directory(root)
+    files = {p.name: p for p in directory.glob("*")}
     return dict(
         missing=sorted(known.keys() - files.keys()),
         orphan=sorted(files.keys() - known.keys()),

@@ -5,6 +5,8 @@ import json
 from collections.abc import Sequence
 from copy import copy
 
+from mm_migrate import search_fields
+
 from mas_sandbox import registry
 from mas_sandbox.core.canonical import canonical_json
 from mas_sandbox.rl.evolution import DEFAULT
@@ -19,14 +21,28 @@ def events(db, sid, first=1, last=2**63 - 1):
         params,
     )
     ref = next(refs, None)
-    for step, payload in db.execute(
-        """SELECT step,payload FROM step_details
-            WHERE session_id=? AND step BETWEEN ? AND ? ORDER BY step""",
+    session = db.execute("SELECT identity FROM sessions WHERE id=?", (sid,)).fetchone()
+    if session is None:
+        return
+    default_method = json.loads(session[0])["settings"].get("retrieval", "none")
+    for row in db.execute(
+        """SELECT s.step,d.payload,s.candidate IS NOT NULL,
+                  s.agents,s.unseen,s.seen_exhausted,s.lost_agents,s.empty,s.collided,
+                  s.primary_failure,s.method,s.decision,s.reward_total
+            FROM steps s LEFT JOIN step_details d USING(session_id,step)
+            WHERE s.session_id=? AND s.step BETWEEN ? AND ? ORDER BY s.step""",
         params,
     ):
+        step, payload = row[:2]
+        if payload is None:
+            raise ValueError("Missing step detail")
         event = json.loads(payload)
         if event.get("step") != step or "recall" in event:
             raise ValueError("Step identity mismatch")
+        if row[2] != (event["candidate"] is not None) or row[3:] != search_fields(
+            event, default_method
+        ):
+            raise ValueError(f"Search projection mismatch at step {step}")
         recall = []
         while ref and ref[0] == step:
             if ref[1] != len(recall):
