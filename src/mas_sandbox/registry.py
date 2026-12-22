@@ -10,6 +10,8 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any
 
+SUPPORTED_SCHEMAS = (1, 2, 3)
+
 SCHEMA = """
 BEGIN IMMEDIATE;
 CREATE TABLE artifacts (
@@ -50,6 +52,8 @@ def sha(data: bytes) -> str:
 
 @contextmanager
 def connect(root: Path, *, create: bool = False) -> Iterator[sqlite3.Connection]:
+    if (root / "manifest.json").exists():
+        raise ValueError("Restore the backup to a separate registry before use")
     path = root / "registry.sqlite3"
     if create:
         root.mkdir(parents=True, exist_ok=True)
@@ -61,7 +65,7 @@ def connect(root: Path, *, create: bool = False) -> Iterator[sqlite3.Connection]
         version = db.execute("PRAGMA user_version").fetchone()[0]
         if create and version == 0 and not db.execute("SELECT 1 FROM sqlite_master").fetchone():
             db.executescript(SCHEMA)
-        elif version not in (1, 2, 3):
+        elif version not in SUPPORTED_SCHEMAS:
             raise ValueError(f"Unsupported registry schema {version}")
         yield db
 
@@ -116,14 +120,18 @@ def register(
         db.execute("INSERT INTO versions VALUES (?,?,?,?,?,?,?,?)", (*fields, fingerprint))
 
 
+def check_version(row: sqlite3.Row) -> None:
+    if sha(json.dumps(tuple(row)[:-1]).encode()) != row["fingerprint"]:
+        raise ValueError("Version metadata mismatch")
+
+
 def resolve(db: sqlite3.Connection, root: Path, model: str, version: int) -> Path:
     row = db.execute(
         "SELECT * FROM versions WHERE model=? AND version=?", (model, version)
     ).fetchone()
     if row is None:
         raise ValueError("Unknown model version")
-    if sha(json.dumps(tuple(row)[:-1]).encode()) != row["fingerprint"]:
-        raise ValueError("Version metadata mismatch")
+    check_version(row)
     if row["capability"] == "unsupported" or row["kind"] == "legacy_q":
         raise ValueError("Unsupported checkpoint")
     target = root / "artifacts" / str(row["digest"])
