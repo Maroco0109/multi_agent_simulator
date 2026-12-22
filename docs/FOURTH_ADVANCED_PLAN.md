@@ -1,6 +1,6 @@
 # 4차 고도화 계획 — 모델 버전 관리와 SQLite 기반 장기 기억
 
-2026-12-22 · [MM-01 완료](experiments/27-mm-baseline.md) · [MM-02 완료](experiments/28-mm-registry.md) · [MM-03 완료](experiments/29-mm-migration.md) · [MM-04 완료](experiments/30-mm-session.md) · [MM-05 완료](experiments/31-mm-recall.md) · MM-06 예정 · [3차 리뷰](REVIEW_SI07.md) · [로컬 예산](RESOURCE_BUDGET.md) · [3차 실험 설계](THIRD_ADVANCED_PLAN.md) · [재현 가이드](experiments/26-si-demo.md)
+2026-12-22 · [MM-01 완료](experiments/27-mm-baseline.md) · [MM-02 완료](experiments/28-mm-registry.md) · [MM-03 완료](experiments/29-mm-migration.md) · [MM-04 완료](experiments/30-mm-session.md) · [MM-05 완료](experiments/31-mm-recall.md) · [MM-06 측정 완료](experiments/32-mm-benchmark.md) · MM-07 예정 · [3차 리뷰](REVIEW_SI07.md) · [로컬 예산](RESOURCE_BUDGET.md) · [3차 실험 설계](THIRD_ADVANCED_PLAN.md) · [재현 가이드](experiments/26-si-demo.md)
 
 **목표는 실험 ID로 사용한 모델과 전략을 찾아 복원하고, 경험이 늘어도 전체 경기 기록을 메모리에 올리지 않고 다음 제안을 만드는 것이다.** 첫 합격 기준은 기존 180개 결정의 재현이다. 장기 기억이 점수를 높이는지는 저장 방식의 정확성과 비용을 검증한 뒤 별도 실험으로 다룬다.
 
@@ -101,6 +101,8 @@ MM은 모델 관리와 기억 저장 기능을 함께 추적하는 작업 번호
 2. **저장 비용 비교**는 동일한 순서와 데이터로 기존 전체 JSON 저장과 SQLite 증분 저장을 비교한다. 실측 10회와 합성 100·1,000회에서 신규 쓰기, 누적 논리 기록량, 최대 RSS, 최종 디스크 점유, 재개 시간을 따로 잰다. DB·저널·임시 파일을 합산하고 디스크 점유와 누적 쓰기량을 혼동하지 않는다. 측정할 수 없는 실제 SSD 쓰기량은 미측정으로 표기한다.
 3. **검색 부하 비교**는 큰 경기 본문을 제외한 동일한 진단과 사례 ID를 사용한다. 1천 → 1만 → 10만 건 순으로 확대한다. 방식별 고정 질의 100개를 준비해 예열 후 3회 반복하고 중앙값·p95와 정확 검색 결과 일치율을 낸다. 첫 연결·첫 검색 시간은 따로 잰다. 실험 한도 초과 시 중단 규모와 누락 원인을 공개한다.
 4. **사전 운영 목표**는 10만 건에서 검색 ID 일치율 100%, 최근 검색 p95 50ms 이하, 유사·반례 각각 p95 500ms 이하, SQLite 작업 프로세스의 추가 최대 RSS 256MiB 이하, 재개 2초 이내다. 추가 RSS는 같은 인터프리터의 빈 실행 대비로 재고 부하 데이터 준비는 별도 프로세스에서 한다. 이 수치는 측정 전 목표다. 저장 효과는 1,000회에서 기존 방식 대비 누적 쓰기 시간과 재개 시 최대 RSS가 모두 감소하는지 판정한다.
+
+**MM-06 결과** — 10만 건에서 조회 정확도와 지연, 재개 시간 목표를 충족했다. 재개 시 추가 최대 RSS는 411.9MiB로 256MiB 목표를 넘어 기본 방식 전환은 보류한다. [중단 이력과 측정 한계](experiments/32-mm-benchmark.md)를 참고한다.
 
 ### MM-07 백업의 한계와 실패 시 복귀
 
