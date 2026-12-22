@@ -1,0 +1,71 @@
+{
+  "model": "live:demo/F-11",
+  "decisions": [
+    "accept",
+    "lower_score",
+    "accept",
+    "tie"
+  ],
+  "retrieval": {
+    "method": "counterexample",
+    "step": 4,
+    "example": {
+      "step": 2,
+      "decision": "lower_score",
+      "response": {
+        "choice": "carry_more_before_exit"
+      },
+      "diagnosis": {
+        "agents": 3,
+        "primary": "empty",
+        "counts": {
+          "unseen": 0,
+          "seen_exhausted": 0,
+          "lost_agents": 0,
+          "empty": 1,
+          "collided": 0
+        }
+      }
+    }
+  },
+  "resumed_after_response": 4,
+  "proposal_steps": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "migrated_steps": 4,
+  "activation_history": [
+    0,
+    2,
+    1
+  ],
+  "selected_strategy": {
+    "adaptive_fm": {
+      "contention_weight": 0,
+      "critical_energy": 20,
+      "exploration_weight": 0,
+      "low_energy": 35,
+      "return_loot": 3
+    }
+  },
+  "published_costs": {
+    "storage_18_sessions": {
+      "json": {
+        "logical_bytes": 60513083,
+        "disk_bytes": 5773794,
+        "write_ns": 1603924630
+      },
+      "sqlite": {
+        "logical_bytes": 11106490,
+        "disk_bytes": 13369087,
+        "write_ns": 864882510
+      }
+    },
+    "resume_100k_extra_bytes": [
+      431865856,
+      3391488
+    ]
+  }
+}
