@@ -64,7 +64,7 @@ TEXT_LIMIT = 200
 
 FallbackReason = Literal["POLICY_ERROR", "BAD_RETURN"]
 
-_short = reprlib.Repr(maxstring=60, maxother=60).repr
+_bounded_repr = reprlib.Repr(maxstring=60, maxother=60).repr
 """잘못된 반환값을 설명할 때 쓰는 repr. 객체의 `__repr__`가 예외를 내도 멈추지 않는다."""
 
 _ADDRESS = re.compile(r" at 0x[0-9A-Fa-f]+")
@@ -150,6 +150,13 @@ class TickListener(Protocol):
 
 class _BadReturn(Exception):
     """`decide()`의 반환이 DD-24의 형식에 맞지 않는다. 메시지가 `Fallback.detail`이 된다."""
+
+
+def _short(value: object) -> str:
+    # 기본 repr을 먼저 줄이면 주소 길이에 따라 타입 이름이 잘리는 위치가 달라진다.
+    if type(value).__repr__ is object.__repr__:
+        return f"<{type(value).__name__} object>"
+    return _bounded_repr(value)
 
 
 def _check_return(decision: object) -> tuple[Action, str | None, dict[str, MetadataValue]]:
