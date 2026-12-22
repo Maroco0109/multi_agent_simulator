@@ -199,7 +199,29 @@ def test_restore_streams_history_and_uses_two_ordered_queries(session, monkeypat
     assert [e["step"] for e in restored.history.tail] == [6, 7, 8]
     assert restored.state() == run.state()
     assert restored.checkpoint() == run.checkpoint()
-    for name in ("step_details", "recalls"):
+    for name in ("steps", "recalls"):
         assert sum(f"FROM {name} " in " ".join(s.split()) for s in statements) == 1
     assert not any("FROM games" in s for s in statements)
     assert [h["step"] for h in restored.history[5:0:-2]] == [6, 4, 2]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "reward_total=100000",
+        "method='wrong'",
+        "decision='error'",
+        "empty=empty+1",
+        "primary_failure='wrong'",
+        "agents=agents+1",
+        "candidate=NULL",
+    ],
+)
+def test_recovery_rejects_inconsistent_search_data(session, tmp_path, change):
+    run = session(False)
+    finish_valid(run, 5)
+    with registry.connect(tmp_path) as db:
+        assert db.execute(f"UPDATE steps SET {change} WHERE step=1").rowcount == 1
+        assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    with pytest.raises(ValueError, match="Search projection mismatch"):
+        session()

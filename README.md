@@ -18,7 +18,7 @@ uv run --frozen --extra viewer python scripts/compare.py
 
 ### 모델 버전과 SQLite 장기 기억 시연
 
-[4차 고도화 시연 가이드](docs/experiments/34-mm-demo.md) · [공개 결과](docs/experiments/34-mm-demo.json) · [실제 모델 복원 실험](docs/experiments/33-mm-backup.md)
+[4차 고도화 시연 가이드](docs/experiments/34-mm-demo.md) · [공개 결과](docs/experiments/34-mm-demo.json) · [실제 모델 복원 실험](docs/experiments/33-mm-backup.md) · [4차까지 코드 리뷰](docs/REVIEW_MM08.md)
 
 Python 3.12 이상에서 합성 전략 4회분을 실행한다. 왜 가장 최근 기록 대신 2회차 실패를 검색했는지, 응답 저장 후 중단해도 중복 요청이 없는지, 배포 전략을 v2에서 v1로 되돌릴 수 있는지 확인한다. 가중치나 LLM 설치가 필요 없다.
 

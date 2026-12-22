@@ -101,3 +101,47 @@ def test_failed_write_preserves_checkpoint(si, tmp_path, monkeypatch):
         run.prepare(lambda *_: {"error": "TIMEOUT"})
     assert run.path.read_bytes() == original
     assert list(run.out.iterdir()) == [run.path]
+
+
+def test_failed_decision_save_can_retry_without_new_proposal(si, tmp_path, monkeypatch):
+    identity = si.contract(11, "test", "fixture", {"recall": 3})
+    run = si.Session(tmp_path / "session", identity)
+    assert run.prepare(lambda *_: {"choice": "refuel_earlier"})
+    pending = run.pending
+    saved = run.path.read_bytes()
+
+    def failed_write(*args):
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(si, "atomic_write", failed_write)
+        with pytest.raises(OSError, match="disk full"):
+            run.finish()
+    assert run.path.read_bytes() == saved
+    assert run.history == []
+    assert run.pending == pending
+    assert run.prepare(lambda *_: pytest.fail("duplicate proposal"))
+    run.finish()
+    restored = si.Session(run.out, identity, resume=True)
+    assert restored.pending is None
+    assert restored.state() == run.state()
+    assert len(restored.history) == 1
+
+
+def test_retry_failed_response_write_persists_before_decision(si, tmp_path, monkeypatch):
+    identity = si.contract(11, "test", "fixture", {})
+    run = si.Session(tmp_path / "session", identity)
+
+    def failed_write(*args):
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(si, "atomic_write", failed_write)
+        with pytest.raises(OSError, match="disk full"):
+            run.prepare(lambda *_: {"choice": "refuel_earlier"})
+        with pytest.raises(OSError, match="disk full"):
+            run.prepare(lambda *_: pytest.fail("duplicate proposal"))
+    assert run.prepare(lambda *_: pytest.fail("duplicate proposal"))
+    restored = si.Session(run.out, identity, resume=True)
+    assert restored.pending["response"] == {"choice": "refuel_earlier"}
+    assert restored.history == []

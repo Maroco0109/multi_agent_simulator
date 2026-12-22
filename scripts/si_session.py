@@ -265,6 +265,7 @@ class Session(ProposalLoop):
         self.out = out
         self.identity = identity
         self.path = out / "checkpoint.json"
+        self._response_unsaved = False
         self.history = []
         self.pending = None
         if resume:
@@ -292,20 +293,33 @@ class Session(ProposalLoop):
         )
 
     def prepare(self, respond):
-        if self.pending is not None:
-            return True
-        if not self.can_prepare():
-            return False
-        event, menu, rng = self.make_request()
-        response = respond(event["step"], event["prompt"], tuple(menu), rng)
-        self.pending = self.answer(event, menu, response)
-        self.save()
+        if self.pending is None:
+            if not self.can_prepare():
+                return False
+            event, menu, rng = self.make_request()
+            response = respond(event["step"], event["prompt"], tuple(menu), rng)
+            self.pending = self.answer(event, menu, response)
+            self._response_unsaved = True
+        self._persist_response()
         return True
 
+    def _persist_response(self):
+        # Retry the same response on write failure without calling the proposer again.
+        if self._response_unsaved:
+            self.save()
+            self._response_unsaved = False
+
     def finish(self):
+        self._persist_response()
+        pending = self.pending
         self.history.append(self.decide())
         self.pending = None
-        self.save()
+        try:
+            self.save()
+        except BaseException:
+            self.history.pop()
+            self.pending = pending
+            raise
 
     def export(self):
         export_history(self.out, self.history)
