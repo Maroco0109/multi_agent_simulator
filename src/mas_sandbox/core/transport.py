@@ -4,10 +4,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import Literal
 
+from mas_sandbox.core.cooperation import Command as Command
 from mas_sandbox.core.models import Direction, GridMap, Position, Rules, TileType
 from mas_sandbox.core.rng import derive_seed
 
-type Command = Direction | Literal["WAIT", "LINK", "RELEASE", "COLLECT"]
 type Termination = Literal["DELIVERED", "TIMEOUT", "INSUFFICIENT_AGENTS"]
 
 

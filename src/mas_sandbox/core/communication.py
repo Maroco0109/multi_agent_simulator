@@ -4,7 +4,8 @@ from collections.abc import Mapping
 from dataclasses import asdict, dataclass, replace
 
 from mas_sandbox.core.canonical import canonical_json
-from mas_sandbox.core.cooperation import MessageKind, PolicyInput, ReceivedMessage
+from mas_sandbox.core.cooperation import PolicyInput, ReceivedMessage, bid_cost
+from mas_sandbox.core.cooperation import Proposal as Proposal
 from mas_sandbox.core.models import Position, TileType
 
 
@@ -22,16 +23,6 @@ class RadioLimits:
             values += (self.per_episode,)
         if any(type(n) is not int or n < 1 for n in values):
             raise ValueError("통신 한도는 양의 정수여야 한다")
-
-
-@dataclass(frozen=True)
-class Proposal:
-    sender: str
-    sequence: int
-    kind: MessageKind
-    observed_tick: int
-    target: Position | str
-    bid: int | None = None
 
 
 @dataclass(frozen=True)
@@ -110,13 +101,12 @@ def _authorized(p: Proposal, view: PolicyInput) -> bool:
             and any(t.tile == TileType.EXIT and t.position == p.target for t in view.tiles)
         )
     if p.kind == "BID":
-        # CO-04에서 경로 비용을 확장하기 전까지는 공개된 맨해튼 거리만 허용한다.
         return (
             isinstance(p.target, Position)
             and all(type(v) is int for v in p.target)
             and type(p.bid) is int
             and any(m.kind == "REQUEST" and m.target == p.target for m in view.board)
-            and p.bid == abs(view.position.x - p.target.x) + abs(view.position.y - p.target.y)
+            and p.bid == bid_cost(view, p.target)
         )
     if p.kind == "ASSIGN":
         return any(

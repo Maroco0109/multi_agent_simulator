@@ -96,6 +96,7 @@ def test_decision_and_results_have_separate_keys(decision: DecisionRecord) -> No
         "assignment",
         "messages_left",
         "choices",
+        "vision_radius",
     }
     assert data["policy_input"]["tiles"] == [{"position": [1, 2], "tile": "EMPTY"}]
     assert data["policy_input"]["inbox"][0]["sender"] == "B"

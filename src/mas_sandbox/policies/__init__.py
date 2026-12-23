@@ -1,6 +1,7 @@
 """Agent 정책과 등록표(F06).
 
-이 패키지는 `core.models`·`core.actions`·`core.observation`·`core.rng`와 표준 라이브러리만
+이 패키지는 `core.models`·`core.actions`·`core.observation`·`core.rng` 및
+협력 공개 타입(`core.cooperation`)과 BFS(`core.pathfinding`), 표준 라이브러리만
 import한다. 엔진·리졸버·시나리오·Runner·기록은 모른다(DD-30, T-F06-05).
 
 `make_policy(policy_id, params)`가 Runner(F07)와 실험(F09)이 정책을 만드는 유일한 입구다.

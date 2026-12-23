@@ -4,18 +4,14 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
-from mas_sandbox.core.communication import Proposal, RadioLimits, RadioState, begin_tick, broadcast
-from mas_sandbox.core.cooperation import PolicyInput
+from mas_sandbox.core.communication import RadioLimits, RadioState, begin_tick, broadcast
+from mas_sandbox.core.cooperation import CooperationDecision as CooperationDecision
+from mas_sandbox.core.cooperation import PolicyInput, RoleRule
 from mas_sandbox.core.models import Position
 from mas_sandbox.core.observation import AgentView, TileView
-from mas_sandbox.core.transport import Command, TransportSpec, TransportState, step, withdraw
-
-
-@dataclass(frozen=True)
-class CooperationDecision:
-    command: Command = "WAIT"
-    messages: tuple[Proposal, ...] = ()
-
+from mas_sandbox.core.transport import TransportSpec, TransportState, step, withdraw
+from mas_sandbox.policies.cooperation import CooperationAgent
+from mas_sandbox.scenarios.cooperation import CooperationConfig
 
 type CooperationPolicy = Callable[[PolicyInput], CooperationDecision]
 
@@ -25,6 +21,28 @@ class CooperationFrame:
     state: TransportState
     radio: RadioState
     views: Mapping[str, PolicyInput]
+    decisions: Mapping[str, CooperationDecision]
+
+
+def make_team(
+    group: str, config: CooperationConfig, seed: int
+) -> tuple[dict[str, CooperationAgent], RadioLimits]:
+    """한 판의 독립 정책 세 개와 해당 실험군의 통신 한도를 만든다."""
+    rules: dict[str, RoleRule] = {
+        "A": "AUTONOMOUS",
+        "B": "AUTONOMOUS",
+        "C": "FIXED",
+        "D": "AUCTION",
+        "E": "REASSIGN",
+        "F": "REASSIGN",
+    }
+    if group not in rules:
+        raise ValueError("실험군은 A~F 중 하나여야 한다")
+    team = {
+        seat: CooperationAgent(rules[group], seed, config.bid_ticks, config.lease_ticks)
+        for seat in "ABC"
+    }
+    return team, config.radio_limits(enabled=group != "A", unlimited=group == "F")
 
 
 def advance(
@@ -43,7 +61,7 @@ def advance(
     for agent_id in sorted(set(departures)):
         state = withdraw(state, agent_id)
     if state.reason:
-        return CooperationFrame(state, radio, MappingProxyType({}))
+        return CooperationFrame(state, radio, MappingProxyType({}), MappingProxyType({}))
     active = tuple(sorted(a.agent_id for a in state.agents))
     order = active if call_order is None else call_order
     if len(order) != len(active) or set(order) != set(active):
@@ -94,9 +112,23 @@ def advance(
             role_rule="AUTONOMOUS",
             assignment=None,
             messages_left=radio.remaining(a.agent_id, limits),
-            choices=("EXPLORE", "SUPPORT", "GATHER", "SUPPLY", "WAIT"),
+            vision_radius=spec.rules.vision_radius,
+            choices=("CARRY",) if partner else ("EXPLORE", "SUPPORT", "GATHER", "SUPPLY", "WAIT"),
         )
+        policy = policies[a.agent_id]
+        if isinstance(policy, CooperationAgent):
+            views[a.agent_id] = policy.prepare(views[a.agent_id])
     decisions = {name: policies[name](views[name]) for name in order}
     radio = broadcast(radio, limits, views, {name: d.messages for name, d in decisions.items()})
+    for message in radio.pending:
+        sender = policies[message.sender]
+        if isinstance(sender, CooperationAgent):
+            sender.confirm(message)
+    for rejection in radio.rejections:
+        sender = policies[rejection.sender]
+        if isinstance(sender, CooperationAgent) and sender.auction:
+            sender.auction.rejected(decisions[rejection.sender].messages[0])
     result = step(spec, state, {name: d.command for name, d in decisions.items()})
-    return CooperationFrame(result.state, radio, MappingProxyType(views))
+    return CooperationFrame(
+        result.state, radio, MappingProxyType(views), MappingProxyType(decisions)
+    )

@@ -3,9 +3,11 @@
 from dataclasses import dataclass
 from typing import Literal
 
-from mas_sandbox.core.models import Position
+from mas_sandbox.core.models import Direction, Position, TileType
 from mas_sandbox.core.observation import AgentView, TileView
+from mas_sandbox.core.pathfinding import bfs_tree
 
+type RoleRule = Literal["AUTONOMOUS", "FIXED", "AUCTION", "REASSIGN"]
 type MessageKind = Literal["DISCOVERY", "REQUEST", "BID", "ASSIGN", "RELEASE"]
 
 
@@ -39,10 +41,11 @@ class PolicyInput:
     partner: str | None
     memory: tuple[TileView, ...]
     inbox: tuple[ReceivedMessage, ...]
-    role_rule: Literal["AUTONOMOUS", "FIXED", "AUCTION", "REASSIGN"]
+    role_rule: RoleRule
     assignment: str | None
     messages_left: int | None  # F군의 판당 무제한은 None, A군은 0
     choices: tuple[str, ...]
+    vision_radius: int = 3
 
     def __post_init__(self) -> None:
         if self.messages_left is not None and self.messages_left < 0:
@@ -66,3 +69,35 @@ def information_board(inbox: tuple[ReceivedMessage, ...]) -> tuple[ReceivedMessa
         key = m.kind, m.subject if m.kind == "DISCOVERY" else m.sender
         latest.setdefault(key, m)
     return tuple(latest[key] for key in sorted(latest))
+
+
+type Command = Direction | Literal["WAIT", "LINK", "RELEASE", "COLLECT"]
+
+
+@dataclass(frozen=True)
+class Proposal:
+    sender: str
+    sequence: int
+    kind: MessageKind
+    observed_tick: int
+    target: Position | str
+    bid: int | None = None
+
+
+@dataclass(frozen=True)
+class CooperationDecision:
+    command: Command = "WAIT"
+    messages: tuple[Proposal, ...] = ()
+    goal: str = "WAIT"
+    target: Position | None = None
+    role: str | None = None
+
+
+def bid_cost(view: PolicyInput, target: Position) -> int:
+    """알려진 경로 우선. 동률은 호출자가 좌석 ID로 푼다."""
+    walkable = {t.position for t in (*view.memory, *view.tiles) if t.tile != TileType.WALL}
+    walkable.add(target)
+    distance = bfs_tree(walkable.__contains__, view.position).distance.get(target)
+    if distance is None:
+        distance = 10000 + abs(view.position.x - target.x) + abs(view.position.y - target.y)
+    return distance + max(0, 30 - view.energy) + (10 if view.assignment or view.partner else 0)
