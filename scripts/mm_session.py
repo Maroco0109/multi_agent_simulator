@@ -64,6 +64,7 @@ class SQLiteSession(ProposalLoop):
         self.history = SessionHistory(root, self.sid, identity)
         self.pending = None
         self.unanswered = None
+        self._unsaved_response = None
         with registry.connect(root, create=not resume) as db:
             if resume:
                 self.restore(db)
@@ -158,11 +159,16 @@ class SQLiteSession(ProposalLoop):
             self.unanswered = event
             self.boundary("request")
             response = respond(event["step"], event["prompt"], tuple(menu), rng)
-        else:
-            event = self.unanswered
+            self._unsaved_response = self.answer(event, menu, response)
+        # Keep a known answer in memory until SQLite confirms its persistence.
+        event = self.unanswered
+        pending = self._unsaved_response
+        if pending is None:
             menu = json.loads(event["prompt"])["menu"]
             response = recorded if recorded is not None else {"error": "response_unknown"}
-        pending = self.answer(event, menu, response)
+            pending = self.answer(event, menu, response)
+            if recorded is not None:
+                self._unsaved_response = pending
         payload = canonical_json(pending)
         with registry.connect(self.root) as db:
             changed = db.execute(
@@ -179,6 +185,7 @@ class SQLiteSession(ProposalLoop):
             if changed.rowcount != 1:
                 raise ValueError("Stale request")
         self.unanswered = None
+        self._unsaved_response = None
         self.pending = pending
         self.boundary("response")
         return True

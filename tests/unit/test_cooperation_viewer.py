@@ -49,3 +49,27 @@ def test_missing_observation_does_not_show_world() -> None:
 def test_global_and_selected_are_distinct() -> None:
     spec, current = frame()
     assert pixels(spec, current, None) != pixels(spec, current, "C")
+
+
+def test_pre_action_departure_does_not_repeat_previous_transmission(monkeypatch):
+    spec, first = frame()
+    assert first.radio.pending
+    team, limits = make_team("E", CooperationConfig(), 42)
+    last = advance(spec, first.state, first.radio, team, limits, departures=("A", "C"))
+    assert last.result is None
+    labels = []
+    font = pygame.font.Font
+
+    class Capture:
+        def __init__(self, *args):
+            self.original = font(*args)
+
+        def render(self, label, *args):
+            labels.append(label)
+            return self.original.render(label, *args)
+
+    monkeypatch.setattr(pygame.font, "Font", Capture)
+    pixels(spec, last, None)
+    assert "ALL / DEPARTURE / tick 2" in labels
+    assert "No messages" in labels
+    assert not any("#1 " in label for label in labels)

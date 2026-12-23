@@ -1,4 +1,5 @@
 import json
+import sqlite3
 
 import pytest
 
@@ -58,6 +59,52 @@ def test_recorded_response_after_interrupted_call(session, tmp_path):
     assert event["decision"] == "accept"
     assert event["usage"] == {"inputs": 10}
     assert len((tmp_path / "result/games.jsonl").read_text().splitlines()) == 3
+
+
+@pytest.mark.parametrize("recovery", ["fresh", "recorded", "unknown_then_recorded"])
+def test_failed_response_write_retries_known_answer(session, tmp_path, recovery):
+    run = session(False)
+    answer = ({"choice": "refuel_earlier"}, {"inputs": 10})
+
+    if recovery != "fresh":
+
+        def interrupt(*args):
+            raise TimeoutError
+
+        with pytest.raises(TimeoutError):
+            run.prepare(interrupt)
+        run = session()
+
+    with registry.connect(tmp_path) as db:
+        db.execute(
+            """CREATE TRIGGER fail_response BEFORE UPDATE ON requests
+            WHEN NEW.phase='response' BEGIN
+                SELECT RAISE(ABORT, 'simulated response write failure');
+            END"""
+        )
+
+    with pytest.raises(sqlite3.IntegrityError, match="response write failure"):
+        if recovery == "fresh":
+            run.prepare(lambda *_: answer)
+        else:
+            run.prepare(unexpected, recorded=answer if recovery == "recorded" else None)
+
+    assert run.pending is None
+    with registry.connect(tmp_path) as db:
+        assert db.execute("SELECT phase FROM requests").fetchone()[0] == "request"
+        db.execute("DROP TRIGGER fail_response")
+
+    assert run.prepare(unexpected, recorded=answer if recovery == "unknown_then_recorded" else None)
+    assert run.pending["response"] == answer[0]
+    assert run.pending["usage"] == answer[1]
+    assert run.pending["candidate"] is not None
+    restored = session()
+    assert restored.prepare(unexpected)
+    assert restored.pending["response"] == answer[0]
+    restored.finish()
+    with pytest.raises(ValueError, match="Stale"):
+        run.finish()
+    assert len(session().history) == 1
 
 
 def test_resume_checks_identity_and_response(session, tmp_path):

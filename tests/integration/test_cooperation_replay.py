@@ -102,3 +102,23 @@ def test_cooperation_rejects_nonregular_event_file(tmp_path: Path) -> None:
     events.unlink()
     events.mkdir()
     assert main(["replay", str(path)]) == 2
+
+
+def test_fixed_map_uses_configured_rules(tmp_path, monkeypatch):
+    directory = tmp_path / "configs"
+    (directory / "maps").mkdir(parents=True)
+    (directory / "maps" / FIXED.name).write_text(FIXED.read_text())
+    (directory / "cooperation.toml").write_text(
+        "[cooperation]\nmax_ticks=1\ninitial_energy=35\nmax_energy=50\n"
+        "energy_per_tick=2\nsupply_gain=5\nvision_radius=2\n"
+    )
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / "run"
+    assert main(["cooperate", "--out", str(path)]) == 0
+    run = replay_cooperation(path)
+    assert len(run.frames) == 1
+    assert run.frames[0].state.reason == "TIMEOUT"
+    assert {view.energy for view in run.frames[0].views.values()} == {35}
+    header = json.loads((path / "cooperation.json").read_text())
+    for name, value in header["spec"]["rules"].items():
+        assert value == header["config"][name]

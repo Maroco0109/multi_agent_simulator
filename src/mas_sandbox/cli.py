@@ -12,11 +12,13 @@ import argparse
 import reprlib
 import sys
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from fractions import Fraction
 from pathlib import Path
 
 from mas_sandbox import __version__
+from mas_sandbox.core.models import Rules
 from mas_sandbox.core.rng import SEED_LIMIT
 from mas_sandbox.policies import available_policies
 from mas_sandbox.runner import EpisodeResult, EpisodeRunner
@@ -620,6 +622,21 @@ def _cooperate(args: argparse.Namespace) -> int:
             if args.terrain == "fixed":
                 text = (CONFIG_DIR / "maps/cooperation_01.txt").read_text(encoding="utf-8")
                 spec, initial = parse_world(text, args.seed)
+                # The frozen map parser supplies geometry. CLI rules come from the same
+                # config as generated worlds, including each carrier's starting energy.
+                rules = Rules(
+                    config.max_ticks,
+                    config.initial_energy,
+                    config.max_energy,
+                    config.energy_per_tick,
+                    config.supply_gain,
+                    config.vision_radius,
+                )
+                spec = replace(spec, rules=rules)
+                initial = replace(
+                    initial,
+                    agents=tuple(replace(a, energy=rules.initial_energy) for a in initial.agents),
+                )
             else:
                 spec, initial = generate_world(config, args.seed, args.terrain)
             schedule = {(40 if args.at is None else args.at): (args.depart,)} if args.depart else {}
