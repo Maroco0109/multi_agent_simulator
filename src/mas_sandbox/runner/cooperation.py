@@ -9,7 +9,13 @@ from mas_sandbox.core.cooperation import CooperationDecision as CooperationDecis
 from mas_sandbox.core.cooperation import PolicyInput, RoleRule
 from mas_sandbox.core.models import Position
 from mas_sandbox.core.observation import AgentView, TileView
-from mas_sandbox.core.transport import TransportSpec, TransportState, step, withdraw
+from mas_sandbox.core.transport import (
+    TransportResult,
+    TransportSpec,
+    TransportState,
+    step,
+    withdraw,
+)
 from mas_sandbox.policies.cooperation import CooperationAgent
 from mas_sandbox.scenarios.cooperation import CooperationConfig
 
@@ -22,12 +28,11 @@ class CooperationFrame:
     radio: RadioState
     views: Mapping[str, PolicyInput]
     decisions: Mapping[str, CooperationDecision]
+    departures: tuple[str, ...] = ()
+    result: TransportResult | None = None
 
 
-def make_team(
-    group: str, config: CooperationConfig, seed: int
-) -> tuple[dict[str, CooperationAgent], RadioLimits]:
-    """한 판의 독립 정책 세 개와 해당 실험군의 통신 한도를 만든다."""
+def role_rule(group: str) -> RoleRule:
     rules: dict[str, RoleRule] = {
         "A": "AUTONOMOUS",
         "B": "AUTONOMOUS",
@@ -38,36 +43,47 @@ def make_team(
     }
     if group not in rules:
         raise ValueError("실험군은 A~F 중 하나여야 한다")
+    return rules[group]
+
+
+def make_team(
+    group: str, config: CooperationConfig, seed: int
+) -> tuple[dict[str, CooperationAgent], RadioLimits]:
+    """한 판의 독립 정책 세 개와 해당 실험군의 통신 한도를 만든다."""
+    rule = role_rule(group)
     team = {
-        seat: CooperationAgent(rules[group], seed, config.bid_ticks, config.lease_ticks)
-        for seat in "ABC"
+        seat: CooperationAgent(rule, seed, config.bid_ticks, config.lease_ticks) for seat in "ABC"
     }
     return team, config.radio_limits(enabled=group != "A", unlimited=group == "F")
 
 
-def advance(
+@dataclass(frozen=True)
+class Turn:
+    state: TransportState
+    radio: RadioState
+    views: dict[str, PolicyInput]
+    departures: tuple[str, ...]
+
+
+def observe(
     spec: TransportSpec,
     state: TransportState,
     radio: RadioState,
-    policies: Mapping[str, CooperationPolicy],
     limits: RadioLimits,
-    *,
-    departures: tuple[str, ...] = (),
-    call_order: tuple[str, ...] | None = None,
-) -> CooperationFrame:
-    """모든 입력을 먼저 만든다. 전달한 정책은 각자 상태를 독립적으로 관리해야 한다."""
+    departures: tuple[str, ...],
+) -> Turn:
+    """실행과 재생이 공유하는 이탈·수신·시야 처리."""
     if state.reason:
         raise ValueError("종료된 협력 에피소드")
+    removed = []
     for agent_id in sorted(set(departures)):
-        state = withdraw(state, agent_id)
+        after = withdraw(state, agent_id)
+        if after is not state:
+            removed.append(agent_id)
+        state = after
     if state.reason:
-        return CooperationFrame(state, radio, MappingProxyType({}), MappingProxyType({}))
+        return Turn(state, radio, {}, tuple(removed))
     active = tuple(sorted(a.agent_id for a in state.agents))
-    order = active if call_order is None else call_order
-    if len(order) != len(active) or set(order) != set(active):
-        raise ValueError("정책 호출 순서는 모든 생존자를 한 번씩 포함해야 한다")
-    if set(active) - policies.keys():
-        raise ValueError("생존자의 정책이 없다")
     tick = state.tick + 1
     radio = begin_tick(radio, tick, active)
     views = {}
@@ -115,11 +131,57 @@ def advance(
             vision_radius=spec.rules.vision_radius,
             choices=("CARRY",) if partner else ("EXPLORE", "SUPPORT", "GATHER", "SUPPLY", "WAIT"),
         )
-        policy = policies[a.agent_id]
+    return Turn(state, radio, views, tuple(removed))
+
+
+def resolve_turn(
+    spec: TransportSpec,
+    turn: Turn,
+    decisions: Mapping[str, CooperationDecision],
+    limits: RadioLimits,
+) -> CooperationFrame:
+    """확정된 제안과 행동만으로 통신과 운송을 재계산한다."""
+    if turn.views.keys() != decisions.keys():
+        raise ValueError("관측과 행동 좌석 불일치")
+    views = MappingProxyType(turn.views)
+    recorded = MappingProxyType(dict(decisions))
+    if turn.state.reason:
+        return CooperationFrame(turn.state, turn.radio, views, recorded, turn.departures)
+    radio = broadcast(
+        turn.radio, limits, views, {name: d.messages for name, d in decisions.items()}
+    )
+    result = step(spec, turn.state, {name: d.command for name, d in decisions.items()})
+    return CooperationFrame(result.state, radio, views, recorded, turn.departures, result)
+
+
+def advance(
+    spec: TransportSpec,
+    state: TransportState,
+    radio: RadioState,
+    policies: Mapping[str, CooperationPolicy],
+    limits: RadioLimits,
+    *,
+    departures: tuple[str, ...] = (),
+    call_order: tuple[str, ...] | None = None,
+) -> CooperationFrame:
+    """모든 입력을 먼저 만든다. 전달한 정책은 각자 상태를 독립적으로 관리해야 한다."""
+    turn = observe(spec, state, radio, limits, departures)
+    if turn.state.reason:
+        return resolve_turn(spec, turn, {}, limits)
+    active = tuple(sorted(turn.views))
+    order = active if call_order is None else call_order
+    if len(order) != len(active) or set(order) != set(active):
+        raise ValueError("정책 호출 순서는 모든 생존자를 한 번씩 포함해야 한다")
+    if set(active) - policies.keys():
+        raise ValueError("생존자의 정책이 없다")
+    views = turn.views
+    for name in active:
+        policy = policies[name]
         if isinstance(policy, CooperationAgent):
-            views[a.agent_id] = policy.prepare(views[a.agent_id])
+            views[name] = policy.prepare(views[name])
     decisions = {name: policies[name](views[name]) for name in order}
-    radio = broadcast(radio, limits, views, {name: d.messages for name, d in decisions.items()})
+    frame = resolve_turn(spec, turn, decisions, limits)
+    radio = frame.radio
     for message in radio.pending:
         sender = policies[message.sender]
         if isinstance(sender, CooperationAgent):
@@ -128,7 +190,4 @@ def advance(
         sender = policies[rejection.sender]
         if isinstance(sender, CooperationAgent) and sender.auction:
             sender.auction.rejected(decisions[rejection.sender].messages[0])
-    result = step(spec, state, {name: d.command for name, d in decisions.items()})
-    return CooperationFrame(
-        result.state, radio, MappingProxyType(views), MappingProxyType(decisions)
-    )
+    return frame

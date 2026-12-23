@@ -24,16 +24,24 @@ import json
 import reprlib
 import stat
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass, fields
+from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
-from typing import NoReturn, cast
+from typing import Any, NoReturn, cast
 
 from mas_sandbox.core import engine
 from mas_sandbox.core.actions import Action, ActionParseError
-from mas_sandbox.core.canonical import state_checksum, state_to_canonical, static_hash
+from mas_sandbox.core.canonical import (
+    canonical_json,
+    state_checksum,
+    state_to_canonical,
+    static_hash,
+)
+from mas_sandbox.core.communication import RadioState
+from mas_sandbox.core.cooperation import CooperationDecision, Proposal
 from mas_sandbox.core.models import (
     AgentState,
     AgentStatus,
+    Direction,
     GridMap,
     Position,
     Resource,
@@ -46,12 +54,17 @@ from mas_sandbox.core.models import (
 from mas_sandbox.core.observation import (
     Observation,
     PublicRules,
+    TileView,
     build_all,
     build_observation,
     public_rules_from,
 )
+from mas_sandbox.core.transport import Carrier, TransportSpec, TransportState
+from mas_sandbox.runner.cooperation import observe, resolve_turn, role_rule
 from mas_sandbox.scenarios.config import ScoreWeights
+from mas_sandbox.scenarios.cooperation import CooperationConfig
 from mas_sandbox.scenarios.resource_race import score
+from mas_sandbox.telemetry import cooperation_log as co_log
 from mas_sandbox.telemetry.metrics import compute_metrics
 from mas_sandbox.telemetry.recorder import EVENTS, INITIAL_STATE, MANIFEST, SUMMARY
 from mas_sandbox.telemetry.schema import (
@@ -949,3 +962,102 @@ def observation_at(run: RecordedRun, tick: int, agent_id: str) -> Observation:
         raise IndexError(f"기록된 범위 1..{len(run.states)} 밖의 tick이다: {tick}")
     before = run.initial_state if tick == 1 else run.states[tick - 2]
     return build_observation(run.spec, before, agent_id, run.public_rules)
+
+
+def is_cooperation_run(directory: Path) -> bool:
+    return _stat(directory / co_log.HEADER) is not None
+
+
+class CooperationMismatch(ValueError):
+    """읽을 수 있는 협력 기록의 재계산 결과가 다르다."""
+
+
+def _co_decision(row: dict[str, Any]) -> CooperationDecision:
+    raw = row["command"]
+    command = Direction[raw] if raw in Direction.__members__ else raw
+
+    def target(value: Any) -> Any:
+        return Position(*value) if isinstance(value, list) else value
+
+    proposals = tuple(Proposal(**{**p, "target": target(p["target"])}) for p in row["messages"])
+    return CooperationDecision(command, proposals, row["goal"], target(row["target"]), row["role"])
+
+
+def replay_cooperation(directory: Path) -> co_log.CooperationRun:
+    """v1 초기 상태에서 송신 제안과 물리 행동을 재실행한다. 정책은 생성하지 않는다."""
+    tick = 0
+    try:
+        for name in (co_log.HEADER, EVENTS, SUMMARY):
+            path = directory / name
+            if not stat.S_ISREG(_stat(path) or 0):
+                raise RunLogError(path, None, "파일이 없거나 일반 파일이 아니다")
+        header = json.loads((directory / co_log.HEADER).read_text(encoding="utf-8"))
+        if header["schema_version"] != co_log.VERSION:
+            raise ValueError("지원하지 않는 협력 기록 버전")
+        raw = header["spec"]
+        grid = raw["grid"]
+        spec = TransportSpec(
+            GridMap(
+                grid["width"],
+                grid["height"],
+                tuple(tuple(TileType[t] for t in row) for row in grid["tiles"]),
+            ),
+            Rules(**raw["rules"]),
+            raw["seed"],
+        )
+        initial = header["initial"]
+        state = TransportState(
+            0,
+            tuple(
+                Carrier(a["agent_id"], Position(*a["position"]), a["energy"])
+                for a in initial["agents"]
+            ),
+            Position(*initial["cargo"]),
+            tuple(Position(*p) for p in initial["supplies"]),
+        )
+        if canonical_json(asdict(state)) != canonical_json(initial):
+            raise ValueError("협력 초기 상태 오류")
+        config = CooperationConfig(**header["config"])
+        group = header["group"]
+        rule = role_rule(group)
+        limits = config.radio_limits(enabled=group != "A", unlimited=group == "F")
+        radio = RadioState()
+        checksum = run_id = co_log.digest(header)
+        memory: dict[str, dict[Position, TileView]] = {a.agent_id: {} for a in state.agents}
+        frames = []
+        with (directory / EVENTS).open(encoding="utf-8") as stream:
+            for tick, line in enumerate(stream, 1):
+                row = json.loads(line)
+                if state.reason or row["tick"] != tick:
+                    raise CooperationMismatch(f"tick {tick}: 순서 불일치")
+                turn = observe(
+                    spec, state, radio, limits, tuple(header["schedule"].get(str(tick), ()))
+                )
+                decisions = {}
+                for name, v in turn.views.items():
+                    seat = row["seats"][name]
+                    turn.views[name] = replace(
+                        v,
+                        role_rule=rule,
+                        memory=tuple(memory[name].values()),
+                        assignment=seat["observation"]["assignment"],
+                    )
+                    memory[name].update((t.position, t) for t in v.tiles)
+                    decisions[name] = _co_decision(seat["decision"])
+                frame = resolve_turn(spec, turn, decisions, limits)
+                expected = co_log.event(frame, tick, run_id, checksum)
+                if canonical_json(row) != canonical_json(expected):
+                    raise CooperationMismatch(f"tick {tick}: 협력 기록 불일치")
+                checksum = str(expected["checksum"])
+                frames.append(frame)
+                state, radio = frame.state, frame.radio
+        if not frames or not state.reason:
+            raise CooperationMismatch("협력 기록이 종료 전에 끊겼다")
+        saved = json.loads((directory / SUMMARY).read_text(encoding="utf-8"))
+        if canonical_json(saved) != canonical_json(co_log.summary(frames[-1], checksum)):
+            raise CooperationMismatch("협력 요약 불일치")
+        return co_log.CooperationRun(spec, tuple(frames), checksum)
+    except CooperationMismatch:
+        raise
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError) as exc:
+        raise ValueError(f"협력 기록 형식 오류 (tick {tick}): {exc}") from exc

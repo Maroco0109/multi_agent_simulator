@@ -95,6 +95,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     commands = parser.add_subparsers(dest="command", metavar="COMMAND")
 
+    co = commands.add_parser("cooperate", help="협력 시나리오를 실행하고 재생 기록을 저장한다")
+    co.add_argument("--group", choices=list("ABCDEF"), default="E")
+    co.add_argument("--seed", type=_seed, default=42)
+    co.add_argument(
+        "--terrain", choices=("fixed", "default", "open", "bottleneck", "rooms"), default="fixed"
+    )
+    co.add_argument("--depart", choices=list("ABC"), help="이탈할 좌석 (생략 시 이탈 없음)")
+    co.add_argument("--at", type=_count, help="이탈 틱 (기본 40)")
+    co.add_argument("--out", type=Path, required=True, help="새 기록 디렉터리")
+    co.add_argument("--view", action="store_true", help="검증 후 Pygame 재생")
+
     run = commands.add_parser(
         "run",
         help="에피소드 하나를 실행하고 결과를 요약한다",
@@ -230,8 +241,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--view",
         action="store_true",
         help=(
-            "검증하지 않고 기록된 상태를 Pygame 창에서 재생한다(viewer 의존성 필요). "
-            "엔진과 정책을 부르지 않고 기록 파일을 바꾸지 않는다"
+            "기존 기록은 검증하지 않고 재생한다. 협력 기록은 검증 후 Pygame으로 재생한다. "
+            "정책을 부르지 않고 기록 파일을 바꾸지 않는다"
         ),
     )
     return parser
@@ -595,8 +606,65 @@ def _safe(text: object) -> str:
     return str(text).encode("utf-8", "backslashreplace").decode("utf-8")
 
 
+def _cooperate(args: argparse.Namespace) -> int:
+    from mas_sandbox.scenarios.cooperation import load_cooperation_config
+    from mas_sandbox.scenarios.cooperation_maps import generate_world, parse_world
+    from mas_sandbox.telemetry.recorder import record_cooperation
+    from mas_sandbox.telemetry.replay import CooperationMismatch, replay_cooperation
+
+    try:
+        if args.command == "cooperate":
+            if args.at is not None and not args.depart:
+                raise ValueError("--at에는 --depart가 필요하다")
+            config = load_cooperation_config(CONFIG_DIR / "cooperation.toml")
+            if args.terrain == "fixed":
+                text = (CONFIG_DIR / "maps/cooperation_01.txt").read_text(encoding="utf-8")
+                spec, initial = parse_world(text, args.seed)
+            else:
+                spec, initial = generate_world(config, args.seed, args.terrain)
+            schedule = {(40 if args.at is None else args.at): (args.depart,)} if args.depart else {}
+            directory = args.out
+            record_cooperation(directory, spec, initial, config, args.group, schedule)
+        else:
+            directory = args.run_dir
+            if args.allow_partial:
+                raise ValueError("협력 기록은 완료된 판만 검증할 수 있다")
+        run = replay_cooperation(directory)
+    except CooperationMismatch as exc:
+        print(_safe(exc), file=sys.stderr)
+        return 1
+    except (OSError, ValueError, RunLogError) as exc:
+        print(_safe(exc), file=sys.stderr)
+        return 2
+    last = run.frames[-1]
+    print(
+        f"cooperation OK / {directory} / tick {last.state.tick} / "
+        f"{last.state.reason} / {run.checksum}"
+    )
+    if args.view:
+        try:
+            from mas_sandbox.viewer.cooperation import play
+        except ImportError:
+            print("Pygame 필요: uv sync --extra viewer", file=sys.stderr)
+            return 2
+        try:
+            play(run.spec, run.frames)
+        except Exception as exc:
+            print(_safe(exc), file=sys.stderr)
+            return 1
+    return 0
+
+
 def _replay(args: argparse.Namespace) -> int:
+    from mas_sandbox.telemetry.replay import is_cooperation_run
+
     prog = f"{PROG} replay"
+    try:
+        if is_cooperation_run(args.run_dir):
+            return _cooperate(args)
+    except RunLogError as err:
+        print(_safe(f"{prog}: 기록을 읽을 수 없다: {err}"), file=sys.stderr)
+        return 2
     viewer = _load_viewer(prog) if args.view else None
     if args.view and viewer is None:
         return 2
@@ -663,6 +731,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     """
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "cooperate":
+        return _cooperate(args)
     if args.command == "run":
         return _run(args)
     if args.command == "experiment":

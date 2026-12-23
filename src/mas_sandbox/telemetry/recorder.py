@@ -27,16 +27,23 @@ import re
 import shutil
 import subprocess
 from collections.abc import Mapping
+from dataclasses import asdict
 from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path
 from typing import BinaryIO
 
 import mas_sandbox
-from mas_sandbox.core.canonical import JsonValue, static_hash
+from mas_sandbox.core.canonical import JsonValue, canonical_json, static_hash
+from mas_sandbox.core.communication import RadioState
 from mas_sandbox.core.rng import SEED_LIMIT
+from mas_sandbox.core.transport import TransportSpec, TransportState
 from mas_sandbox.runner import EpisodeResult, EpisodeRunner, TickFrame
+from mas_sandbox.runner.cooperation import advance, make_team
 from mas_sandbox.scenarios.config import ScoreWeights
+from mas_sandbox.scenarios.cooperation import CooperationConfig
+from mas_sandbox.telemetry import cooperation_log as co_log
+from mas_sandbox.telemetry.cooperation_log import CooperationRun
 from mas_sandbox.telemetry.schema import (
     SCHEMA_VERSION,
     completed_summary,
@@ -265,3 +272,49 @@ class RunRecorder:
         _write_document(self.run_dir / SUMMARY, summary)
         self._manifest = {**self._manifest, "status": status, "error": error}
         _write_document(self.run_dir / MANIFEST, self._manifest)
+
+
+def record_cooperation(
+    directory: Path,
+    spec: TransportSpec,
+    initial: TransportState,
+    config: CooperationConfig,
+    group: str,
+    departures: Mapping[int, tuple[str, ...]] | None = None,
+) -> CooperationRun:
+    """독립된 협력 기록 한 판을 새 디렉터리에 쓴다. 마지막 요약이 완료 표식이다."""
+    team, limits = make_team(group, config, spec.seed)
+    schedule = departures or {}
+    if initial.tick or initial.reason or initial.pair:
+        raise ValueError("협력 기록은 초기 상태에서 시작해야 한다")
+    if any(
+        type(t) is not int or not 1 <= t <= spec.rules.max_ticks or not set(names) <= set(team)
+        for t, names in schedule.items()
+    ):
+        raise ValueError("잘못된 이탈 일정")
+    header = {
+        "schema_version": co_log.VERSION,
+        "spec": asdict(spec),
+        "initial": asdict(initial),
+        "group": group,
+        "config": asdict(config),
+        "schedule": {str(t): names for t, names in schedule.items()},
+    }
+    checksum = run_id = co_log.digest(header)
+    directory.mkdir(parents=True, exist_ok=False)
+    (directory / co_log.HEADER).write_text(canonical_json(header) + "\n", encoding="utf-8")
+    frames = []
+    state, radio = initial, RadioState()
+    with (directory / EVENTS).open("x", encoding="utf-8") as stream:
+        while not state.reason:
+            tick = state.tick + 1
+            frame = advance(spec, state, radio, team, limits, departures=schedule.get(tick, ()))
+            row = co_log.event(frame, tick, run_id, checksum)
+            stream.write(canonical_json(row) + "\n")
+            checksum = str(row["checksum"])
+            frames.append(frame)
+            state, radio = frame.state, frame.radio
+    (directory / SUMMARY).write_text(
+        canonical_json(co_log.summary(frames[-1], checksum)) + "\n", encoding="utf-8"
+    )
+    return CooperationRun(spec, tuple(frames), checksum)
