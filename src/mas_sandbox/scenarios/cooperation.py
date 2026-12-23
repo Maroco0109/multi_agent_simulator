@@ -4,6 +4,7 @@ import tomllib
 from dataclasses import dataclass, fields
 from pathlib import Path
 
+from mas_sandbox.core.communication import RadioLimits
 from mas_sandbox.scenarios.config import ConfigError
 
 
@@ -25,6 +26,16 @@ class CooperationConfig:
     message_ttl: int = 10
     bid_ticks: int = 3
     lease_ticks: int = 10
+
+    def radio_limits(self, *, enabled: bool = True, unlimited: bool = False) -> RadioLimits:
+        """A군은 송신 금지, F군은 판당 제한만 해제한다."""
+        return RadioLimits(
+            enabled=enabled,
+            per_tick=self.messages_per_tick,
+            per_episode=None if unlimited else self.messages_per_episode,
+            max_bytes=self.message_bytes,
+            ttl=self.message_ttl,
+        )
 
     def __post_init__(self) -> None:
         for item in fields(self):

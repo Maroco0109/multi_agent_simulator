@@ -6,18 +6,22 @@ from typing import Literal
 from mas_sandbox.core.models import Position
 from mas_sandbox.core.observation import AgentView, TileView
 
+type MessageKind = Literal["DISCOVERY", "REQUEST", "BID", "ASSIGN", "RELEASE"]
+
 
 @dataclass(frozen=True)
 class ReceivedMessage:
     sender: str
     sequence: int
-    kind: Literal["DISCOVERY", "REQUEST", "BID", "ASSIGN", "RELEASE"]
+    kind: MessageKind
     observed_tick: int
     sent_tick: int
     received_tick: int
     expires_tick: int
     target: Position | str
     bid: int | None = None
+    subject: Literal["CARGO", "EXIT"] = "CARGO"
+    request: tuple[str, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -49,3 +53,16 @@ class PolicyInput:
                 and msg.sent_tick + 1 == msg.received_tick <= self.tick < msg.expires_tick
             ):
                 raise ValueError("유효 수신 구간 밖의 메시지")
+
+    @property
+    def board(self) -> tuple[ReceivedMessage, ...]:
+        return information_board(self.inbox)
+
+
+def information_board(inbox: tuple[ReceivedMessage, ...]) -> tuple[ReceivedMessage, ...]:
+    """발견은 대상별, 역할 메시지는 종류·발신자별로 최신 한 건만 남긴다."""
+    latest: dict[tuple[str, str], ReceivedMessage] = {}
+    for m in sorted(inbox, key=lambda m: (-m.observed_tick, m.sender, -m.sequence)):
+        key = m.kind, m.subject if m.kind == "DISCOVERY" else m.sender
+        latest.setdefault(key, m)
+    return tuple(latest[key] for key in sorted(latest))
