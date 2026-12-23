@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from time import perf_counter_ns
 from types import MappingProxyType
 
 from mas_sandbox.core.communication import RadioLimits, RadioState, begin_tick, broadcast
@@ -163,6 +164,7 @@ def advance(
     *,
     departures: tuple[str, ...] = (),
     call_order: tuple[str, ...] | None = None,
+    on_decision_ns: Callable[[str, int], None] | None = None,
 ) -> CooperationFrame:
     """모든 입력을 먼저 만든다. 전달한 정책은 각자 상태를 독립적으로 관리해야 한다."""
     turn = observe(spec, state, radio, limits, departures)
@@ -179,7 +181,12 @@ def advance(
         policy = policies[name]
         if isinstance(policy, CooperationAgent):
             views[name] = policy.prepare(views[name])
-    decisions = {name: policies[name](views[name]) for name in order}
+    decisions = {}
+    for name in order:
+        start = perf_counter_ns() if on_decision_ns else 0
+        decisions[name] = policies[name](views[name])
+        if on_decision_ns:
+            on_decision_ns(name, perf_counter_ns() - start)
     frame = resolve_turn(spec, turn, decisions, limits)
     radio = frame.radio
     for message in radio.pending:

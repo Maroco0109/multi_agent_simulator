@@ -1,0 +1,534 @@
+{
+  "config": {
+    "agents": 3,
+    "bid_ticks": 3,
+    "energy_per_tick": 1,
+    "height": 20,
+    "initial_energy": 100,
+    "lease_ticks": 10,
+    "max_energy": 100,
+    "max_ticks": 200,
+    "message_bytes": 256,
+    "message_ttl": 10,
+    "messages_per_episode": 20,
+    "messages_per_tick": 1,
+    "supply_cells": 8,
+    "supply_gain": 20,
+    "vision_radius": 3,
+    "width": 20
+  },
+  "departure_tick": 40,
+  "development": [
+    {
+      "layout_hash": "12ff53b22d084e7d53f2c9b8c2977cfdd8ddfdfc84e531c1de255a7916441dc5",
+      "rejected": [],
+      "seat": "A",
+      "seed": 42,
+      "terrain": "default"
+    },
+    {
+      "layout_hash": "f16e7e0275d7b7a2c528a9484aa66837af1bfcdd87b1dd9afcd1e012e42658bd",
+      "rejected": [],
+      "seat": "B",
+      "seed": 42,
+      "terrain": "open"
+    },
+    {
+      "layout_hash": "083e1a6b222272cd1a97cfd9f40ddc252209129dc3d1778c68b4845f5449af85",
+      "rejected": [],
+      "seat": "C",
+      "seed": 42,
+      "terrain": "bottleneck"
+    },
+    {
+      "layout_hash": "49a632f043694f5d7192cec7b4753517ca3b7088c815baa61642c5de455456cb",
+      "rejected": [],
+      "seat": "A",
+      "seed": 42,
+      "terrain": "rooms"
+    }
+  ],
+  "evaluation": [
+    {
+      "layout_hash": "aac2ebc54c8b151352b0ec8d3f294fcee6748a73fb2a3756be20b8f1a92ba995",
+      "rejected": [],
+      "seat": "A",
+      "seed": 605000,
+      "terrain": "default"
+    },
+    {
+      "layout_hash": "90db2b190a4e071335640a341014fc864dcccd67b5e5ddab12ec75f83a880dd9",
+      "rejected": [],
+      "seat": "B",
+      "seed": 605001,
+      "terrain": "default"
+    },
+    {
+      "layout_hash": "7676360950f2364055ac6e58c298966c9323ea782d4531db70bd260ccf1447b6",
+      "rejected": [],
+      "seat": "C",
+      "seed": 605002,
+      "terrain": "default"
+    },
+    {
+      "layout_hash": "a9f2b80c9db20241dedb65ce8380c6a65dd2fb598631510ff9a423c76881bb0e",
+      "rejected": [],
+      "seat": "A",
+      "seed": 605003,
+      "terrain": "default"
+    },
+    {
+      "layout_hash": "c6dc6aa08563f400beefafbd19e7f7c9eb3507d5af8aa2afb402a6c0ca522186",
+      "rejected": [],
+      "seat": "B",
+      "seed": 605004,
+      "terrain": "default"
+    },
+    {
+      "layout_hash": "4a1b6e60557d5d49dc33cd04305acf1382d16448d1664ee26ab0e698dd201aa3",
+      "rejected": [],
+      "seat": "C",
+      "seed": 605005,
+      "terrain": "default"
+    },
+    {
+      "layout_hash": "df41c2bf9bba3c04cd9b95d7dcbedd86e07a51c2148a218c939d3f3ea51c486c",
+      "rejected": [],
+      "seat": "A",
+      "seed": 605006,
+      "terrain": "default"
+    },
+    {
+      "layout_hash": "b6ff7dcc790a924af85334084c64a2d1b315d0ea4617ccedcafa02b7987c7b1b",
+      "rejected": [],
+      "seat": "B",
+      "seed": 605007,
+      "terrain": "default"
+    },
+    {
+      "layout_hash": "8afa1e710e43edf04ab32086e7c78b2f997d3644e8a954609ed6063017a4a6ad",
+      "rejected": [],
+      "seat": "C",
+      "seed": 605008,
+      "terrain": "default"
+    },
+    {
+      "layout_hash": "5c4a7ba65d48f70dd99c9ac393e27787bbe49098fefc5ec1b35193121496b404",
+      "rejected": [],
+      "seat": "A",
+      "seed": 605009,
+      "terrain": "default"
+    },
+    {
+      "layout_hash": "acfc9a98546c48ed0c848cc8391e105eae6dd41fc639d6458954aea9895da1a7",
+      "rejected": [],
+      "seat": "B",
+      "seed": 605010,
+      "terrain": "default"
+    },
+    {
+      "layout_hash": "3f22cba32ed9f7eaffdc536310194a123fe9e5d9bbb46da4f3e083897216bf5f",
+      "rejected": [],
+      "seat": "C",
+      "seed": 605011,
+      "terrain": "default"
+    },
+    {
+      "layout_hash": "f7eff2ce0fd75ce93da03c56791c7257047783cd033034870161ecf2f1f353fe",
+      "rejected": [],
+      "seat": "A",
+      "seed": 605012,
+      "terrain": "default"
+    },
+    {
+      "layout_hash": "802873262148b95045428991ef1a6df04e4e0ef34ac0fc139a96986c4131d9b8",
+      "rejected": [],
+      "seat": "B",
+      "seed": 605013,
+      "terrain": "default"
+    },
+    {
+      "layout_hash": "e41f17743abc37dfc56ae948478f2f90d46b675a12cb2eea8aa4cb839c0d491a",
+      "rejected": [],
+      "seat": "C",
+      "seed": 605014,
+      "terrain": "default"
+    },
+    {
+      "layout_hash": "f777547b50844f28fef3cb99502cf4df4069afe18985c139291438ec60003f73",
+      "rejected": [],
+      "seat": "B",
+      "seed": 605015,
+      "terrain": "open"
+    },
+    {
+      "layout_hash": "a8f7a57771dce05631182eb4c3a39e9112162945ade1040325c6a494dce7ec60",
+      "rejected": [],
+      "seat": "C",
+      "seed": 605016,
+      "terrain": "open"
+    },
+    {
+      "layout_hash": "4e0ddd7b4633ad8e1636ce02d4599432f27abfa3f40d235d888f35f6549cf5a9",
+      "rejected": [],
+      "seat": "A",
+      "seed": 605017,
+      "terrain": "open"
+    },
+    {
+      "layout_hash": "0d8aa1c721db0a6103b266f404829444dd227a0f706d3a4f911cf76ab0811c75",
+      "rejected": [],
+      "seat": "B",
+      "seed": 605018,
+      "terrain": "open"
+    },
+    {
+      "layout_hash": "cd957a9f2001392363379221b42980d15b28ba8dfecf086def02ee4ee7e7b3aa",
+      "rejected": [],
+      "seat": "C",
+      "seed": 605019,
+      "terrain": "open"
+    },
+    {
+      "layout_hash": "f70ea7b6e7298f6b1604037f5f81ae9dcdc8edf6aec99da7a805519d5e4c6772",
+      "rejected": [],
+      "seat": "A",
+      "seed": 605020,
+      "terrain": "open"
+    },
+    {
+      "layout_hash": "f637b201982dafc4d8bd2b035b86a1ebcd3838114257e3b24544c632a17e92b7",
+      "rejected": [],
+      "seat": "B",
+      "seed": 605021,
+      "terrain": "open"
+    },
+    {
+      "layout_hash": "28fd0f38a6599f8d97aae1c4a2acdff8fdc21975490af55f1d6c7eaee2c1505f",
+      "rejected": [],
+      "seat": "C",
+      "seed": 605022,
+      "terrain": "open"
+    },
+    {
+      "layout_hash": "061fc412e7a35cd31d01a23e9722ae30b2fd6fb3a439009e0ce19111a536b163",
+      "rejected": [],
+      "seat": "A",
+      "seed": 605023,
+      "terrain": "open"
+    },
+    {
+      "layout_hash": "f377fa2a34e13c807d58bb425005bf804d4ab9d06d985c40100d02b1e2e27b0a",
+      "rejected": [],
+      "seat": "B",
+      "seed": 605024,
+      "terrain": "open"
+    },
+    {
+      "layout_hash": "c496da22dd318c791684715c07ea8d14eac962127575badd31d3aea85d841778",
+      "rejected": [],
+      "seat": "C",
+      "seed": 605025,
+      "terrain": "open"
+    },
+    {
+      "layout_hash": "d936961ad4f484fbc8e4c10ba11aeb15fe24c21c649b32a61689d15d71369522",
+      "rejected": [],
+      "seat": "A",
+      "seed": 605026,
+      "terrain": "open"
+    },
+    {
+      "layout_hash": "2b6f982911449605aa6f895926d69193befef9ab6fef329070d9b2b19d6c8df3",
+      "rejected": [],
+      "seat": "B",
+      "seed": 605027,
+      "terrain": "open"
+    },
+    {
+      "layout_hash": "a1252f2c14fa892b0284ee3b7b14883c4a384697f9a5e288d6596db0905aeffd",
+      "rejected": [],
+      "seat": "C",
+      "seed": 605028,
+      "terrain": "open"
+    },
+    {
+      "layout_hash": "397b4d64c455b7d031582612c2daf8adc48ebac1a91a42106aec33fe0aac86ef",
+      "rejected": [],
+      "seat": "A",
+      "seed": 605029,
+      "terrain": "open"
+    },
+    {
+      "layout_hash": "689a44a045bf9ade00d5743747b306d4e91aa7665665484893055e208a72dc27",
+      "rejected": [],
+      "seat": "C",
+      "seed": 605030,
+      "terrain": "bottleneck"
+    },
+    {
+      "layout_hash": "c1cc558bd3529b54d8a51440cdd30fba1e636d627e5cff46c4b0b12dd828cd18",
+      "rejected": [],
+      "seat": "A",
+      "seed": 605031,
+      "terrain": "bottleneck"
+    },
+    {
+      "layout_hash": "1c2a002e19af164907fda0712961846bb547918aca5360df5cb0522067fbba06",
+      "rejected": [],
+      "seat": "B",
+      "seed": 605032,
+      "terrain": "bottleneck"
+    },
+    {
+      "layout_hash": "6d0692356a8a75c6af82b08d4f928621f5fb80e2553160b6c3ee446538d30f89",
+      "rejected": [],
+      "seat": "C",
+      "seed": 605033,
+      "terrain": "bottleneck"
+    },
+    {
+      "layout_hash": "a50608bf9a7ddd0ccf25f7d97e7141af450a629b714a1bf7ccd99793be0decad",
+      "rejected": [],
+      "seat": "A",
+      "seed": 605034,
+      "terrain": "bottleneck"
+    },
+    {
+      "layout_hash": "3d578629fea352daaa9f549d39874dea611a3faabe21477a13e333342c3972c4",
+      "rejected": [],
+      "seat": "B",
+      "seed": 605035,
+      "terrain": "bottleneck"
+    },
+    {
+      "layout_hash": "72e494e59f60148976cf8bf2663f8a80fa8ad0e956773da52d3816509d721eac",
+      "rejected": [],
+      "seat": "C",
+      "seed": 605036,
+      "terrain": "bottleneck"
+    },
+    {
+      "layout_hash": "2bdf0856b6eaaeb01811c09c56b1ad870d094e8e99521a339f78c1e4b5f08fd8",
+      "rejected": [],
+      "seat": "A",
+      "seed": 605037,
+      "terrain": "bottleneck"
+    },
+    {
+      "layout_hash": "c9618d7d8e71965c952e53d129b5f3dcfbda4714f15a4cf995e13df5e00a2092",
+      "rejected": [],
+      "seat": "B",
+      "seed": 605038,
+      "terrain": "bottleneck"
+    },
+    {
+      "layout_hash": "c5e3b8143c0ec5b3b8f03f46fd466ccd291e506ec17b8f6f86629f852c56dbd6",
+      "rejected": [],
+      "seat": "C",
+      "seed": 605039,
+      "terrain": "bottleneck"
+    },
+    {
+      "layout_hash": "bd7c85a5c514f5723287379d64c5e37ff21315fac2ef8e1f9b8351dd5f4bd147",
+      "rejected": [],
+      "seat": "A",
+      "seed": 605040,
+      "terrain": "bottleneck"
+    },
+    {
+      "layout_hash": "90fc1b8f5c91f60d653e622cd16adb7713294d00dc0ff243c9332dc2e250b0de",
+      "rejected": [],
+      "seat": "B",
+      "seed": 605041,
+      "terrain": "bottleneck"
+    },
+    {
+      "layout_hash": "2b7be5916212007f88f25df5aa58bac7d93c1d699f7c33f4880cec887c389dfa",
+      "rejected": [],
+      "seat": "C",
+      "seed": 605042,
+      "terrain": "bottleneck"
+    },
+    {
+      "layout_hash": "72541356fc5311b2424af0f8775f381efe4ad40c2e99fc5c0afe955ccbf305d8",
+      "rejected": [],
+      "seat": "A",
+      "seed": 605043,
+      "terrain": "bottleneck"
+    },
+    {
+      "layout_hash": "c7989e41d0510edbf1e6a4305b7924c558cf6696e548f07d31a7a1c27af8c09e",
+      "rejected": [],
+      "seat": "B",
+      "seed": 605044,
+      "terrain": "bottleneck"
+    },
+    {
+      "layout_hash": "100cc1424703429dfd1115cb701930f05306cd593e45f800868ff8def550fffd",
+      "rejected": [],
+      "seat": "A",
+      "seed": 605045,
+      "terrain": "rooms"
+    },
+    {
+      "layout_hash": "31eec92e774e1f3ba623a88e8e281ede86d24cbcae88b16e4472d569e6054ac2",
+      "rejected": [],
+      "seat": "B",
+      "seed": 605046,
+      "terrain": "rooms"
+    },
+    {
+      "layout_hash": "b27c82a78ad828fc192b55d36effd74877d286321b45ef512df25eb25a2b6a56",
+      "rejected": [],
+      "seat": "C",
+      "seed": 605047,
+      "terrain": "rooms"
+    },
+    {
+      "layout_hash": "d4d6dd5ef1002182454f9ba6402ad8ca32bbfb4f25b3b487a53deed05d42fdd2",
+      "rejected": [],
+      "seat": "A",
+      "seed": 605048,
+      "terrain": "rooms"
+    },
+    {
+      "layout_hash": "363843f62c87a76fdc2687e2e2ae56601433040529a734cfdd152060c2548ab1",
+      "rejected": [],
+      "seat": "B",
+      "seed": 605049,
+      "terrain": "rooms"
+    },
+    {
+      "layout_hash": "092280ff980a590002ecfd9fcd8e94565b90672848571986bf16463379da4612",
+      "rejected": [],
+      "seat": "C",
+      "seed": 605050,
+      "terrain": "rooms"
+    },
+    {
+      "layout_hash": "aab082af57584ad934927a81f2068b3d65ccf15f41df70f0d5f3d1067846205f",
+      "rejected": [],
+      "seat": "A",
+      "seed": 605051,
+      "terrain": "rooms"
+    },
+    {
+      "layout_hash": "c0c7b54455d8cf556002b6c3675ad4e0ea6be33964605b014441bb47576122ef",
+      "rejected": [],
+      "seat": "B",
+      "seed": 605052,
+      "terrain": "rooms"
+    },
+    {
+      "layout_hash": "bac7b9448e78db7616df16b732d003b41152f0dc2e0549b60aa769a3fbfa4dbb",
+      "rejected": [],
+      "seat": "C",
+      "seed": 605053,
+      "terrain": "rooms"
+    },
+    {
+      "layout_hash": "5c9306d0c0ca76e1068e3ad855c1e2cbd2819089dcc8c6360c66a52f6dd4daa7",
+      "rejected": [],
+      "seat": "A",
+      "seed": 605054,
+      "terrain": "rooms"
+    },
+    {
+      "layout_hash": "b310ae9e2f919ecb785969ceff82b26ddc55a821b748761e02b6df9a05cb6b28",
+      "rejected": [],
+      "seat": "B",
+      "seed": 605055,
+      "terrain": "rooms"
+    },
+    {
+      "layout_hash": "b52894c77637e37a2aadfbe2ad089c9560a64e9c744958f82aed11203748e458",
+      "rejected": [],
+      "seat": "C",
+      "seed": 605056,
+      "terrain": "rooms"
+    },
+    {
+      "layout_hash": "1ee8ee9ff6bdff7a3cd9c7ff18ab51ff16c16c3e63e4f9599a68e8c55e510fe0",
+      "rejected": [],
+      "seat": "A",
+      "seed": 605057,
+      "terrain": "rooms"
+    },
+    {
+      "layout_hash": "cc378c1f7a20ab242dc610f4d10b784fb8acffa9782c39177dfe6d3a5dc3f668",
+      "rejected": [],
+      "seat": "B",
+      "seed": 605058,
+      "terrain": "rooms"
+    },
+    {
+      "layout_hash": "4d491b4b82dab25fc1ef1309870807436c3174e216149e62e6f42ba02a1dc94c",
+      "rejected": [],
+      "seat": "C",
+      "seed": 605059,
+      "terrain": "rooms"
+    }
+  ],
+  "excluded_development_seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    42
+  ],
+  "primary": {
+    "bootstrap": "paired within terrain",
+    "condition": "normal",
+    "contrast": "B-A",
+    "lower_bound_gt": 0,
+    "minimum_gain_pp": 5,
+    "percentiles": [
+      2.5,
+      97.5
+    ],
+    "replicates": 5000,
+    "seed": 42
+  },
+  "schema": "cooperation.freeze.v1",
+  "secondary": {
+    "condition": "dropout",
+    "contrast": "E-D"
+  },
+  "sha256": {
+    "scripts/cooperation_pilot.py": "115e67c9aab584e5da9dbb6abff8cf0432182212076751ab291ef4f99ec10974",
+    "src/mas_sandbox/core/canonical.py": "f5c16b63229b6dbb87af0d7d5b8ea15fbda43dddd9a9fe2f2378b57ccd548cc8",
+    "src/mas_sandbox/core/communication.py": "32f8d242feaf9bd5ee8e9d1c64f71202f574b01887c858ac14e7ad68ce35b372",
+    "src/mas_sandbox/core/cooperation.py": "e575875f985cbbc58cf5b41295365ffc36a3c2d1111532dc045158ed18f5ba6c",
+    "src/mas_sandbox/core/models.py": "af7d9c930b7fdc8a3f5a9791b5d301daa2adb443fdf734b77164abacb28b079a",
+    "src/mas_sandbox/core/observation.py": "6b0f714708ee71c4a745593443bdaefc763185eaaf10a551e9b4561000cab859",
+    "src/mas_sandbox/core/pathfinding.py": "04ac4d24ebfc0fbda67b272a8418459915a0d86fd1fefff7fe76dffe62c426b4",
+    "src/mas_sandbox/core/rng.py": "e2a4aaeb9df3f7a9a0b8ab8811afc1d766c5949d3a3b39a60ed049eb39cbf636",
+    "src/mas_sandbox/core/transport.py": "0cadd26edd55e525666a5ed2c31e3aad6cd67d39425a4ac12e08cb49a6dd2b49",
+    "src/mas_sandbox/policies/cooperation.py": "c95cff49cc842a0d4da53c71144746513829967110796b7e714e22340757c125",
+    "src/mas_sandbox/policies/cooperation_auction.py": "4e5ea505b5f354078cdfe05e0e633e7e6678c1742f01ea929f865c1381eb34c6",
+    "src/mas_sandbox/policies/cooperation_motion.py": "229cb65fca069a9a39aadb6c97068f041f052d2bb2d40cc188209a92c8f985a3",
+    "src/mas_sandbox/policies/pathfinding.py": "914d99f2c5468a91ab53c5979921d96e345f0886528e86e0d562f8727f76f6c6",
+    "src/mas_sandbox/runner/cooperation.py": "b9eb76455666fca3e0f5d6c92cc8663fb563cf0a1944ed4b32f9a94ca64a9c7e",
+    "src/mas_sandbox/runner/cooperation_study.py": "763b1e056d4f2aec1c6cdc5f542f9caecfa113ebc5d6f75daf56f90783feab5b",
+    "src/mas_sandbox/scenarios/cooperation.py": "73946812935fb786b2c65a793f631a46aac890e9a5c0f03a74454c64baaea6f6",
+    "src/mas_sandbox/scenarios/cooperation_maps.py": "cbbda71c1a874ed7eb7d60ed089d87891760264d54bacf6215d585d450fcdbdb",
+    "src/mas_sandbox/telemetry/cooperation.py": "91f22cdbdc0b096c23ef922823f06d4cecc21002e2bee7cd7fea3b4f3462999e",
+    "src/mas_sandbox/telemetry/cooperation_log.py": "350e5fc8256e5e11068c2af1d2037b95bf64fffc1ae606df44a8d84096ebfd7c",
+    "src/mas_sandbox/telemetry/cooperation_metrics.py": "7db0a8b8473cddab0ced531bb1622a34939a57fe321b278095ae389f167c5634",
+    "src/mas_sandbox/telemetry/cooperation_samples.py": "6cbc085469cbbbb357fbc4ab5001ed7729e93aab5fc6a61b00c433dec0d4ca3e",
+    "src/mas_sandbox/telemetry/recorder.py": "a2c99808575bd1fb2d0294e5b7af84019496c498dbd6934329029b99dd19dc43",
+    "src/mas_sandbox/telemetry/replay.py": "34172943c57f169535c9d12c79aaac79f6d8fa80d1fee4bf0eed33a2d12fa5f5"
+  }
+}
