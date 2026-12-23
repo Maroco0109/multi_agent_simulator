@@ -1,0 +1,37 @@
+{
+  "split": "evaluation",
+  "freeze_sha256": "a5ac5fc6338d457d5068a53bd05bf7af2767bcaec7c3b440fe74dfa71a545d42",
+  "runner_sha256": "00ac24fd9a362e9b5b4df08efbd11e7b62af7f5bea4a13cd11b41c2fa58858cd",
+  "episodes": 720,
+  "csv_sha256": "227d3dbf4ac38190c7335ae4734f733acd4fe59e295511fb9558228b3072bfa9",
+  "resumed": 0,
+  "ticks": 72475,
+  "decisions": 192946,
+  "log_bytes": 336920886,
+  "elapsed_seconds": 204.0526944999583,
+  "peak_rss_mib": 50.65625,
+  "initial_resources": {
+    "swap_mib": 989.62,
+    "pressure": 1,
+    "free_mib": 284443
+  },
+  "peak_swap_increase_mib": 0.32000000000005,
+  "latency_us": {
+    "A": {
+      "p50": 163.458,
+      "p95": 652.875
+    },
+    "B": {
+      "p50": 192.209,
+      "p95": 661.167
+    },
+    "C": {
+      "p50": 251.958,
+      "p95": 723.583
+    },
+    "tick": {
+      "p50": 706.333,
+      "p95": 1581.708
+    }
+  }
+}
