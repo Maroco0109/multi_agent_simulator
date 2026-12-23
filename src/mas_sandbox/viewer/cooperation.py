@@ -56,9 +56,14 @@ def render(
         }
         agents = {a.agent_id: a.position for a in frame.state.agents}
         cargo, supplies, tick = frame.state.cargo, frame.state.supplies, frame.state.tick
-        messages = frame.radio.pending
         pair = frame.state.pair
-        text(f"ALL / AFTER ACTION / tick {tick}", 24, 67)
+        if frame.result is None:
+            # Withdrawal ended the turn before actions. Radio still holds the previous tick.
+            messages = ()
+            text(f"ALL / DEPARTURE / tick {tick + 1}", 24, 67)
+        else:
+            messages = frame.radio.pending
+            text(f"ALL / AFTER ACTION / tick {tick}", 24, 67)
     visible = {t.position for t in view.tiles} if view else set(tiles)
     for p, tile in tiles.items():
         shade = TILES[tile] if p in visible else tuple(c * 2 // 3 for c in TILES[tile])

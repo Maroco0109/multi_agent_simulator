@@ -20,7 +20,22 @@ uv run python -m mas_sandbox cooperate --terrain rooms --group E --seed 42 --out
 uv run python -m mas_sandbox replay runs/co08-handoff-success
 ```
 
-전체 판단은 검증된 리플레이에 기존 extract_samples 함수를 호출해 추출한다. 호출 전에 require_development로 시드·초기 상태 해시·에피소드 ID를 검사하고, 추출 시 split="development"와 제외 에피소드 집합을 전달한다. 공개 샘플은 위 실행기로 재생성할 수 있다.
+개발 기록을 추출할 때는 저장소 루트에서 다음 경로를 쓴다. 위 명령으로 만든 방 구조 예제는 276건을 반환한다.
+
+```sh
+PYTHONPATH=scripts uv run python - <<'PYTHON'
+from pathlib import Path
+from cooperation_handoff import DevelopmentExporter
+from mas_sandbox.telemetry.replay import replay_cooperation
+
+exporter = DevelopmentExporter()
+run = replay_cooperation(Path("runs/co08-handoff-success"))
+samples = exporter.samples(run, "dev-rooms-42-E", terrain="rooms", group="E")
+print(sum(1 for _ in samples))
+PYTHON
+```
+
+`DevelopmentExporter`는 동결된 설정과 제외 목록을 한 번 읽는다. 생성 맵의 지형과 실험군을 지정하면 기록의 시드로 초기 배치를 복원해 제외 여부를 검사한다. 마지막 틱까지 규칙 정책을 다시 실행해 배정·관측·행동과 상태를 대조한 뒤 첫 샘플을 내보낸다. 고정 연습 맵이나 다른 정책의 기록에는 이 경로를 적용할 수 없다. 동결된 CO-06 저수준 함수 `extract_samples`만 직접 호출하면 이름을 바꾼 판을 구분할 수 없으므로 학습 데이터 진입점으로 쓰지 않는다.
 
 평가 제외 목록은 CO-07의 60개 초기 배치와 720개 에피소드 ID를 모두 포함한다. 동일 시드 또는 동일 초기 상태는 군·좌석·이탈 일정·이름을 바꾸어도 학습에서 제외한다. 검사 함수는 ID 변경으로 이 제한을 우회하는 입력도 거부한다. 6차 데이터 파이프라인은 이 검사를 적용해야 한다. 목록 자체가 외부 학습 코드를 자동 제어하지는 않는다.
 
