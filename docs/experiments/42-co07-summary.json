@@ -1,0 +1,3118 @@
+{
+  "condition": {
+    "dropout": {
+      "cargo_revisit_rate": 0.846662507797879,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.2286005152497299,
+      "episodes": 360,
+      "failure_stages": {
+        "ASSEMBLY": 95,
+        "TRANSPORT": 215
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 310
+      },
+      "recovery": {
+        "affected": 129,
+        "delivered_after_reassignment": 5,
+        "delivery_successes": 5,
+        "reassigned": 50,
+        "reassignment_ticks_median": 10.0,
+        "without_reassignment": 79
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.1388888888888889,
+      "successes": 50,
+      "successful_ticks_median": 39.0,
+      "ticks": 36556,
+      "totals": {
+        "cargo_moves": 8015,
+        "cargo_revisits": 6786,
+        "carry_ticks_A": 6237,
+        "carry_ticks_B": 6592,
+        "carry_ticks_C": 6225,
+        "collision_agent_ticks": 3891,
+        "departure_assigned": 95,
+        "departure_carrier": 75,
+        "departure_injected": 333,
+        "duplicate_first_visits": 11003,
+        "eligible_deliveries": 7569,
+        "exhausted_agents": 437,
+        "individual_first_visits": 48132,
+        "paired_ticks": 9527,
+        "proposed": 5241,
+        "received": 7569,
+        "rejected": 0,
+        "sent": 5241,
+        "sent_bytes": 830273,
+        "stationary_carry_ticks": 1387
+      }
+    },
+    "normal": {
+      "cargo_revisit_rate": 0.7803349801180866,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.2702921493847593,
+      "episodes": 360,
+      "failure_stages": {
+        "ASSEMBLY": 50,
+        "TRANSPORT": 232
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 282
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.21666666666666667,
+      "successes": 78,
+      "successful_ticks_median": 52.0,
+      "ticks": 35919,
+      "totals": {
+        "cargo_moves": 8299,
+        "cargo_revisits": 6476,
+        "carry_ticks_A": 8097,
+        "carry_ticks_B": 9132,
+        "carry_ticks_C": 6341,
+        "collision_agent_ticks": 10648,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 15025,
+        "eligible_deliveries": 12790,
+        "exhausted_agents": 676,
+        "individual_first_visits": 55588,
+        "paired_ticks": 11785,
+        "proposed": 6636,
+        "received": 12790,
+        "rejected": 0,
+        "sent": 6636,
+        "sent_bytes": 1052617,
+        "stationary_carry_ticks": 3408
+      }
+    }
+  },
+  "group_condition": {
+    "dropout/A": {
+      "cargo_revisit_rate": 0.8935336381450033,
+      "delivery_rate": null,
+      "duplicate_exploration_rate": 0.22595728547959054,
+      "episodes": 60,
+      "failure_stages": {
+        "ASSEMBLY": 15,
+        "TRANSPORT": 44
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 59
+      },
+      "recovery": {
+        "affected": 15,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 15
+      },
+      "rejection_rate": null,
+      "success_rate": 0.016666666666666666,
+      "successes": 1,
+      "successful_ticks_median": 30,
+      "ticks": 6430,
+      "totals": {
+        "cargo_moves": 1531,
+        "cargo_revisits": 1368,
+        "carry_ticks_A": 1237,
+        "carry_ticks_B": 1230,
+        "carry_ticks_C": 1277,
+        "collision_agent_ticks": 693,
+        "departure_assigned": 0,
+        "departure_carrier": 15,
+        "departure_injected": 59,
+        "duplicate_first_visits": 1788,
+        "eligible_deliveries": 0,
+        "exhausted_agents": 84,
+        "individual_first_visits": 7913,
+        "paired_ticks": 1872,
+        "proposed": 0,
+        "received": 0,
+        "rejected": 0,
+        "sent": 0,
+        "sent_bytes": 0,
+        "stationary_carry_ticks": 325
+      }
+    },
+    "dropout/B": {
+      "cargo_revisit_rate": 0.8560105680317041,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.22841486233627373,
+      "episodes": 60,
+      "failure_stages": {
+        "ASSEMBLY": 12,
+        "TRANSPORT": 38
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 50
+      },
+      "recovery": {
+        "affected": 11,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 11
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.16666666666666666,
+      "successes": 10,
+      "successful_ticks_median": 41.0,
+      "ticks": 5895,
+      "totals": {
+        "cargo_moves": 1514,
+        "cargo_revisits": 1296,
+        "carry_ticks_A": 1140,
+        "carry_ticks_B": 1232,
+        "carry_ticks_C": 1290,
+        "collision_agent_ticks": 663,
+        "departure_assigned": 0,
+        "departure_carrier": 11,
+        "departure_injected": 55,
+        "duplicate_first_visits": 1709,
+        "eligible_deliveries": 1084,
+        "exhausted_agents": 73,
+        "individual_first_visits": 7482,
+        "paired_ticks": 1831,
+        "proposed": 769,
+        "received": 1084,
+        "rejected": 0,
+        "sent": 769,
+        "sent_bytes": 122409,
+        "stationary_carry_ticks": 296
+      }
+    },
+    "dropout/C": {
+      "cargo_revisit_rate": 0.8076256499133448,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.23269172629245188,
+      "episodes": 60,
+      "failure_stages": {
+        "ASSEMBLY": 32,
+        "TRANSPORT": 24
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 56
+      },
+      "recovery": {
+        "affected": 38,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 38
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.06666666666666667,
+      "successes": 4,
+      "successful_ticks_median": 35.0,
+      "ticks": 6631,
+      "totals": {
+        "cargo_moves": 577,
+        "cargo_revisits": 466,
+        "carry_ticks_A": 665,
+        "carry_ticks_B": 665,
+        "carry_ticks_C": 0,
+        "collision_agent_ticks": 822,
+        "departure_assigned": 38,
+        "departure_carrier": 10,
+        "departure_injected": 57,
+        "duplicate_first_visits": 2309,
+        "eligible_deliveries": 974,
+        "exhausted_agents": 67,
+        "individual_first_visits": 9923,
+        "paired_ticks": 665,
+        "proposed": 725,
+        "received": 974,
+        "rejected": 0,
+        "sent": 725,
+        "sent_bytes": 115475,
+        "stationary_carry_ticks": 74
+      }
+    },
+    "dropout/D": {
+      "cargo_revisit_rate": 0.8409986859395532,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.22738710104621904,
+      "episodes": 60,
+      "failure_stages": {
+        "ASSEMBLY": 11,
+        "TRANSPORT": 37
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 48
+      },
+      "recovery": {
+        "affected": 15,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 15
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.2,
+      "successes": 12,
+      "successful_ticks_median": 43.5,
+      "ticks": 5854,
+      "totals": {
+        "cargo_moves": 1522,
+        "cargo_revisits": 1280,
+        "carry_ticks_A": 1134,
+        "carry_ticks_B": 1210,
+        "carry_ticks_C": 1266,
+        "collision_agent_ticks": 611,
+        "departure_assigned": 7,
+        "departure_carrier": 13,
+        "departure_injected": 54,
+        "duplicate_first_visits": 1717,
+        "eligible_deliveries": 1427,
+        "exhausted_agents": 69,
+        "individual_first_visits": 7551,
+        "paired_ticks": 1805,
+        "proposed": 954,
+        "received": 1427,
+        "rejected": 0,
+        "sent": 954,
+        "sent_bytes": 151102,
+        "stationary_carry_ticks": 258
+      }
+    },
+    "dropout/E": {
+      "cargo_revisit_rate": 0.827851644506648,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.2277305428384565,
+      "episodes": 60,
+      "failure_stages": {
+        "ASSEMBLY": 13,
+        "TRANSPORT": 36
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 49
+      },
+      "recovery": {
+        "affected": 25,
+        "delivered_after_reassignment": 2,
+        "delivery_successes": 2,
+        "reassigned": 25,
+        "reassignment_ticks_median": 10,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.18333333333333332,
+      "successes": 11,
+      "successful_ticks_median": 39,
+      "ticks": 5885,
+      "totals": {
+        "cargo_moves": 1429,
+        "cargo_revisits": 1183,
+        "carry_ticks_A": 1018,
+        "carry_ticks_B": 1132,
+        "carry_ticks_C": 1188,
+        "collision_agent_ticks": 551,
+        "departure_assigned": 25,
+        "departure_carrier": 13,
+        "departure_injected": 54,
+        "duplicate_first_visits": 1741,
+        "eligible_deliveries": 2025,
+        "exhausted_agents": 72,
+        "individual_first_visits": 7645,
+        "paired_ticks": 1669,
+        "proposed": 1380,
+        "received": 2025,
+        "rejected": 0,
+        "sent": 1380,
+        "sent_bytes": 218017,
+        "stationary_carry_ticks": 216
+      }
+    },
+    "dropout/F": {
+      "cargo_revisit_rate": 0.8273231622746186,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.2282751378314518,
+      "episodes": 60,
+      "failure_stages": {
+        "ASSEMBLY": 12,
+        "TRANSPORT": 36
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 48
+      },
+      "recovery": {
+        "affected": 25,
+        "delivered_after_reassignment": 3,
+        "delivery_successes": 3,
+        "reassigned": 25,
+        "reassignment_ticks_median": 10,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.2,
+      "successes": 12,
+      "successful_ticks_median": 43.5,
+      "ticks": 5861,
+      "totals": {
+        "cargo_moves": 1442,
+        "cargo_revisits": 1193,
+        "carry_ticks_A": 1043,
+        "carry_ticks_B": 1123,
+        "carry_ticks_C": 1204,
+        "collision_agent_ticks": 551,
+        "departure_assigned": 25,
+        "departure_carrier": 13,
+        "departure_injected": 54,
+        "duplicate_first_visits": 1739,
+        "eligible_deliveries": 2059,
+        "exhausted_agents": 72,
+        "individual_first_visits": 7618,
+        "paired_ticks": 1685,
+        "proposed": 1413,
+        "received": 2059,
+        "rejected": 0,
+        "sent": 1413,
+        "sent_bytes": 223270,
+        "stationary_carry_ticks": 218
+      }
+    },
+    "normal/A": {
+      "cargo_revisit_rate": 0.8550352790250161,
+      "delivery_rate": null,
+      "duplicate_exploration_rate": 0.26165716202616573,
+      "episodes": 60,
+      "failure_stages": {
+        "ASSEMBLY": 7,
+        "TRANSPORT": 49
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 56
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": null,
+      "success_rate": 0.06666666666666667,
+      "successes": 4,
+      "successful_ticks_median": 64.0,
+      "ticks": 6364,
+      "totals": {
+        "cargo_moves": 1559,
+        "cargo_revisits": 1333,
+        "carry_ticks_A": 1600,
+        "carry_ticks_B": 1885,
+        "carry_ticks_C": 1393,
+        "collision_agent_ticks": 2171,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 2340,
+        "eligible_deliveries": 0,
+        "exhausted_agents": 133,
+        "individual_first_visits": 8943,
+        "paired_ticks": 2439,
+        "proposed": 0,
+        "received": 0,
+        "rejected": 0,
+        "sent": 0,
+        "sent_bytes": 0,
+        "stationary_carry_ticks": 876
+      }
+    },
+    "normal/B": {
+      "cargo_revisit_rate": 0.7298161470823341,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.2690188723479076,
+      "episodes": 60,
+      "failure_stages": {
+        "ASSEMBLY": 6,
+        "TRANSPORT": 38
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 44
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.26666666666666666,
+      "successes": 16,
+      "successful_ticks_median": 52.5,
+      "ticks": 5790,
+      "totals": {
+        "cargo_moves": 1251,
+        "cargo_revisits": 913,
+        "carry_ticks_A": 1345,
+        "carry_ticks_B": 1525,
+        "carry_ticks_C": 1202,
+        "collision_agent_ticks": 2076,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 2295,
+        "eligible_deliveries": 1980,
+        "exhausted_agents": 109,
+        "individual_first_visits": 8531,
+        "paired_ticks": 2036,
+        "proposed": 1034,
+        "received": 1980,
+        "rejected": 0,
+        "sent": 1034,
+        "sent_bytes": 164778,
+        "stationary_carry_ticks": 769
+      }
+    },
+    "normal/C": {
+      "cargo_revisit_rate": 0.799079754601227,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.2767058410805122,
+      "episodes": 60,
+      "failure_stages": {
+        "ASSEMBLY": 17,
+        "TRANSPORT": 33
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 50
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.16666666666666666,
+      "successes": 10,
+      "successful_ticks_median": 63.0,
+      "ticks": 6425,
+      "totals": {
+        "cargo_moves": 1304,
+        "cargo_revisits": 1042,
+        "carry_ticks_A": 1483,
+        "carry_ticks_B": 1483,
+        "carry_ticks_C": 0,
+        "collision_agent_ticks": 1487,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 3155,
+        "eligible_deliveries": 1583,
+        "exhausted_agents": 112,
+        "individual_first_visits": 11402,
+        "paired_ticks": 1483,
+        "proposed": 829,
+        "received": 1583,
+        "rejected": 0,
+        "sent": 829,
+        "sent_bytes": 132099,
+        "stationary_carry_ticks": 169
+      }
+    },
+    "normal/D": {
+      "cargo_revisit_rate": 0.7389240506329114,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.2677468236391188,
+      "episodes": 60,
+      "failure_stages": {
+        "ASSEMBLY": 6,
+        "TRANSPORT": 38
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 44
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.26666666666666666,
+      "successes": 16,
+      "successful_ticks_median": 50.5,
+      "ticks": 5768,
+      "totals": {
+        "cargo_moves": 1264,
+        "cargo_revisits": 934,
+        "carry_ticks_A": 1320,
+        "carry_ticks_B": 1516,
+        "carry_ticks_C": 1250,
+        "collision_agent_ticks": 1996,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 2297,
+        "eligible_deliveries": 2353,
+        "exhausted_agents": 109,
+        "individual_first_visits": 8579,
+        "paired_ticks": 2043,
+        "proposed": 1218,
+        "received": 2353,
+        "rejected": 0,
+        "sent": 1218,
+        "sent_bytes": 193282,
+        "stationary_carry_ticks": 763
+      }
+    },
+    "normal/E": {
+      "cargo_revisit_rate": 0.7706422018348624,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.2722246793454224,
+      "episodes": 60,
+      "failure_stages": {
+        "ASSEMBLY": 8,
+        "TRANSPORT": 36
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 44
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.26666666666666666,
+      "successes": 16,
+      "successful_ticks_median": 50.0,
+      "ticks": 5782,
+      "totals": {
+        "cargo_moves": 1417,
+        "cargo_revisits": 1092,
+        "carry_ticks_A": 1175,
+        "carry_ticks_B": 1334,
+        "carry_ticks_C": 1207,
+        "collision_agent_ticks": 1522,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 2462,
+        "eligible_deliveries": 3361,
+        "exhausted_agents": 107,
+        "individual_first_visits": 9044,
+        "paired_ticks": 1858,
+        "proposed": 1733,
+        "received": 3361,
+        "rejected": 0,
+        "sent": 1733,
+        "sent_bytes": 274138,
+        "stationary_carry_ticks": 425
+      }
+    },
+    "normal/F": {
+      "cargo_revisit_rate": 0.7726063829787234,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.27241720761359883,
+      "episodes": 60,
+      "failure_stages": {
+        "ASSEMBLY": 6,
+        "TRANSPORT": 38
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 44
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.26666666666666666,
+      "successes": 16,
+      "successful_ticks_median": 50.0,
+      "ticks": 5790,
+      "totals": {
+        "cargo_moves": 1504,
+        "cargo_revisits": 1162,
+        "carry_ticks_A": 1174,
+        "carry_ticks_B": 1389,
+        "carry_ticks_C": 1289,
+        "collision_agent_ticks": 1396,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 2476,
+        "eligible_deliveries": 3513,
+        "exhausted_agents": 106,
+        "individual_first_visits": 9089,
+        "paired_ticks": 1926,
+        "proposed": 1822,
+        "received": 3513,
+        "rejected": 0,
+        "sent": 1822,
+        "sent_bytes": 288320,
+        "stationary_carry_ticks": 406
+      }
+    }
+  },
+  "overall": {
+    "cargo_revisit_rate": 0.8129214171876915,
+    "delivery_rate": 1.0,
+    "duplicate_exploration_rate": 0.25094485152333207,
+    "episodes": 720,
+    "failure_stages": {
+      "ASSEMBLY": 145,
+      "TRANSPORT": 447
+    },
+    "failures": {
+      "INSUFFICIENT_AGENTS": 592
+    },
+    "recovery": {
+      "affected": 129,
+      "delivered_after_reassignment": 5,
+      "delivery_successes": 5,
+      "reassigned": 50,
+      "reassignment_ticks_median": 10.0,
+      "without_reassignment": 79
+    },
+    "rejection_rate": 0.0,
+    "success_rate": 0.17777777777777778,
+    "successes": 128,
+    "successful_ticks_median": 48.5,
+    "ticks": 72475,
+    "totals": {
+      "cargo_moves": 16314,
+      "cargo_revisits": 13262,
+      "carry_ticks_A": 14334,
+      "carry_ticks_B": 15724,
+      "carry_ticks_C": 12566,
+      "collision_agent_ticks": 14539,
+      "departure_assigned": 95,
+      "departure_carrier": 75,
+      "departure_injected": 333,
+      "duplicate_first_visits": 26028,
+      "eligible_deliveries": 20359,
+      "exhausted_agents": 1113,
+      "individual_first_visits": 103720,
+      "paired_ticks": 21312,
+      "proposed": 11877,
+      "received": 20359,
+      "rejected": 0,
+      "sent": 11877,
+      "sent_bytes": 1882890,
+      "stationary_carry_ticks": 4795
+    }
+  },
+  "paired_descriptive": {
+    "dropout/B-A": {
+      "gain_pp": 15.0,
+      "losses": 0,
+      "pairs": 60,
+      "ties": 51,
+      "wins": 9
+    },
+    "dropout/C-B": {
+      "gain_pp": -10.0,
+      "losses": 6,
+      "pairs": 60,
+      "ties": 54,
+      "wins": 0
+    },
+    "dropout/D-C": {
+      "gain_pp": 13.333333333333334,
+      "losses": 0,
+      "pairs": 60,
+      "ties": 52,
+      "wins": 8
+    },
+    "dropout/E-D": {
+      "gain_pp": -1.6666666666666667,
+      "losses": 1,
+      "pairs": 60,
+      "ties": 59,
+      "wins": 0
+    },
+    "dropout/F-E": {
+      "gain_pp": 1.6666666666666667,
+      "losses": 0,
+      "pairs": 60,
+      "ties": 59,
+      "wins": 1
+    },
+    "normal/B-A": {
+      "gain_pp": 20.0,
+      "losses": 0,
+      "pairs": 60,
+      "ties": 48,
+      "wins": 12
+    },
+    "normal/C-B": {
+      "gain_pp": -10.0,
+      "losses": 7,
+      "pairs": 60,
+      "ties": 52,
+      "wins": 1
+    },
+    "normal/D-C": {
+      "gain_pp": 10.0,
+      "losses": 1,
+      "pairs": 60,
+      "ties": 52,
+      "wins": 7
+    },
+    "normal/E-D": {
+      "gain_pp": 0.0,
+      "losses": 1,
+      "pairs": 60,
+      "ties": 58,
+      "wins": 1
+    },
+    "normal/F-E": {
+      "gain_pp": 0.0,
+      "losses": 0,
+      "pairs": 60,
+      "ties": 60,
+      "wins": 0
+    }
+  },
+  "primary": {
+    "gain_pp": 20.0,
+    "losses": 0,
+    "lower_pp": 10.0,
+    "met": true,
+    "ties": 48,
+    "upper_pp": 30.0,
+    "wins": 12
+  },
+  "schema_version": "cooperation.report.v1",
+  "sources": {
+    "cli_sha256": "8d82fe6edd16656fe68b07048b934eeb546cca003d641148d9839148844059fe",
+    "csv_sha256": "227d3dbf4ac38190c7335ae4734f733acd4fe59e295511fb9558228b3072bfa9",
+    "freeze_sha256": "a5ac5fc6338d457d5068a53bd05bf7af2767bcaec7c3b440fe74dfa71a545d42",
+    "report_sha256": "42557fc1c01a899da9f2dc350fcd61a529ceba03ebaad675e077ec6353571375",
+    "runner_sha256": "00ac24fd9a362e9b5b4df08efbd11e7b62af7f5bea4a13cd11b41c2fa58858cd"
+  },
+  "terrain_condition": {
+    "bottleneck/dropout/A": {
+      "cargo_revisit_rate": 0.9049429657794676,
+      "delivery_rate": null,
+      "duplicate_exploration_rate": 0.215375918598078,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 3,
+        "TRANSPORT": 12
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 15
+      },
+      "recovery": {
+        "affected": 6,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 6
+      },
+      "rejection_rate": null,
+      "success_rate": 0.0,
+      "successes": 0,
+      "successful_ticks_median": null,
+      "ticks": 1580,
+      "totals": {
+        "cargo_moves": 526,
+        "cargo_revisits": 476,
+        "carry_ticks_A": 391,
+        "carry_ticks_B": 433,
+        "carry_ticks_C": 414,
+        "collision_agent_ticks": 66,
+        "departure_assigned": 0,
+        "departure_carrier": 6,
+        "departure_injected": 15,
+        "duplicate_first_visits": 381,
+        "eligible_deliveries": 0,
+        "exhausted_agents": 22,
+        "individual_first_visits": 1769,
+        "paired_ticks": 619,
+        "proposed": 0,
+        "received": 0,
+        "rejected": 0,
+        "sent": 0,
+        "sent_bytes": 0,
+        "stationary_carry_ticks": 87
+      }
+    },
+    "bottleneck/dropout/B": {
+      "cargo_revisit_rate": 0.8411405295315683,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.21613485851896447,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 2,
+        "TRANSPORT": 9
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 11
+      },
+      "recovery": {
+        "affected": 5,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 5
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.26666666666666666,
+      "successes": 4,
+      "successful_ticks_median": 41.0,
+      "ticks": 1382,
+      "totals": {
+        "cargo_moves": 491,
+        "cargo_revisits": 413,
+        "carry_ticks_A": 352,
+        "carry_ticks_B": 392,
+        "carry_ticks_C": 412,
+        "collision_agent_ticks": 69,
+        "departure_assigned": 0,
+        "departure_carrier": 5,
+        "departure_injected": 13,
+        "duplicate_first_visits": 359,
+        "eligible_deliveries": 310,
+        "exhausted_agents": 17,
+        "individual_first_visits": 1661,
+        "paired_ticks": 578,
+        "proposed": 208,
+        "received": 310,
+        "rejected": 0,
+        "sent": 208,
+        "sent_bytes": 33090,
+        "stationary_carry_ticks": 78
+      }
+    },
+    "bottleneck/dropout/C": {
+      "cargo_revisit_rate": 0.7777777777777778,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.2145002145002145,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 5,
+        "TRANSPORT": 8
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 13
+      },
+      "recovery": {
+        "affected": 9,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 9
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.13333333333333333,
+      "successes": 2,
+      "successful_ticks_median": 60.5,
+      "ticks": 1601,
+      "totals": {
+        "cargo_moves": 198,
+        "cargo_revisits": 154,
+        "carry_ticks_A": 229,
+        "carry_ticks_B": 229,
+        "carry_ticks_C": 0,
+        "collision_agent_ticks": 48,
+        "departure_assigned": 9,
+        "departure_carrier": 4,
+        "departure_injected": 14,
+        "duplicate_first_visits": 500,
+        "eligible_deliveries": 263,
+        "exhausted_agents": 15,
+        "individual_first_visits": 2331,
+        "paired_ticks": 229,
+        "proposed": 190,
+        "received": 263,
+        "rejected": 0,
+        "sent": 190,
+        "sent_bytes": 30228,
+        "stationary_carry_ticks": 25
+      }
+    },
+    "bottleneck/dropout/D": {
+      "cargo_revisit_rate": 0.8409090909090909,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.2120669056152927,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 2,
+        "TRANSPORT": 9
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 11
+      },
+      "recovery": {
+        "affected": 6,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 6
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.26666666666666666,
+      "successes": 4,
+      "successful_ticks_median": 42.0,
+      "ticks": 1384,
+      "totals": {
+        "cargo_moves": 484,
+        "cargo_revisits": 407,
+        "carry_ticks_A": 350,
+        "carry_ticks_B": 393,
+        "carry_ticks_C": 411,
+        "collision_agent_ticks": 86,
+        "departure_assigned": 3,
+        "departure_carrier": 6,
+        "departure_injected": 13,
+        "duplicate_first_visits": 355,
+        "eligible_deliveries": 373,
+        "exhausted_agents": 17,
+        "individual_first_visits": 1674,
+        "paired_ticks": 577,
+        "proposed": 242,
+        "received": 373,
+        "rejected": 0,
+        "sent": 242,
+        "sent_bytes": 38294,
+        "stationary_carry_ticks": 83
+      }
+    },
+    "bottleneck/dropout/E": {
+      "cargo_revisit_rate": 0.8361702127659575,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.21428571428571427,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 2,
+        "TRANSPORT": 9
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 11
+      },
+      "recovery": {
+        "affected": 8,
+        "delivered_after_reassignment": 1,
+        "delivery_successes": 1,
+        "reassigned": 8,
+        "reassignment_ticks_median": 10.0,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.26666666666666666,
+      "successes": 4,
+      "successful_ticks_median": 41.5,
+      "ticks": 1387,
+      "totals": {
+        "cargo_moves": 470,
+        "cargo_revisits": 393,
+        "carry_ticks_A": 351,
+        "carry_ticks_B": 369,
+        "carry_ticks_C": 398,
+        "collision_agent_ticks": 71,
+        "departure_assigned": 8,
+        "departure_carrier": 7,
+        "departure_injected": 13,
+        "duplicate_first_visits": 363,
+        "eligible_deliveries": 507,
+        "exhausted_agents": 18,
+        "individual_first_visits": 1694,
+        "paired_ticks": 559,
+        "proposed": 331,
+        "received": 507,
+        "rejected": 0,
+        "sent": 331,
+        "sent_bytes": 52256,
+        "stationary_carry_ticks": 78
+      }
+    },
+    "bottleneck/dropout/F": {
+      "cargo_revisit_rate": 0.8361702127659575,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.21428571428571427,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 2,
+        "TRANSPORT": 9
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 11
+      },
+      "recovery": {
+        "affected": 8,
+        "delivered_after_reassignment": 1,
+        "delivery_successes": 1,
+        "reassigned": 8,
+        "reassignment_ticks_median": 10.0,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.26666666666666666,
+      "successes": 4,
+      "successful_ticks_median": 41.5,
+      "ticks": 1387,
+      "totals": {
+        "cargo_moves": 470,
+        "cargo_revisits": 393,
+        "carry_ticks_A": 351,
+        "carry_ticks_B": 369,
+        "carry_ticks_C": 398,
+        "collision_agent_ticks": 71,
+        "departure_assigned": 8,
+        "departure_carrier": 7,
+        "departure_injected": 13,
+        "duplicate_first_visits": 363,
+        "eligible_deliveries": 507,
+        "exhausted_agents": 18,
+        "individual_first_visits": 1694,
+        "paired_ticks": 559,
+        "proposed": 331,
+        "received": 507,
+        "rejected": 0,
+        "sent": 331,
+        "sent_bytes": 52256,
+        "stationary_carry_ticks": 78
+      }
+    },
+    "bottleneck/normal/A": {
+      "cargo_revisit_rate": 0.8945518453427065,
+      "delivery_rate": null,
+      "duplicate_exploration_rate": 0.2386961093585699,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 1,
+        "TRANSPORT": 13
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 14
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": null,
+      "success_rate": 0.06666666666666667,
+      "successes": 1,
+      "successful_ticks_median": 49,
+      "ticks": 1529,
+      "totals": {
+        "cargo_moves": 569,
+        "cargo_revisits": 509,
+        "carry_ticks_A": 613,
+        "carry_ticks_B": 629,
+        "carry_ticks_C": 374,
+        "collision_agent_ticks": 281,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 454,
+        "eligible_deliveries": 0,
+        "exhausted_agents": 34,
+        "individual_first_visits": 1902,
+        "paired_ticks": 808,
+        "proposed": 0,
+        "received": 0,
+        "rejected": 0,
+        "sent": 0,
+        "sent_bytes": 0,
+        "stationary_carry_ticks": 238
+      }
+    },
+    "bottleneck/normal/B": {
+      "cargo_revisit_rate": 0.7284263959390863,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.23738214087631726,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 1,
+        "TRANSPORT": 8
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 9
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.4,
+      "successes": 6,
+      "successful_ticks_median": 48.5,
+      "ticks": 1270,
+      "totals": {
+        "cargo_moves": 394,
+        "cargo_revisits": 287,
+        "carry_ticks_A": 474,
+        "carry_ticks_B": 450,
+        "carry_ticks_C": 264,
+        "collision_agent_ticks": 272,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 428,
+        "eligible_deliveries": 518,
+        "exhausted_agents": 22,
+        "individual_first_visits": 1803,
+        "paired_ticks": 594,
+        "proposed": 268,
+        "received": 518,
+        "rejected": 0,
+        "sent": 268,
+        "sent_bytes": 42652,
+        "stationary_carry_ticks": 194
+      }
+    },
+    "bottleneck/normal/C": {
+      "cargo_revisit_rate": 0.8298319327731093,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.2611800075159714,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 1,
+        "TRANSPORT": 11
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 12
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.2,
+      "successes": 3,
+      "successful_ticks_median": 55,
+      "ticks": 1536,
+      "totals": {
+        "cargo_moves": 476,
+        "cargo_revisits": 395,
+        "carry_ticks_A": 547,
+        "carry_ticks_B": 547,
+        "carry_ticks_C": 0,
+        "collision_agent_ticks": 53,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 695,
+        "eligible_deliveries": 428,
+        "exhausted_agents": 24,
+        "individual_first_visits": 2661,
+        "paired_ticks": 547,
+        "proposed": 220,
+        "received": 428,
+        "rejected": 0,
+        "sent": 220,
+        "sent_bytes": 35034,
+        "stationary_carry_ticks": 68
+      }
+    },
+    "bottleneck/normal/D": {
+      "cargo_revisit_rate": 0.6900584795321637,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.2356828193832599,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 1,
+        "TRANSPORT": 8
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 9
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.4,
+      "successes": 6,
+      "successful_ticks_median": 48.5,
+      "ticks": 1272,
+      "totals": {
+        "cargo_moves": 342,
+        "cargo_revisits": 236,
+        "carry_ticks_A": 426,
+        "carry_ticks_B": 445,
+        "carry_ticks_C": 319,
+        "collision_agent_ticks": 376,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 428,
+        "eligible_deliveries": 581,
+        "exhausted_agents": 22,
+        "individual_first_visits": 1816,
+        "paired_ticks": 595,
+        "proposed": 301,
+        "received": 581,
+        "rejected": 0,
+        "sent": 301,
+        "sent_bytes": 47701,
+        "stationary_carry_ticks": 247
+      }
+    },
+    "bottleneck/normal/E": {
+      "cargo_revisit_rate": 0.7676056338028169,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.2508924018357981,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 1,
+        "TRANSPORT": 8
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 9
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.4,
+      "successes": 6,
+      "successful_ticks_median": 48.0,
+      "ticks": 1276,
+      "totals": {
+        "cargo_moves": 426,
+        "cargo_revisits": 327,
+        "carry_ticks_A": 407,
+        "carry_ticks_B": 402,
+        "carry_ticks_C": 285,
+        "collision_agent_ticks": 183,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 492,
+        "eligible_deliveries": 811,
+        "exhausted_agents": 23,
+        "individual_first_visits": 1961,
+        "paired_ticks": 547,
+        "proposed": 416,
+        "received": 811,
+        "rejected": 0,
+        "sent": 416,
+        "sent_bytes": 65746,
+        "stationary_carry_ticks": 115
+      }
+    },
+    "bottleneck/normal/F": {
+      "cargo_revisit_rate": 0.7676056338028169,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.2508942258559019,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 1,
+        "TRANSPORT": 8
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 9
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.4,
+      "successes": 6,
+      "successful_ticks_median": 48.0,
+      "ticks": 1276,
+      "totals": {
+        "cargo_moves": 426,
+        "cargo_revisits": 327,
+        "carry_ticks_A": 417,
+        "carry_ticks_B": 405,
+        "carry_ticks_C": 278,
+        "collision_agent_ticks": 192,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 491,
+        "eligible_deliveries": 835,
+        "exhausted_agents": 23,
+        "individual_first_visits": 1957,
+        "paired_ticks": 550,
+        "proposed": 430,
+        "received": 835,
+        "rejected": 0,
+        "sent": 430,
+        "sent_bytes": 67977,
+        "stationary_carry_ticks": 118
+      }
+    },
+    "default/dropout/A": {
+      "cargo_revisit_rate": 0.86,
+      "delivery_rate": null,
+      "duplicate_exploration_rate": 0.25,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 5,
+        "TRANSPORT": 10
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 15
+      },
+      "recovery": {
+        "affected": 2,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 2
+      },
+      "rejection_rate": null,
+      "success_rate": 0.0,
+      "successes": 0,
+      "successful_ticks_median": null,
+      "ticks": 1600,
+      "totals": {
+        "cargo_moves": 300,
+        "cargo_revisits": 258,
+        "carry_ticks_A": 267,
+        "carry_ticks_B": 236,
+        "carry_ticks_C": 263,
+        "collision_agent_ticks": 191,
+        "departure_assigned": 0,
+        "departure_carrier": 2,
+        "departure_injected": 15,
+        "duplicate_first_visits": 529,
+        "eligible_deliveries": 0,
+        "exhausted_agents": 20,
+        "individual_first_visits": 2116,
+        "paired_ticks": 383,
+        "proposed": 0,
+        "received": 0,
+        "rejected": 0,
+        "sent": 0,
+        "sent_bytes": 0,
+        "stationary_carry_ticks": 81
+      }
+    },
+    "default/dropout/B": {
+      "cargo_revisit_rate": 0.8187919463087249,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.24788029925187033,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 3,
+        "TRANSPORT": 9
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 12
+      },
+      "recovery": {
+        "affected": 1,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 1
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.2,
+      "successes": 3,
+      "successful_ticks_median": 50,
+      "ticks": 1452,
+      "totals": {
+        "cargo_moves": 298,
+        "cargo_revisits": 244,
+        "carry_ticks_A": 263,
+        "carry_ticks_B": 235,
+        "carry_ticks_C": 238,
+        "collision_agent_ticks": 170,
+        "departure_assigned": 0,
+        "departure_carrier": 1,
+        "departure_injected": 14,
+        "duplicate_first_visits": 497,
+        "eligible_deliveries": 247,
+        "exhausted_agents": 17,
+        "individual_first_visits": 2005,
+        "paired_ticks": 368,
+        "proposed": 177,
+        "received": 247,
+        "rejected": 0,
+        "sent": 177,
+        "sent_bytes": 28167,
+        "stationary_carry_ticks": 66
+      }
+    },
+    "default/dropout/C": {
+      "cargo_revisit_rate": 0.7573529411764706,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.2800908402725208,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 9,
+        "TRANSPORT": 5
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 14
+      },
+      "recovery": {
+        "affected": 9,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 9
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.06666666666666667,
+      "successes": 1,
+      "successful_ticks_median": 34,
+      "ticks": 1594,
+      "totals": {
+        "cargo_moves": 136,
+        "cargo_revisits": 103,
+        "carry_ticks_A": 153,
+        "carry_ticks_B": 153,
+        "carry_ticks_C": 0,
+        "collision_agent_ticks": 118,
+        "departure_assigned": 9,
+        "departure_carrier": 1,
+        "departure_injected": 14,
+        "duplicate_first_visits": 740,
+        "eligible_deliveries": 207,
+        "exhausted_agents": 15,
+        "individual_first_visits": 2642,
+        "paired_ticks": 153,
+        "proposed": 157,
+        "received": 207,
+        "rejected": 0,
+        "sent": 157,
+        "sent_bytes": 24989,
+        "stationary_carry_ticks": 15
+      }
+    },
+    "default/dropout/D": {
+      "cargo_revisit_rate": 0.7681159420289855,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.25,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 3,
+        "TRANSPORT": 8
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 11
+      },
+      "recovery": {
+        "affected": 2,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 2
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.26666666666666666,
+      "successes": 4,
+      "successful_ticks_median": 45.5,
+      "ticks": 1393,
+      "totals": {
+        "cargo_moves": 276,
+        "cargo_revisits": 212,
+        "carry_ticks_A": 213,
+        "carry_ticks_B": 219,
+        "carry_ticks_C": 202,
+        "collision_agent_ticks": 125,
+        "departure_assigned": 2,
+        "departure_carrier": 0,
+        "departure_injected": 13,
+        "duplicate_first_visits": 512,
+        "eligible_deliveries": 356,
+        "exhausted_agents": 15,
+        "individual_first_visits": 2048,
+        "paired_ticks": 317,
+        "proposed": 232,
+        "received": 356,
+        "rejected": 0,
+        "sent": 232,
+        "sent_bytes": 36705,
+        "stationary_carry_ticks": 37
+      }
+    },
+    "default/dropout/E": {
+      "cargo_revisit_rate": 0.7211155378486056,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.25168756027000966,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 3,
+        "TRANSPORT": 9
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 12
+      },
+      "recovery": {
+        "affected": 8,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 8,
+        "reassignment_ticks_median": 5.5,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.2,
+      "successes": 3,
+      "successful_ticks_median": 39,
+      "ticks": 1420,
+      "totals": {
+        "cargo_moves": 251,
+        "cargo_revisits": 181,
+        "carry_ticks_A": 179,
+        "carry_ticks_B": 204,
+        "carry_ticks_C": 185,
+        "collision_agent_ticks": 118,
+        "departure_assigned": 8,
+        "departure_carrier": 1,
+        "departure_injected": 13,
+        "duplicate_first_visits": 522,
+        "eligible_deliveries": 523,
+        "exhausted_agents": 16,
+        "individual_first_visits": 2074,
+        "paired_ticks": 284,
+        "proposed": 356,
+        "received": 523,
+        "rejected": 0,
+        "sent": 356,
+        "sent_bytes": 56224,
+        "stationary_carry_ticks": 29
+      }
+    },
+    "default/dropout/F": {
+      "cargo_revisit_rate": 0.7230769230769231,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.25292397660818716,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 3,
+        "TRANSPORT": 8
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 11
+      },
+      "recovery": {
+        "affected": 8,
+        "delivered_after_reassignment": 1,
+        "delivery_successes": 1,
+        "reassigned": 8,
+        "reassignment_ticks_median": 5.5,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.26666666666666666,
+      "successes": 4,
+      "successful_ticks_median": 45.5,
+      "ticks": 1396,
+      "totals": {
+        "cargo_moves": 260,
+        "cargo_revisits": 188,
+        "carry_ticks_A": 200,
+        "carry_ticks_B": 195,
+        "carry_ticks_C": 197,
+        "collision_agent_ticks": 118,
+        "departure_assigned": 8,
+        "departure_carrier": 1,
+        "departure_injected": 13,
+        "duplicate_first_visits": 519,
+        "eligible_deliveries": 529,
+        "exhausted_agents": 16,
+        "individual_first_visits": 2052,
+        "paired_ticks": 296,
+        "proposed": 362,
+        "received": 529,
+        "rejected": 0,
+        "sent": 362,
+        "sent_bytes": 57185,
+        "stationary_carry_ticks": 31
+      }
+    },
+    "default/normal/A": {
+      "cargo_revisit_rate": 0.7459016393442623,
+      "delivery_rate": null,
+      "duplicate_exploration_rate": 0.2838184931506849,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 1,
+        "TRANSPORT": 13
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 14
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": null,
+      "success_rate": 0.06666666666666667,
+      "successes": 1,
+      "successful_ticks_median": 79,
+      "ticks": 1599,
+      "totals": {
+        "cargo_moves": 244,
+        "cargo_revisits": 182,
+        "carry_ticks_A": 265,
+        "carry_ticks_B": 427,
+        "carry_ticks_C": 364,
+        "collision_agent_ticks": 643,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 663,
+        "eligible_deliveries": 0,
+        "exhausted_agents": 33,
+        "individual_first_visits": 2336,
+        "paired_ticks": 528,
+        "proposed": 0,
+        "received": 0,
+        "rejected": 0,
+        "sent": 0,
+        "sent_bytes": 0,
+        "stationary_carry_ticks": 283
+      }
+    },
+    "default/normal/B": {
+      "cargo_revisit_rate": 0.6528925619834711,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.29012614180078294,
+      "episodes": 15,
+      "failure_stages": {
+        "TRANSPORT": 12
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 12
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.2,
+      "successes": 3,
+      "successful_ticks_median": 50,
+      "ticks": 1492,
+      "totals": {
+        "cargo_moves": 242,
+        "cargo_revisits": 158,
+        "carry_ticks_A": 253,
+        "carry_ticks_B": 343,
+        "carry_ticks_C": 330,
+        "collision_agent_ticks": 506,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 667,
+        "eligible_deliveries": 527,
+        "exhausted_agents": 29,
+        "individual_first_visits": 2299,
+        "paired_ticks": 463,
+        "proposed": 277,
+        "received": 527,
+        "rejected": 0,
+        "sent": 277,
+        "sent_bytes": 44194,
+        "stationary_carry_ticks": 218
+      }
+    },
+    "default/normal/C": {
+      "cargo_revisit_rate": 0.6959706959706959,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.32651736449204805,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 3,
+        "TRANSPORT": 9
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 12
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.2,
+      "successes": 3,
+      "successful_ticks_median": 65,
+      "ticks": 1539,
+      "totals": {
+        "cargo_moves": 273,
+        "cargo_revisits": 190,
+        "carry_ticks_A": 304,
+        "carry_ticks_B": 304,
+        "carry_ticks_C": 0,
+        "collision_agent_ticks": 288,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 1006,
+        "eligible_deliveries": 327,
+        "exhausted_agents": 27,
+        "individual_first_visits": 3081,
+        "paired_ticks": 304,
+        "proposed": 170,
+        "received": 327,
+        "rejected": 0,
+        "sent": 170,
+        "sent_bytes": 27047,
+        "stationary_carry_ticks": 28
+      }
+    },
+    "default/normal/D": {
+      "cargo_revisit_rate": 0.6640625,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.28804114873553366,
+      "episodes": 15,
+      "failure_stages": {
+        "TRANSPORT": 11
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 11
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.26666666666666666,
+      "successes": 4,
+      "successful_ticks_median": 45.5,
+      "ticks": 1433,
+      "totals": {
+        "cargo_moves": 256,
+        "cargo_revisits": 170,
+        "carry_ticks_A": 207,
+        "carry_ticks_B": 299,
+        "carry_ticks_C": 328,
+        "collision_agent_ticks": 395,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 672,
+        "eligible_deliveries": 614,
+        "exhausted_agents": 26,
+        "individual_first_visits": 2333,
+        "paired_ticks": 417,
+        "proposed": 318,
+        "received": 614,
+        "rejected": 0,
+        "sent": 318,
+        "sent_bytes": 50481,
+        "stationary_carry_ticks": 157
+      }
+    },
+    "default/normal/E": {
+      "cargo_revisit_rate": 0.7470588235294118,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.2826969943135662,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 1,
+        "TRANSPORT": 10
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 11
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.26666666666666666,
+      "successes": 4,
+      "successful_ticks_median": 45.5,
+      "ticks": 1449,
+      "totals": {
+        "cargo_moves": 340,
+        "cargo_revisits": 254,
+        "carry_ticks_A": 136,
+        "carry_ticks_B": 300,
+        "carry_ticks_C": 370,
+        "collision_agent_ticks": 247,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 696,
+        "eligible_deliveries": 849,
+        "exhausted_agents": 25,
+        "individual_first_visits": 2462,
+        "paired_ticks": 403,
+        "proposed": 442,
+        "received": 849,
+        "rejected": 0,
+        "sent": 442,
+        "sent_bytes": 69935,
+        "stationary_carry_ticks": 59
+      }
+    },
+    "default/normal/F": {
+      "cargo_revisit_rate": 0.73224043715847,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.28364222401289285,
+      "episodes": 15,
+      "failure_stages": {
+        "TRANSPORT": 11
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 11
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.26666666666666666,
+      "successes": 4,
+      "successful_ticks_median": 45.5,
+      "ticks": 1436,
+      "totals": {
+        "cargo_moves": 366,
+        "cargo_revisits": 268,
+        "carry_ticks_A": 142,
+        "carry_ticks_B": 314,
+        "carry_ticks_C": 404,
+        "collision_agent_ticks": 199,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 704,
+        "eligible_deliveries": 861,
+        "exhausted_agents": 24,
+        "individual_first_visits": 2482,
+        "paired_ticks": 430,
+        "proposed": 448,
+        "received": 861,
+        "rejected": 0,
+        "sent": 448,
+        "sent_bytes": 70892,
+        "stationary_carry_ticks": 60
+      }
+    },
+    "open/dropout/A": {
+      "cargo_revisit_rate": 0.9226069246435845,
+      "delivery_rate": null,
+      "duplicate_exploration_rate": 0.177356385945343,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 2,
+        "TRANSPORT": 13
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 15
+      },
+      "recovery": {
+        "affected": 6,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 6
+      },
+      "rejection_rate": null,
+      "success_rate": 0.0,
+      "successes": 0,
+      "successful_ticks_median": null,
+      "ticks": 1660,
+      "totals": {
+        "cargo_moves": 491,
+        "cargo_revisits": 453,
+        "carry_ticks_A": 432,
+        "carry_ticks_B": 414,
+        "carry_ticks_C": 370,
+        "collision_agent_ticks": 147,
+        "departure_assigned": 0,
+        "departure_carrier": 6,
+        "departure_injected": 15,
+        "duplicate_first_visits": 318,
+        "eligible_deliveries": 0,
+        "exhausted_agents": 23,
+        "individual_first_visits": 1793,
+        "paired_ticks": 608,
+        "proposed": 0,
+        "received": 0,
+        "rejected": 0,
+        "sent": 0,
+        "sent_bytes": 0,
+        "stationary_carry_ticks": 111
+      }
+    },
+    "open/dropout/B": {
+      "cargo_revisit_rate": 0.8942115768463074,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.18606098319850653,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 2,
+        "TRANSPORT": 11
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 13
+      },
+      "recovery": {
+        "affected": 4,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 4
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.13333333333333333,
+      "successes": 2,
+      "successful_ticks_median": 45.5,
+      "ticks": 1491,
+      "totals": {
+        "cargo_moves": 501,
+        "cargo_revisits": 448,
+        "carry_ticks_A": 367,
+        "carry_ticks_B": 458,
+        "carry_ticks_C": 399,
+        "collision_agent_ticks": 135,
+        "departure_assigned": 0,
+        "departure_carrier": 4,
+        "departure_injected": 14,
+        "duplicate_first_visits": 299,
+        "eligible_deliveries": 323,
+        "exhausted_agents": 20,
+        "individual_first_visits": 1607,
+        "paired_ticks": 612,
+        "proposed": 221,
+        "received": 323,
+        "rejected": 0,
+        "sent": 221,
+        "sent_bytes": 35196,
+        "stationary_carry_ticks": 105
+      }
+    },
+    "open/dropout/C": {
+      "cargo_revisit_rate": 0.8944723618090452,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.18867924528301888,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 8,
+        "TRANSPORT": 7
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 15
+      },
+      "recovery": {
+        "affected": 10,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 10
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.0,
+      "successes": 0,
+      "successful_ticks_median": null,
+      "ticks": 1780,
+      "totals": {
+        "cargo_moves": 199,
+        "cargo_revisits": 178,
+        "carry_ticks_A": 231,
+        "carry_ticks_B": 231,
+        "carry_ticks_C": 0,
+        "collision_agent_ticks": 248,
+        "departure_assigned": 10,
+        "departure_carrier": 3,
+        "departure_injected": 15,
+        "duplicate_first_visits": 450,
+        "eligible_deliveries": 312,
+        "exhausted_agents": 19,
+        "individual_first_visits": 2385,
+        "paired_ticks": 231,
+        "proposed": 227,
+        "received": 312,
+        "rejected": 0,
+        "sent": 227,
+        "sent_bytes": 36219,
+        "stationary_carry_ticks": 29
+      }
+    },
+    "open/dropout/D": {
+      "cargo_revisit_rate": 0.8680688336520076,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.18765432098765433,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 1,
+        "TRANSPORT": 11
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 12
+      },
+      "recovery": {
+        "affected": 6,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 6
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.2,
+      "successes": 3,
+      "successful_ticks_median": 63,
+      "ticks": 1507,
+      "totals": {
+        "cargo_moves": 523,
+        "cargo_revisits": 454,
+        "carry_ticks_A": 391,
+        "carry_ticks_B": 460,
+        "carry_ticks_C": 417,
+        "collision_agent_ticks": 132,
+        "departure_assigned": 1,
+        "departure_carrier": 6,
+        "departure_injected": 14,
+        "duplicate_first_visits": 304,
+        "eligible_deliveries": 428,
+        "exhausted_agents": 19,
+        "individual_first_visits": 1620,
+        "paired_ticks": 634,
+        "proposed": 277,
+        "received": 428,
+        "rejected": 0,
+        "sent": 277,
+        "sent_bytes": 43902,
+        "stationary_carry_ticks": 102
+      }
+    },
+    "open/dropout/E": {
+      "cargo_revisit_rate": 0.8574380165289256,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.18899521531100477,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 1,
+        "TRANSPORT": 11
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 12
+      },
+      "recovery": {
+        "affected": 7,
+        "delivered_after_reassignment": 1,
+        "delivery_successes": 1,
+        "reassigned": 7,
+        "reassignment_ticks_median": 11,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.2,
+      "successes": 3,
+      "successful_ticks_median": 65,
+      "ticks": 1509,
+      "totals": {
+        "cargo_moves": 484,
+        "cargo_revisits": 415,
+        "carry_ticks_A": 325,
+        "carry_ticks_B": 418,
+        "carry_ticks_C": 387,
+        "collision_agent_ticks": 92,
+        "departure_assigned": 7,
+        "departure_carrier": 4,
+        "departure_injected": 14,
+        "duplicate_first_visits": 316,
+        "eligible_deliveries": 611,
+        "exhausted_agents": 19,
+        "individual_first_visits": 1672,
+        "paired_ticks": 565,
+        "proposed": 400,
+        "received": 611,
+        "rejected": 0,
+        "sent": 400,
+        "sent_bytes": 63210,
+        "stationary_carry_ticks": 74
+      }
+    },
+    "open/dropout/F": {
+      "cargo_revisit_rate": 0.8574380165289256,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.18899521531100477,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 1,
+        "TRANSPORT": 11
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 12
+      },
+      "recovery": {
+        "affected": 7,
+        "delivered_after_reassignment": 1,
+        "delivery_successes": 1,
+        "reassigned": 7,
+        "reassignment_ticks_median": 11,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.2,
+      "successes": 3,
+      "successful_ticks_median": 65,
+      "ticks": 1509,
+      "totals": {
+        "cargo_moves": 484,
+        "cargo_revisits": 415,
+        "carry_ticks_A": 325,
+        "carry_ticks_B": 418,
+        "carry_ticks_C": 387,
+        "collision_agent_ticks": 92,
+        "departure_assigned": 7,
+        "departure_carrier": 4,
+        "departure_injected": 14,
+        "duplicate_first_visits": 316,
+        "eligible_deliveries": 617,
+        "exhausted_agents": 19,
+        "individual_first_visits": 1672,
+        "paired_ticks": 565,
+        "proposed": 406,
+        "received": 617,
+        "rejected": 0,
+        "sent": 406,
+        "sent_bytes": 64170,
+        "stationary_carry_ticks": 74
+      }
+    },
+    "open/normal/A": {
+      "cargo_revisit_rate": 0.8919925512104283,
+      "delivery_rate": null,
+      "duplicate_exploration_rate": 0.21031746031746032,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 1,
+        "TRANSPORT": 13
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 14
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": null,
+      "success_rate": 0.06666666666666667,
+      "successes": 1,
+      "successful_ticks_median": 126,
+      "ticks": 1646,
+      "totals": {
+        "cargo_moves": 537,
+        "cargo_revisits": 479,
+        "carry_ticks_A": 563,
+        "carry_ticks_B": 608,
+        "carry_ticks_C": 451,
+        "collision_agent_ticks": 563,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 424,
+        "eligible_deliveries": 0,
+        "exhausted_agents": 35,
+        "individual_first_visits": 2016,
+        "paired_ticks": 811,
+        "proposed": 0,
+        "received": 0,
+        "rejected": 0,
+        "sent": 0,
+        "sent_bytes": 0,
+        "stationary_carry_ticks": 273
+      }
+    },
+    "open/normal/B": {
+      "cargo_revisit_rate": 0.7699530516431925,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.22358859698155395,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 1,
+        "TRANSPORT": 10
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 11
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.26666666666666666,
+      "successes": 4,
+      "successful_ticks_median": 64.5,
+      "ticks": 1443,
+      "totals": {
+        "cargo_moves": 426,
+        "cargo_revisits": 328,
+        "carry_ticks_A": 451,
+        "carry_ticks_B": 515,
+        "carry_ticks_C": 414,
+        "collision_agent_ticks": 582,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 400,
+        "eligible_deliveries": 572,
+        "exhausted_agents": 29,
+        "individual_first_visits": 1789,
+        "paired_ticks": 690,
+        "proposed": 293,
+        "received": 572,
+        "rejected": 0,
+        "sent": 293,
+        "sent_bytes": 46729,
+        "stationary_carry_ticks": 260
+      }
+    },
+    "open/normal/C": {
+      "cargo_revisit_rate": 0.8312020460358056,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.22334834834834835,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 4,
+        "TRANSPORT": 8
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 12
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.2,
+      "successes": 3,
+      "successful_ticks_median": 66,
+      "ticks": 1714,
+      "totals": {
+        "cargo_moves": 391,
+        "cargo_revisits": 325,
+        "carry_ticks_A": 448,
+        "carry_ticks_B": 448,
+        "carry_ticks_C": 0,
+        "collision_agent_ticks": 480,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 595,
+        "eligible_deliveries": 506,
+        "exhausted_agents": 31,
+        "individual_first_visits": 2664,
+        "paired_ticks": 448,
+        "proposed": 266,
+        "received": 506,
+        "rejected": 0,
+        "sent": 266,
+        "sent_bytes": 42447,
+        "stationary_carry_ticks": 54
+      }
+    },
+    "open/normal/D": {
+      "cargo_revisit_rate": 0.7701421800947867,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.22346368715083798,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 1,
+        "TRANSPORT": 10
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 11
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.26666666666666666,
+      "successes": 4,
+      "successful_ticks_median": 64.5,
+      "ticks": 1447,
+      "totals": {
+        "cargo_moves": 422,
+        "cargo_revisits": 325,
+        "carry_ticks_A": 449,
+        "carry_ticks_B": 559,
+        "carry_ticks_C": 384,
+        "collision_agent_ticks": 598,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 400,
+        "eligible_deliveries": 670,
+        "exhausted_agents": 29,
+        "individual_first_visits": 1790,
+        "paired_ticks": 696,
+        "proposed": 342,
+        "received": 670,
+        "rejected": 0,
+        "sent": 342,
+        "sent_bytes": 54279,
+        "stationary_carry_ticks": 270
+      }
+    },
+    "open/normal/E": {
+      "cargo_revisit_rate": 0.7897091722595079,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.23651452282157676,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 1,
+        "TRANSPORT": 10
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 11
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.26666666666666666,
+      "successes": 4,
+      "successful_ticks_median": 61.5,
+      "ticks": 1450,
+      "totals": {
+        "cargo_moves": 447,
+        "cargo_revisits": 353,
+        "carry_ticks_A": 431,
+        "carry_ticks_B": 427,
+        "carry_ticks_C": 400,
+        "collision_agent_ticks": 447,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 456,
+        "eligible_deliveries": 979,
+        "exhausted_agents": 28,
+        "individual_first_visits": 1928,
+        "paired_ticks": 629,
+        "proposed": 495,
+        "received": 979,
+        "rejected": 0,
+        "sent": 495,
+        "sent_bytes": 78299,
+        "stationary_carry_ticks": 178
+      }
+    },
+    "open/normal/F": {
+      "cargo_revisit_rate": 0.8041666666666667,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.23266563944530047,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 1,
+        "TRANSPORT": 10
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 11
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.26666666666666666,
+      "successes": 4,
+      "successful_ticks_median": 61.5,
+      "ticks": 1450,
+      "totals": {
+        "cargo_moves": 480,
+        "cargo_revisits": 386,
+        "carry_ticks_A": 415,
+        "carry_ticks_B": 446,
+        "carry_ticks_C": 409,
+        "collision_agent_ticks": 396,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 453,
+        "eligible_deliveries": 1025,
+        "exhausted_agents": 27,
+        "individual_first_visits": 1947,
+        "paired_ticks": 635,
+        "proposed": 521,
+        "received": 1025,
+        "rejected": 0,
+        "sent": 521,
+        "sent_bytes": 82436,
+        "stationary_carry_ticks": 151
+      }
+    },
+    "rooms/dropout/A": {
+      "cargo_revisit_rate": 0.8457943925233645,
+      "delivery_rate": null,
+      "duplicate_exploration_rate": 0.2505592841163311,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 5,
+        "TRANSPORT": 9
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 14
+      },
+      "recovery": {
+        "affected": 1,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 1
+      },
+      "rejection_rate": null,
+      "success_rate": 0.06666666666666667,
+      "successes": 1,
+      "successful_ticks_median": 30,
+      "ticks": 1590,
+      "totals": {
+        "cargo_moves": 214,
+        "cargo_revisits": 181,
+        "carry_ticks_A": 147,
+        "carry_ticks_B": 147,
+        "carry_ticks_C": 230,
+        "collision_agent_ticks": 289,
+        "departure_assigned": 0,
+        "departure_carrier": 1,
+        "departure_injected": 14,
+        "duplicate_first_visits": 560,
+        "eligible_deliveries": 0,
+        "exhausted_agents": 19,
+        "individual_first_visits": 2235,
+        "paired_ticks": 262,
+        "proposed": 0,
+        "received": 0,
+        "rejected": 0,
+        "sent": 0,
+        "sent_bytes": 0,
+        "stationary_carry_ticks": 46
+      }
+    },
+    "rooms/dropout/B": {
+      "cargo_revisit_rate": 0.8526785714285714,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.2507922136713445,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 5,
+        "TRANSPORT": 9
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 14
+      },
+      "recovery": {
+        "affected": 1,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 1
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.06666666666666667,
+      "successes": 1,
+      "successful_ticks_median": 30,
+      "ticks": 1570,
+      "totals": {
+        "cargo_moves": 224,
+        "cargo_revisits": 191,
+        "carry_ticks_A": 158,
+        "carry_ticks_B": 147,
+        "carry_ticks_C": 241,
+        "collision_agent_ticks": 289,
+        "departure_assigned": 0,
+        "departure_carrier": 1,
+        "departure_injected": 14,
+        "duplicate_first_visits": 554,
+        "eligible_deliveries": 204,
+        "exhausted_agents": 19,
+        "individual_first_visits": 2209,
+        "paired_ticks": 273,
+        "proposed": 163,
+        "received": 204,
+        "rejected": 0,
+        "sent": 163,
+        "sent_bytes": 25956,
+        "stationary_carry_ticks": 47
+      }
+    },
+    "rooms/dropout/C": {
+      "cargo_revisit_rate": 0.7045454545454546,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.24132553606237817,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 10,
+        "TRANSPORT": 4
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 14
+      },
+      "recovery": {
+        "affected": 10,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 10
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.06666666666666667,
+      "successes": 1,
+      "successful_ticks_median": 36,
+      "ticks": 1656,
+      "totals": {
+        "cargo_moves": 44,
+        "cargo_revisits": 31,
+        "carry_ticks_A": 52,
+        "carry_ticks_B": 52,
+        "carry_ticks_C": 0,
+        "collision_agent_ticks": 408,
+        "departure_assigned": 10,
+        "departure_carrier": 2,
+        "departure_injected": 14,
+        "duplicate_first_visits": 619,
+        "eligible_deliveries": 192,
+        "exhausted_agents": 18,
+        "individual_first_visits": 2565,
+        "paired_ticks": 52,
+        "proposed": 151,
+        "received": 192,
+        "rejected": 0,
+        "sent": 151,
+        "sent_bytes": 24039,
+        "stationary_carry_ticks": 5
+      }
+    },
+    "rooms/dropout/D": {
+      "cargo_revisit_rate": 0.8661087866108786,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.24717066545948393,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 5,
+        "TRANSPORT": 9
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 14
+      },
+      "recovery": {
+        "affected": 1,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 1
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.06666666666666667,
+      "successes": 1,
+      "successful_ticks_median": 30,
+      "ticks": 1570,
+      "totals": {
+        "cargo_moves": 239,
+        "cargo_revisits": 207,
+        "carry_ticks_A": 180,
+        "carry_ticks_B": 138,
+        "carry_ticks_C": 236,
+        "collision_agent_ticks": 268,
+        "departure_assigned": 1,
+        "departure_carrier": 1,
+        "departure_injected": 14,
+        "duplicate_first_visits": 546,
+        "eligible_deliveries": 270,
+        "exhausted_agents": 18,
+        "individual_first_visits": 2209,
+        "paired_ticks": 277,
+        "proposed": 203,
+        "received": 270,
+        "rejected": 0,
+        "sent": 203,
+        "sent_bytes": 32201,
+        "stationary_carry_ticks": 36
+      }
+    },
+    "rooms/dropout/E": {
+      "cargo_revisit_rate": 0.8660714285714286,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.24489795918367346,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 7,
+        "TRANSPORT": 7
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 14
+      },
+      "recovery": {
+        "affected": 2,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 2,
+        "reassignment_ticks_median": 4.5,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.06666666666666667,
+      "successes": 1,
+      "successful_ticks_median": 29,
+      "ticks": 1569,
+      "totals": {
+        "cargo_moves": 224,
+        "cargo_revisits": 194,
+        "carry_ticks_A": 163,
+        "carry_ticks_B": 141,
+        "carry_ticks_C": 218,
+        "collision_agent_ticks": 270,
+        "departure_assigned": 2,
+        "departure_carrier": 1,
+        "departure_injected": 14,
+        "duplicate_first_visits": 540,
+        "eligible_deliveries": 384,
+        "exhausted_agents": 19,
+        "individual_first_visits": 2205,
+        "paired_ticks": 261,
+        "proposed": 293,
+        "received": 384,
+        "rejected": 0,
+        "sent": 293,
+        "sent_bytes": 46327,
+        "stationary_carry_ticks": 35
+      }
+    },
+    "rooms/dropout/F": {
+      "cargo_revisit_rate": 0.8640350877192983,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.2459090909090909,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 6,
+        "TRANSPORT": 8
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 14
+      },
+      "recovery": {
+        "affected": 2,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 2,
+        "reassignment_ticks_median": 4.5,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.06666666666666667,
+      "successes": 1,
+      "successful_ticks_median": 29,
+      "ticks": 1569,
+      "totals": {
+        "cargo_moves": 228,
+        "cargo_revisits": 197,
+        "carry_ticks_A": 167,
+        "carry_ticks_B": 141,
+        "carry_ticks_C": 222,
+        "collision_agent_ticks": 270,
+        "departure_assigned": 2,
+        "departure_carrier": 1,
+        "departure_injected": 14,
+        "duplicate_first_visits": 541,
+        "eligible_deliveries": 406,
+        "exhausted_agents": 19,
+        "individual_first_visits": 2200,
+        "paired_ticks": 265,
+        "proposed": 314,
+        "received": 406,
+        "rejected": 0,
+        "sent": 314,
+        "sent_bytes": 49659,
+        "stationary_carry_ticks": 35
+      }
+    },
+    "rooms/normal/A": {
+      "cargo_revisit_rate": 0.7799043062200957,
+      "delivery_rate": null,
+      "duplicate_exploration_rate": 0.29713648196355524,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 4,
+        "TRANSPORT": 10
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 14
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": null,
+      "success_rate": 0.06666666666666667,
+      "successes": 1,
+      "successful_ticks_median": 30,
+      "ticks": 1590,
+      "totals": {
+        "cargo_moves": 209,
+        "cargo_revisits": 163,
+        "carry_ticks_A": 159,
+        "carry_ticks_B": 221,
+        "carry_ticks_C": 204,
+        "collision_agent_ticks": 684,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 799,
+        "eligible_deliveries": 0,
+        "exhausted_agents": 31,
+        "individual_first_visits": 2689,
+        "paired_ticks": 292,
+        "proposed": 0,
+        "received": 0,
+        "rejected": 0,
+        "sent": 0,
+        "sent_bytes": 0,
+        "stationary_carry_ticks": 82
+      }
+    },
+    "rooms/normal/B": {
+      "cargo_revisit_rate": 0.7407407407407407,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.30303030303030304,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 4,
+        "TRANSPORT": 8
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 12
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.2,
+      "successes": 3,
+      "successful_ticks_median": 126,
+      "ticks": 1585,
+      "totals": {
+        "cargo_moves": 189,
+        "cargo_revisits": 140,
+        "carry_ticks_A": 167,
+        "carry_ticks_B": 217,
+        "carry_ticks_C": 194,
+        "collision_agent_ticks": 716,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 800,
+        "eligible_deliveries": 363,
+        "exhausted_agents": 29,
+        "individual_first_visits": 2640,
+        "paired_ticks": 289,
+        "proposed": 196,
+        "received": 363,
+        "rejected": 0,
+        "sent": 196,
+        "sent_bytes": 31203,
+        "stationary_carry_ticks": 97
+      }
+    },
+    "rooms/normal/C": {
+      "cargo_revisit_rate": 0.8048780487804879,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.28671562082777036,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 9,
+        "TRANSPORT": 5
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 14
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.06666666666666667,
+      "successes": 1,
+      "successful_ticks_median": 36,
+      "ticks": 1636,
+      "totals": {
+        "cargo_moves": 164,
+        "cargo_revisits": 132,
+        "carry_ticks_A": 184,
+        "carry_ticks_B": 184,
+        "carry_ticks_C": 0,
+        "collision_agent_ticks": 666,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 859,
+        "eligible_deliveries": 322,
+        "exhausted_agents": 30,
+        "individual_first_visits": 2996,
+        "paired_ticks": 184,
+        "proposed": 173,
+        "received": 322,
+        "rejected": 0,
+        "sent": 173,
+        "sent_bytes": 27571,
+        "stationary_carry_ticks": 19
+      }
+    },
+    "rooms/normal/D": {
+      "cargo_revisit_rate": 0.8319672131147541,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.3018939393939394,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 4,
+        "TRANSPORT": 9
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 13
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.13333333333333333,
+      "successes": 2,
+      "successful_ticks_median": 78.0,
+      "ticks": 1616,
+      "totals": {
+        "cargo_moves": 244,
+        "cargo_revisits": 203,
+        "carry_ticks_A": 238,
+        "carry_ticks_B": 213,
+        "carry_ticks_C": 219,
+        "collision_agent_ticks": 627,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 797,
+        "eligible_deliveries": 488,
+        "exhausted_agents": 32,
+        "individual_first_visits": 2640,
+        "paired_ticks": 335,
+        "proposed": 257,
+        "received": 488,
+        "rejected": 0,
+        "sent": 257,
+        "sent_bytes": 40821,
+        "stationary_carry_ticks": 89
+      }
+    },
+    "rooms/normal/E": {
+      "cargo_revisit_rate": 0.7745098039215687,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.3037504641663572,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 5,
+        "TRANSPORT": 8
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 13
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.13333333333333333,
+      "successes": 2,
+      "successful_ticks_median": 83.5,
+      "ticks": 1607,
+      "totals": {
+        "cargo_moves": 204,
+        "cargo_revisits": 158,
+        "carry_ticks_A": 201,
+        "carry_ticks_B": 205,
+        "carry_ticks_C": 152,
+        "collision_agent_ticks": 645,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 818,
+        "eligible_deliveries": 722,
+        "exhausted_agents": 31,
+        "individual_first_visits": 2693,
+        "paired_ticks": 279,
+        "proposed": 380,
+        "received": 722,
+        "rejected": 0,
+        "sent": 380,
+        "sent_bytes": 60158,
+        "stationary_carry_ticks": 73
+      }
+    },
+    "rooms/normal/F": {
+      "cargo_revisit_rate": 0.7801724137931034,
+      "delivery_rate": 1.0,
+      "duplicate_exploration_rate": 0.30632630410654826,
+      "episodes": 15,
+      "failure_stages": {
+        "ASSEMBLY": 4,
+        "TRANSPORT": 9
+      },
+      "failures": {
+        "INSUFFICIENT_AGENTS": 13
+      },
+      "recovery": {
+        "affected": 0,
+        "delivered_after_reassignment": 0,
+        "delivery_successes": 0,
+        "reassigned": 0,
+        "reassignment_ticks_median": null,
+        "without_reassignment": 0
+      },
+      "rejection_rate": 0.0,
+      "success_rate": 0.13333333333333333,
+      "successes": 2,
+      "successful_ticks_median": 84.0,
+      "ticks": 1628,
+      "totals": {
+        "cargo_moves": 232,
+        "cargo_revisits": 181,
+        "carry_ticks_A": 200,
+        "carry_ticks_B": 224,
+        "carry_ticks_C": 198,
+        "collision_agent_ticks": 609,
+        "departure_assigned": 0,
+        "departure_carrier": 0,
+        "departure_injected": 0,
+        "duplicate_first_visits": 828,
+        "eligible_deliveries": 792,
+        "exhausted_agents": 32,
+        "individual_first_visits": 2703,
+        "paired_ticks": 311,
+        "proposed": 423,
+        "received": 792,
+        "rejected": 0,
+        "sent": 423,
+        "sent_bytes": 67015,
+        "stationary_carry_ticks": 77
+      }
+    }
+  }
+}

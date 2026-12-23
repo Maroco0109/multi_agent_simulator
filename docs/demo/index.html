@@ -18,13 +18,13 @@
 <body>
 <header><div class="wrap">
   <a class="brand" href="#match"><svg width="31" height="31" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M2 23 12 4h8L10 23zm11 5 10-19 5 9-6 10z"/></svg>Multi-Agent Sandbox</a>
-  <nav aria-label="실험 목차"><a href="#match">경기 비교</a><a href="#rl">일반화</a><a href="#strategy">자기개선</a><a href="#memory">복구 검증</a></nav>
+  <nav aria-label="실험 목차"><a href="#match">경기 비교</a><a href="#rl">일반화</a><a href="#strategy">자기개선</a><a href="#memory">복구 검증</a><a href="co08.html">공동 운송</a></nav>
   <a class="repo" href="https://github.com/Maroco0109/multi_agent_simulator">GitHub ↗</a>
 </div></header>
 <main class="wrap">
 <section id="match">
   <div class="heading">
-    <div><p class="kicker">01 / 04　 AGENT PLAYGROUND</p>
+    <div><p class="kicker">01 / 05　 AGENT PLAYGROUND</p>
     <h1>같은 맵, 다른 탈출 전략</h1></div>
     <a class="video" href="overview.mp4">▷　FM 비교 영상 · 9000</a>
   </div>
@@ -74,7 +74,7 @@
   </details>
 </section>
 <section id="rl" class="split">
-  <div><p class="kicker">02 / 04　 Q-LEARNING</p>
+  <div><p class="kicker">02 / 05　 Q-LEARNING</p>
     <h2>출구가 바뀌어도 찾을까?</h2>
     <p>한 곳의 절대 좌표를 학습한 에이전트는 훈련 맵에서 매번 성공했지만, 처음 보는 배치에서는 열 번 중 한 번 정도만 탈출했습니다.</p>
     <p>각 조건에서 5,000판씩 학습한 뒤 같은 100개 배치에서 평가했습니다. 학습 배치 수를 바꿔 두 관측 방식을 비교하세요.</p>
@@ -92,7 +92,7 @@
   </div>
 </section>
 <section id="strategy" class="split">
-  <div><p class="kicker">03 / 04　 STRATEGY LAB</p>
+  <div><p class="kicker">03 / 05　 STRATEGY LAB</p>
     <h2>총점이 올라도 기각한 이유</h2>
     <p>로컬 LLM은 가중치를 고정한 채 경기 사이에 전략 변수 하나의 변경을 제안합니다. 제안 180건을 확인하고 이전 버전으로 되돌려 보세요.</p>
     <p>최종 60개 배치에서 적응형 검색과 유사 검색은 모두 동점이었습니다. 검색 방식을 바꾼 효과는 확인하지 못했습니다.</p>
@@ -107,7 +107,7 @@
   </div>
 </section>
 <section id="memory" class="split">
-  <div><p class="kicker">04 / 04　 RECOVERY</p>
+  <div><p class="kicker">04 / 05　 RECOVERY</p>
     <h2>중단된 판단부터 다시 시작</h2>
     <p>응답을 저장한 뒤 실행이 끊겨도 같은 제안을 다시 요청하지 않습니다. 아래 합성 예제는 4회차에서 재개하고 배포 전략을 v2에서 v1로 되돌립니다.</p>
     <p class="note">저장소 루트에서 Python 3.12와 uv로 실행하세요.</p>
@@ -121,6 +121,19 @@
     <a href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/REVIEW_MM08.md">리뷰 후 재측정 ↗</a>
     <p>별도의 로컬 백업에서 Q 40개와 PPO 15개를 복원했습니다.</p>
     <a href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/experiments/33-mm-backup.md">실제 모델 복원 기록 ↗</a>
+  </div>
+</section>
+<section id="cooperation" class="split">
+  <div><p class="kicker">05 / 05　 COOPERATION</p>
+    <h2>같은 화물, 다른 경로</h2>
+    <p>두 팀 모두 69틱에 화물을 듭니다. 통신을 허용한 팀이 71틱에 어느 방향으로 움직이는지 확인하세요. 재배정 후 배송에 실패한 사례도 비교할 수 있습니다.</p>
+    <a class="video" href="co08.html">공동 운송 실험실 열기　→</a>
+    <a class="secondary" href="co08.mp4">28초 영상 보기</a>
+  </div>
+  <div class="panel"><h3>정상 조건 · 동일 배치 60쌍</h3>
+    <p class="big">6.7% → <b>26.7%</b></p>
+    <p>제한 통신을 허용하자 12개 배치에서 추가로 배송에 성공했습니다. 이탈 조건에서 재배정의 이점은 확인되지 않았습니다.</p>
+    <a href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/experiments/42-co07-final.md">720판 평가 ↗</a>
   </div>
 </section>
 </main>

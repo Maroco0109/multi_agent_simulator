@@ -1,0 +1,18 @@
+# CO-01 공통 조건. 배치, 이탈 일정, 실험군은 실행 시 별도로 지정한다.
+[cooperation]
+width = 20
+height = 20
+agents = 3
+max_ticks = 200
+initial_energy = 100
+max_energy = 100
+energy_per_tick = 1
+supply_gain = 20
+supply_cells = 8
+vision_radius = 3
+messages_per_tick = 1
+messages_per_episode = 20
+message_bytes = 256
+message_ttl = 10
+bid_ticks = 3
+lease_ticks = 10

@@ -1,6 +1,7 @@
 """F06 인수 테스트 T-F06-05·06: 정책 격리(DD-30).
 
-- T-F06-05: `policies/*.py`는 `core.models`·`core.actions`·`core.observation`·`core.rng`, 같은
+- T-F06-05: `policies/*.py`는 `core.models`·`core.actions`·`core.observation`·`core.rng`,
+  `core.cooperation`·`core.pathfinding`, 같은
   패키지, 표준 라이브러리만 import한다. 직접 import(AST)와 실제로 올라오는 모듈(새 프로세스)을
   둘 다 본다.
 - T-F06-06: 같은 시드의 두 인스턴스는 상태를 공유하지 않는다. 코드에 전역 `random`, `global`,
@@ -35,6 +36,8 @@ from mas_sandbox.policies import AgentPolicy, available_policies, make_policy
 POLICY_DIR = Path(mas_sandbox.policies.__file__).parent
 POLICY_PACKAGE = "mas_sandbox.policies"
 ALLOWED_INTERNAL = (
+    "mas_sandbox.core.cooperation",
+    "mas_sandbox.core.pathfinding",
     "mas_sandbox.core.models",
     "mas_sandbox.core.actions",
     "mas_sandbox.core.observation",
@@ -42,6 +45,8 @@ ALLOWED_INTERNAL = (
     POLICY_PACKAGE,
 )
 FORBIDDEN_LOADED = (
+    "mas_sandbox.core.transport",
+    "mas_sandbox.core.communication",
     "mas_sandbox.core.engine",
     "mas_sandbox.core.resolver",
     "mas_sandbox.scenarios",
@@ -116,6 +121,7 @@ def test_import_checker_detects_forbidden_imports() -> None:
             "import json",
             "import random",  # 표준 라이브러리라 import 자체는 허용, 호출은 T-F06-06이 잡는다
             "from mas_sandbox.core.models import Position",
+            "from mas_sandbox.core import transport, communication",
             "from mas_sandbox.core import observation, engine",
             "from mas_sandbox.core.resolver import resolve",
             "from mas_sandbox import scenarios",
@@ -128,6 +134,8 @@ def test_import_checker_detects_forbidden_imports() -> None:
     )
 
     assert forbidden_imports(source, "mas_sandbox.policies.example") == [
+        "mas_sandbox.core.transport",
+        "mas_sandbox.core.communication",
         "mas_sandbox.core.engine",
         "mas_sandbox.core.resolver.resolve",
         "mas_sandbox.scenarios",
@@ -144,7 +152,7 @@ def test_importing_policies_does_not_load_engine_or_scenarios() -> None:
     직접 import 검사가 놓치는 간접 경로(허용 모듈이 금지 모듈을 import)까지 막는다.
     """
     code = (
-        "import sys, mas_sandbox.policies\n"
+        "import sys, mas_sandbox.policies.cooperation\n"
         "print('\\n'.join(sorted(m for m in sys.modules if m.startswith('mas_sandbox'))))"
     )
     loaded = subprocess.run(

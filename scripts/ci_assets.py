@@ -23,6 +23,10 @@ PAGES_FILES = (
     "si07-data.js",
     "si07-success.mp4",
     "si07-failure.mp4",
+    "co08.html",
+    "co08-data.js",
+    "co08.js",
+    "co08.mp4",
 )
 DEMO_FILES = (*PAGES_FILES, "actions.jsonl", "manifest.json")
 

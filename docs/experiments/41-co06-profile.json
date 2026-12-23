@@ -1,0 +1,35 @@
+{
+  "episodes": 48,
+  "success": 5,
+  "ticks": 5200,
+  "decisions": 13696,
+  "log_bytes": 23711343,
+  "sample_bytes": 96857477,
+  "record_seconds": 6.274247337598354,
+  "invocation_seconds": 22.55388683313504,
+  "peak_rss_mib": 54.125,
+  "initial_resources": {
+    "swap_mib": 989.62,
+    "pressure": 1,
+    "free_mib": 284877
+  },
+  "peak_swap_increase_mib": 0.0,
+  "latency_us": {
+    "A": {
+      "p50": 183.041,
+      "p95": 629.25
+    },
+    "B": {
+      "p50": 184.5,
+      "p95": 570.208
+    },
+    "C": {
+      "p50": 306.125,
+      "p95": 785.375
+    },
+    "tick": {
+      "p50": 767.333,
+      "p95": 1417.792
+    }
+  }
+}
