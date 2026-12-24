@@ -1,0 +1,13 @@
+{
+  "freeze_sha256": "a5ac5fc6338d457d5068a53bd05bf7af2767bcaec7c3b440fe74dfa71a545d42",
+  "handoff_sha256": "9f6fad5972c36f0232fcb08477cca7e9732c5c67d2c1773de0ac054c0f423add",
+  "llm01_sha256": "346613df07d5e9f9626c501ea4c2676534995f9d46660a54e41a3ade365cbafe",
+  "llm061_sha256": "f00c4bfbb0e837981d1842ba276f851dca47dcecdbe23604eee13e90b97c2e5c",
+  "panels": {
+    "E": {
+      "count": 24,
+      "sha256": "421247a3fa420d725bdc6e7f9e6524fce52df94d39b882dcdd509634abc7a4e5"
+    }
+  },
+  "schema": "llm063.split.v1"
+}
