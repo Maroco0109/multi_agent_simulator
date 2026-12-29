@@ -1,0 +1,27 @@
+{
+  "freeze_sha256": "a5ac5fc6338d457d5068a53bd05bf7af2767bcaec7c3b440fe74dfa71a545d42",
+  "handoff_sha256": "9f6fad5972c36f0232fcb08477cca7e9732c5c67d2c1773de0ac054c0f423add",
+  "panels": {
+    "P": {
+      "count": 24,
+      "sha256": "f6b9e753547f643e8769683ff613e2a5aa2deb3a1718ba5bddd27ce161d88295"
+    },
+    "R": {
+      "count": 96,
+      "sha256": "df1a46143919828e6e33fc928e0344c4b5bbca4ae1eced60caedac0ff6ce7e04"
+    },
+    "S": {
+      "count": 120,
+      "sha256": "9e40b43b2b38ed6af7f3b6d5472bfb5d005a68d5dbdb3502b91e87b761a52b65"
+    },
+    "T": {
+      "count": 120,
+      "sha256": "a22a3172148990b2ecea89bfa08f77d70c247c1053927a675fbb8373c22e8593"
+    },
+    "V": {
+      "count": 24,
+      "sha256": "32eeea39f53a02eaf1102aae88e336e837e1a77f7f54dfa16ea4d54d90d8ee93"
+    }
+  },
+  "schema": "llm01.split.v1"
+}

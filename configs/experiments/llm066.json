@@ -1,0 +1,10 @@
+{
+  "llm065_sha256": "3530695ba659c1f243d05cd89143a7d9a7184fa8e7f889c8a8396a9b7ebb6b6c",
+  "panels": {
+    "H": {
+      "count": 24,
+      "sha256": "d0bd18b01483abf4338f9e6282ee0a62ff8b2eeb5f21d513b30b8379702f84c8"
+    }
+  },
+  "schema": "llm066.split.v1"
+}

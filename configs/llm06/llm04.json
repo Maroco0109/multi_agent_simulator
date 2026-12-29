@@ -1,0 +1,12 @@
+{
+  "schema": "llm04.v1",
+  "panel_sha256": "9e40b43b2b38ed6af7f3b6d5472bfb5d005a68d5dbdb3502b91e87b761a52b65",
+  "files": {
+    "audit.jsonl": "8faa8c8356bcd4dc1c7aa7c2d7f034e98841daaf2ad6ffa5880f82cfda3152e8",
+    "cases.sqlite3": "f6252cf7ad5461706e598e48fbe3b984b735a62d872b21f2fed878ee945ea821",
+    "inputs.jsonl": "fb878cc42fd8eac832def43f9a080c70198647f9bb855937afb0ba07cb0797ac",
+    "targets.jsonl": "6ae18e916a71f4e012606fd62aa5b9ac50c06455af48f017359774831789d3f2"
+  },
+  "samples": 281,
+  "token_ids": [15, 16, 17, 18]
+}
