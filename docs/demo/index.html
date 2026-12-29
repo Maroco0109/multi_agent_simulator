@@ -57,20 +57,20 @@
         </div>
       </div>
       <p id="comparison-note"></p>
-      <p class="case-note">PPO 세 명이 소진된 경기 중 귀환 규칙을 추가한 효과가 컸던 사례입니다. <a href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/experiments/19-final.md">전체 평가 ↗</a></p>
+      <p class="case-note">환경 시드 610200의 한 경기입니다. PPO가 전원 소진한 경기 중 귀환 규칙을 추가했을 때 개선 폭이 컸던 사례입니다. <a href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/experiments/19-final.md">2차 전체 평가 ↗</a></p>
     </div>
     <div id="controls" hidden>
       <div class="player">
         <button type="button" id="play">▶ 재생</button><button type="button" id="reset" aria-label="처음으로" title="처음으로">↺</button>
         <button type="button" id="prev" aria-label="이전 틱">−1틱</button><button type="button" id="next" aria-label="다음 틱">+1틱</button>
         <button type="button" id="finish">최종 결과</button>
-        <input id="time" type="range" min="0" step="1" aria-label="경기 틱">
+        <input id="time" autocomplete="off" type="range" min="0" step="1" aria-label="경기 틱">
         <output id="clock" for="time"></output>
-        <select id="speed" aria-label="재생 속도"><option value="5">0.5×</option><option value="10" selected>1×</option><option value="20">2×</option></select>
+        <select id="speed" autocomplete="off" aria-label="재생 속도"><option value="5">0.5×</option><option value="10" selected>1×</option><option value="20">2×</option></select>
       </div>
       <div class="inspect">
-        <select id="agent" aria-label="판단을 볼 에이전트"><option value="0">1번 관찰</option><option value="1" selected>2번 관찰</option><option value="2">3번 관찰</option></select>
-        <select id="view" aria-label="지도 표시"><option value="all">전체 지도</option><option value="vision">현재 시야</option><option value="memory">시야 + 관측 이력</option></select>
+        <select id="agent" autocomplete="off" aria-label="판단을 볼 에이전트"><option value="0">1번 관찰</option><option value="1" selected>2번 관찰</option><option value="2">3번 관찰</option></select>
+        <select id="view" autocomplete="off" aria-label="지도 표시"><option value="all">전체 지도</option><option value="vision">현재 시야</option><option value="memory">시야 + 관측 이력</option></select>
         <button type="button" id="intervention" hidden>다음 개입</button>
         <span id="view-hint"></span>
       </div>
@@ -96,6 +96,15 @@
     <p id="story">지도가 표시되지 않으면 위의 비교 영상을 열어 주세요.</p>
   </div>
   <p class="note"><b id="result"></b><span id="context"></span></p>
+  <div class="panel policy-key">
+    <h2>같은 경기 비교 · 환경 시드 610200</h2>
+    <dl>
+      <dt>기본 FM</dt><dd>사람이 보급·귀환 기준 같은 규칙 변수를 정했습니다.</dd>
+      <dt>방문 기억 PPO</dt><dd>2차 실험에서 보상으로 신경망 가중치를 학습했습니다. 이 경기에는 학습 시드 11의 visits를 사용합니다.</dd>
+      <dt>자기개선 F-11</dt><dd>3차 실험의 적응형 검색 F를 시드 11로 실행했습니다. 가중치를 고정한 LLM이 경기 사이에 FM 변수 변경을 제안했고, 검증을 통과한 변수만 채택했습니다. 이 경기에서는 최종 v3 변수를 고정합니다.</dd>
+    </dl>
+    <p class="note">초기 ADV-08의 <code>revision:22</code>는 당시 LLM이 수정한 FM이고 <code>ppo:22</code>는 수집 보상으로 학습한 초기 PPO입니다. ‘PPO 개입 기록’은 방문 기억 PPO에 귀환 규칙을 더한 visits_conditional과 순수 visits를 비교합니다. <a href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/experiments/09-benchmark.md">초기 정책 설정 ↗</a></p>
+  </div>
   <details class="note" id="genes"><summary>선택한 FM 전략 변수</summary><p id="parameters" style="white-space:pre-line"></p></details>
   <details class="note" id="more"><summary>기존 평가 결과와 PPO 가중치 불러오기</summary>
     <p>시드 9000–9029에서 기본 FM은 6승, 실패 기반 FM(학습 시드 22)은 23승, 무승부는 1회였습니다. <button id="example">기본 FM 승리 보기 · 9015</button> <a href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/experiments/09-benchmark.md">600판 평가 ↗</a> · <a href="preview.gif">GIF로 보기</a></p>
@@ -125,16 +134,20 @@
 <section id="strategy" class="split">
   <div><p class="kicker">03 / 05　 STRATEGY LAB</p>
     <h2>총점이 올라도 기각한 이유</h2>
-    <p>로컬 LLM은 가중치를 고정한 채 경기 사이에 전략 변수 하나의 변경을 제안합니다. 제안 180건을 확인하고 이전 버전으로 되돌려 보세요.</p>
-    <p>최종 60개 배치에서 적응형 검색과 유사 검색은 모두 동점이었습니다. 검색 방식을 바꾼 효과는 확인하지 못했습니다.</p>
-    <a class="video" href="si07.html">전략 실험실 열기　→</a>
-    <a class="secondary" href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/experiments/25-si-final.md">1,140판 평가 ↗</a>
+    <p>검증 30판에서 총점, 탈출 인원, 지형별 점수를 함께 확인했습니다. 두 제안의 전후 변수를 비교할 수 있습니다.</p>
+    <div class="scene-links">
+      <a class="video" href="si07.html#f11-1">1회차 채택 보기 →</a>
+      <a class="video" href="si07.html#f11-4">4회차 기각 보기 →</a>
+    </div>
+    <p><a href="si07.html">전략 실험실 전체 기록</a> · <a href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/experiments/24-rounds.csv">회차별 검증 CSV ↗</a> · <a href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/experiments/26-si-demo.md">채택·기각 근거 ↗</a></p>
+    <p>별도 3차 최종 평가에서 적응형 F와 유사 경험 검색 E는 실행 시드 11·22·33 각각 같은 최종 변수에 도달했습니다. 미사용 배치 60개에서 F 기준 0승 60무 0패로, 이 환경과 탐색 예산에서 F의 우위는 확인되지 않았습니다.</p>
+    <a href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/experiments/25-si-final.md">1,140판 평가 ↗</a> · <a href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/experiments/25-frozen.json">동결 변수 ↗</a> · <a href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/experiments/25-paired.csv">쌍 비교 집계 CSV ↗</a> · <a href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/experiments/25-games.csv">경기별 점수 CSV ↗</a>
   </div>
   <div class="panel">
-    <h3>F-11 · 4회차 <span class="reject">기각</span></h3>
-    <p>탐색 가중치 0 → 1</p>
-    <dl><dt>검증 30판 총점 변화</dt><dd>+180점</dd><dt>방 지형 6판 평균 변화</dt><dd class="reject">−16.67점</dd></dl>
-    <details><summary>기각 기준 확인</summary><p>지형별 평균 하락 허용치는 10점입니다. 방 지형에서 이 한도를 넘겨 v1을 유지했습니다. 실험실 9회차에서는 채택된 v3를 v2로 되돌려 볼 수 있습니다.</p></details>
+    <h3>F-11 · 검증 30판</h3>
+    <p><strong class="accept">1회차 채택</strong> · 보급 기준 30 → 35. 총점 +300점, 탈출 +5명으로 v1이 됐습니다.</p>
+    <p><strong class="reject-inline">4회차 기각</strong> · 탐색 가중치 0 → 1. 총점 +180점, 탈출 변화 0명이었습니다. 방 지형 6판의 판당 평균 점수 변화는 −16.67점으로, 허용 하락폭 10점을 넘어 v1을 유지했습니다.</p>
+    <p class="note">v1은 중간 전략입니다. 9회차에서 최종 v3가 채택됐고, 실험실에서 v2로 되돌려 볼 수 있습니다.</p>
   </div>
 </section>
 <section id="memory" class="split">
@@ -157,14 +170,20 @@
 <section id="cooperation" class="split">
   <div><p class="kicker">05 / 05　 COOPERATION</p>
     <h2>같은 화물, 다른 경로</h2>
-    <p>두 팀 모두 69틱에 화물을 듭니다. 통신을 허용한 팀이 71틱에 어느 방향으로 움직이는지 확인하세요. 재배정 후 배송에 실패한 사례도 비교할 수 있습니다.</p>
-    <a class="video" href="co08.html">공동 운송 실험실 열기　→</a>
-    <a class="secondary" href="co08.mp4">28초 영상 보기</a>
+    <p>환경 시드 605006에서 정상 조건 A·B군은 69틱에 화물을 들고 71틱에 다른 방향으로 이동합니다. 이탈 조건 D·E군은 40틱에 한 명이 빠지고, E군은 43틱에 새 배정을 보냅니다. D군은 73틱에 배송을 마칩니다. E군은 86틱부터 출구 앞 경로를 반복하다 인원 부족으로 실패합니다.</p>
+    <div class="scene-links">
+      <a class="video" href="co08.html#normal-71">정상 · 71틱 방향 분기 →</a>
+      <a class="video" href="co08.html#dropout-43">이탈 · 43틱 배정 발신 →</a>
+    </div>
+    <p><a href="co08.html">공동 운송 실험실</a> · <a href="co08.mp4">28초 영상 보기</a></p>
   </div>
-  <div class="panel"><h3>정상 조건 · 동일 배치 60쌍</h3>
+  <div class="panel">
+    <h3>배송 성공 · 조건별 동일 배치 60쌍</h3>
     <p class="big">6.7% → <b>26.7%</b></p>
-    <p>제한 통신을 허용하자 12개 배치에서 추가로 배송에 성공했습니다. 이탈 조건에서 재배정의 이점은 확인되지 않았습니다.</p>
-    <a href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/experiments/42-co07-final.md">720판 평가 ↗</a>
+    <p><strong>정상</strong> · 무통신 A 4/60 → 제한 통신 B 16/60 (+20%p)</p>
+    <p><strong>이탈 예정</strong> · 최초 입찰 D 12/60 → 재배정 E 11/60. 59쌍은 동률이었고, 한 쌍에서는 D만 배송에 성공했습니다. 재배정의 이점은 확인되지 않았습니다.</p>
+    <p class="note">운송의 지표는 배송 성공 판수입니다. 경기 비교의 자원 수집·탈출 점수는 별도로 읽습니다.</p>
+    <a href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/experiments/42-co07-final.md">720판 평가 ↗</a> · <a href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/experiments/42-co07-episodes.csv">배치별 배송 결과 CSV ↗</a>
   </div>
 </section>
 </main>

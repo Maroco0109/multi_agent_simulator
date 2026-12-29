@@ -12,7 +12,7 @@ const reasons = {
   error:"제안 오류로 전략을 유지했습니다."
 };
 const signed = n => n > 0 ? "+" + n : String(n);
-let step = 4;
+let step;
 let preview = false;
 
 function showRound() {
@@ -74,6 +74,14 @@ el("arm").onchange = el("seed").onchange = () => { preview = false; showRound();
 el("gain").onclick = () => showMatch(true);
 el("loss").onclick = () => showMatch(false);
 el("terrain").onchange = showMetrics;
-showRound();
-showMatch(true);
+function openScene() {
+  el("arm").value = "F";
+  el("seed").value = "11";
+  step = window.location.hash === "#f11-1" ? 1 : 4;
+  preview = false;
+  showRound();
+  showMatch(true);
+}
+window.addEventListener("hashchange", openScene);
+openScene();
 showMetrics();

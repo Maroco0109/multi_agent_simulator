@@ -20,7 +20,9 @@ uv run --frozen python scripts/ci_report.py ci-results.xml
 if command -v node >/dev/null || [ "${GITHUB_ACTIONS:-}" = true ]; then
     node --check docs/demo/co08.js
     node --check docs/demo/demo.js
+    node --check docs/demo/si07.js
     node scripts/check_portfolio.cjs
+    node scripts/check_pf03.cjs
     uv run --frozen python scripts/ci_demo.py --check --browser
 else
     echo "Node.js unavailable: checking Python replay only"
