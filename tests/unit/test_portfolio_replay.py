@@ -173,6 +173,30 @@ def test_export_matches_same_world_and_independent_transitions(replay):
 
 
 @pytest.mark.parametrize(
+    ("opponent", "team_first", "agent_first"),
+    [
+        ("si", (85, "agent_02"), {"agent_01": 94, "agent_02": 85, "agent_03": None}),
+        ("ppo", (0, "agent_01"), {"agent_01": 0, "agent_02": 0, "agent_03": 0}),
+    ],
+)
+def test_first_submitted_command_differences(replay, opponent, team_first, agent_first):
+    data = read_script(replay.build(), PREFIX)
+    agent_ids = data["agentIds"]
+    turns = {policy["id"]: policy["turns"] for policy in data["policies"]}
+    differences = [
+        (tick, agent_id)
+        for tick, (left, right) in enumerate(zip(turns["fm"], turns[opponent], strict=False))
+        for agent_id, fm, other in zip(agent_ids, left["agents"], right["agents"], strict=True)
+        if fm is not None and other is not None and fm["submitted"] != other["submitted"]
+    ]
+    assert differences[0] == team_first
+    assert {
+        agent_id: next((tick for tick, key in differences if key == agent_id), None)
+        for agent_id in agent_ids
+    } == agent_first
+
+
+@pytest.mark.parametrize(
     ("mutation", "error"),
     [
         ("policy", "pure visits PPO"),
