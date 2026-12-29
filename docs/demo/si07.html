@@ -12,8 +12,8 @@
  <p>세 에이전트가 전리품을 모아 탈출합니다. 경기 사이에 제안한 수정을 검증하고, 채택된 전략이 어떻게 바뀌는지 살펴보세요.</p>
  <section>
   <div class="row"><h2>01　전략 변경 이력</h2><div class="row controls">
-   <label>실험군 <select id="arm"><option value="A">A · 무작위</option><option value="B">B · 진단 규칙</option><option value="C">C · 이력 없음</option><option value="D">D · 최근 경험</option><option value="E">E · 유사 경험</option><option selected value="F">F · 적응형 검색</option></select></label>
-   <label>시드 <select id="seed"><option>11</option><option>22</option><option>33</option></select></label>
+   <label>실험군 <select id="arm" autocomplete="off"><option value="A">A · 무작위</option><option value="B">B · 진단 규칙</option><option value="C">C · 이력 없음</option><option value="D">D · 최근 경험</option><option value="E">E · 유사 경험</option><option selected value="F">F · 적응형 검색</option></select></label>
+   <label>시드 <select id="seed" autocomplete="off"><option>11</option><option>22</option><option>33</option></select></label>
   </div></div>
   <p>각 회차는 개발 50판으로 진단하고, 후보와 기존 전략을 같은 검증 배치 30개에서 비교합니다.</p>
   <nav id="steps" aria-label="제안 회차"></nav>
@@ -35,7 +35,7 @@
   <p class="small">왼쪽은 고정 FM, 오른쪽은 F의 시드 11 최종 전략입니다. 점수 차이가 가장 큰 두 사례입니다.</p>
  </section>
  <section>
-  <div class="row"><h2>03　미사용 배치 60개에서의 성능</h2><label>지형 <select id="terrain"><option value="all">전체</option><option value="base">기본</option><option value="_rooms">방</option><option value="_loop">순환</option><option value="_fork">분기</option></select></label></div>
+  <div class="row"><h2>03　미사용 배치 60개에서의 성능</h2><label>지형 <select id="terrain" autocomplete="off"><option value="all">전체</option><option value="base">기본</option><option value="_rooms">방</option><option value="_loop">순환</option><option value="_fork">분기</option></select></label></div>
   <div id="bars"></div>
   <p class="small">막대는 판당 평균 점수(최대 180점), 백분율은 개체 탈출률입니다. 고정 FM 60판과 A~F 각 180판을 집계했습니다.</p>
   <aside id="finding"></aside>

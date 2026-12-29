@@ -78,7 +78,7 @@ function pause() {
   get("#play").textContent = "재생";
 }
 function seek(tick) { pause(); show(tick); }
-function select(dropout) {
+function select(dropout, tick) {
   groups = dropout ? ["D","E"] : ["A","B"];
   slider.max = Math.max(...groups.map(g => cooperation.runs[g].length));
   get("#normal").setAttribute("aria-pressed", String(!dropout));
@@ -95,7 +95,7 @@ function select(dropout) {
     button.onclick = () => seek(tick);
     get(".events").append(button);
   }
-  seek(scenes[0][0]);
+  seek(tick ?? scenes[0][0]);
 }
 get("#normal").onclick = () => select(false);
 get("#dropout").onclick = () => select(true);
@@ -108,4 +108,11 @@ get("#play").onclick = () => {
   get("#play").textContent = "정지";
   timer = setInterval(() => show(Number(slider.value)+1),300);
 };
-select(false);
+function openScene() {
+  const hash = window.location.hash;
+  if (hash === "#dropout-43") select(true, 43);
+  else if (hash === "#normal-71") select(false, 71);
+  else select(false);
+}
+window.addEventListener("hashchange", openScene);
+openScene();

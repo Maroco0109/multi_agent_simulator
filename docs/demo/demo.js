@@ -15,8 +15,18 @@ choices.forEach((button, index) => {
 const colors = ["#83baff", "#ff96bc", "#c3a2ff"];
 const center = (n) => 40 * n + 20;
 
-function draw(ctx, match, frames, tick, focus, mode) {
+function draw(ctx, match, frames, tick, focus, mode, trace) {
   const frame = frames[tick];
+  const cell = (x, y) => y * 20 + x;
+  const observation = trace?.[tick]?.[focus]?.observation;
+  const visible = new Set(observation?.tiles.map(([x, y]) => cell(x, y)));
+  const resources = new Set(observation?.resources.map(([x, y]) => cell(x, y)));
+  const peers = new Set(observation?.peers.map(([id]) => id));
+  const [ox, oy, , , observerStatus] = frame.agents[focus];
+  const canSee = (x, y) =>
+    trace
+      ? visible.has(cell(x, y))
+      : observerStatus === "ACTIVE" && Math.abs(ox - x) + Math.abs(oy - y) <= 3;
   ctx.fillStyle = "#091421";
   ctx.fillRect(0, 0, 800, 800);
   match.grid.forEach((row, y) =>
@@ -32,12 +42,7 @@ function draw(ctx, match, frames, tick, focus, mode) {
   );
   for (const id of frame.remaining) {
     const [x, y, kind] = match.items[id];
-    const observer = frame.agents[focus];
-    if (
-      mode !== "all" &&
-      (observer[4] !== "ACTIVE" || Math.abs(x - observer[0]) + Math.abs(y - observer[1]) > 3)
-    )
-      continue;
+    if (mode !== "all" && !(trace ? resources.has(cell(x, y)) : canSee(x, y))) continue;
     ctx.save();
     ctx.translate(center(x), center(y));
     if (kind === "LOOT") {
@@ -64,29 +69,36 @@ function draw(ctx, match, frames, tick, focus, mode) {
     ctx.stroke();
   });
   if (mode !== "all") {
-    // Shade the observer's history, without giving agents any extra information.
     const seen = new Set();
-    for (let t = mode === "memory" ? 0 : tick; t <= tick; t++) {
-      const [x, y, , , status] = frames[t].agents[focus];
-      if (status !== "ACTIVE") continue;
-      for (let dy = -3; dy <= 3; dy++)
-        for (let dx = -3; dx <= 3; dx++) {
-          if (Math.abs(dx) + Math.abs(dy) <= 3 && x + dx >= 0 && x + dx < 20)
-            seen.add((y + dy) * 20 + x + dx);
+    if (mode === "memory") {
+      for (let t = 0; t < tick; t++) {
+        if (trace) {
+          trace[t]?.[focus]?.observation.tiles.forEach(([x, y]) => seen.add(cell(x, y)));
+          continue;
         }
+        const [x, y, , , status] = frames[t].agents[focus];
+        if (status !== "ACTIVE") continue;
+        for (let dy = -3; dy <= 3; dy++)
+          for (let dx = -3; dx <= 3; dx++) {
+            if (Math.abs(dx) + Math.abs(dy) <= 3 && x + dx >= 0 && x + dx < 20)
+              seen.add(cell(x + dx, y + dy));
+          }
+      }
     }
-    const [x, y, , , status] = frame.agents[focus];
     for (let row = 0; row < 20; row++)
       for (let col = 0; col < 20; col++) {
-        const visible = status === "ACTIVE" && Math.abs(row - y) + Math.abs(col - x) <= 3;
-        ctx.fillStyle = visible ? "#66efc125" : seen.has(row * 20 + col) ? "#06101e88" : "#050b15";
+        ctx.fillStyle = canSee(col, row)
+          ? "#66efc125"
+          : seen.has(cell(col, row))
+            ? "#06101e88"
+            : "#050b15";
         ctx.fillRect(col * 40, row * 40, 40, 40);
       }
   }
   frame.agents.forEach(([x, y, , , status], i) => {
     if (mode !== "all" && i !== focus) {
-      const a = frame.agents[focus];
-      if (a[4] !== "ACTIVE" || Math.abs(a[0] - x) + Math.abs(a[1] - y) > 3) return;
+      const visiblePeer = trace ? peers.has(match.agentIds[i]) : canSee(x, y);
+      if (!visiblePeer) return;
     }
     if (i === focus && status === "ACTIVE") {
       ctx.strokeStyle = "#fff";
@@ -109,15 +121,16 @@ function draw(ctx, match, frames, tick, focus, mode) {
 
 function stats(frame) {
   const escaped = frame.agents.filter((a) => a[4] === "EXTRACTED").length;
+  const exhausted = frame.agents.filter((a) => a[4] === "EXHAUSTED").length;
   return (
     `<div class="points"><div class="score">${frame.score}<span> / 180</span></div>
-    <span>${escaped}/3 탈출</span></div>` +
+    <span>${escaped}/3 탈출${exhausted ? " · " + exhausted + "명 소진" : ""}</span></div>` +
     frame.agents
       .map(([x, y, energy, loot, status], i) => {
-        const label = status === "ACTIVE" ? "에너지 " + energy : outcomes[status];
+        const label = status === "ACTIVE" ? "진행 중" : outcomes[status];
         return `<div style="--agent:${colors[i]}"><div class="stat"><b>● ${i + 1}번</b><span>${label}</span></div>
       <div class="energy"><i style="width:${energy}%"></i></div>
-      <div class="position">(${x}, ${y}) · 전리품 ${loot}개</div></div>`;
+      <div class="position">(${x}, ${y}) · 에너지 ${energy} · 전리품 ${loot}개</div></div>`;
       })
       .join("")
   );
@@ -154,6 +167,11 @@ const presets = [
   ["규칙과 강화학습", "fm", "ppo"],
   ["귀환 규칙 개입", "ppo", "hybrid"],
 ];
+const origins = {
+  portfolio: "공통 경기 재생",
+  archive: "PPO 평가 기록 재생",
+  free: "브라우저 계산",
+};
 const verbs = {
   UP: "위로",
   RIGHT: "오른쪽",
@@ -182,18 +200,31 @@ function validWeights(model) {
 
 function replay() {
   const el = (id) => document.getElementById(id);
-  const boards = document.querySelectorAll(".team");
+  const boards = [...document.querySelectorAll(".team")];
   const markers = document.querySelector(".markers");
   const seed = el("seed");
   const scenario = el("scenario");
   const form = el("seed-form");
-  let match, end, events, timer;
-
   const selects = [...document.querySelectorAll(".policy")];
-  const preset = el("preset"),
-    agent = el("agent"),
-    view = el("view");
+  const names = [el("policy-a"), el("policy-b")];
+  const explains = [...document.querySelectorAll(".explain")];
+  const decisions = [...document.querySelectorAll(".decision")];
+  const resolutions = [...document.querySelectorAll(".resolution")];
+  const modeButtons = [...document.querySelectorAll("[data-mode]")];
+  const opponentButtons = [...document.querySelectorAll("[data-opponent]")];
+  const preset = el("preset");
+  const agent = el("agent");
+  const view = el("view");
+  const speed = el("speed");
   const slider = el("time");
+  const baseView = { agent: "1", view: "all", speed: "10", playing: false };
+  const comparisonError = "공통 경기 기록을 불러오지 못했습니다.";
+  const states = {
+    portfolio: { ...baseView, tick: 85, opponent: "si" },
+    archive: { ...baseView, tick: null },
+    free: { ...baseView, tick: 55, seed: 9000, scenario: "auto", pair: ["greedy", "fm"] },
+  };
+  let mode, match, end, events, timer, firstTeam, firstAgents;
   let overrides = [];
   const ids = () => selects.map((select) => select.value);
   const isPpo = (id) => id === "ppo" || id === "hybrid";
@@ -227,29 +258,38 @@ function replay() {
     el("clock").textContent = String(tick).padStart(3, "0") + " / " + end + " 틱";
     el("prev").disabled = tick === 0;
     el("next").disabled = tick === end;
+    el("finish").disabled = tick === end;
     markers
       .querySelectorAll("button")
       .forEach((button) => button.setAttribute("aria-pressed", Number(button.dataset.tick) === tick));
+
+    const focus = Number(agent.value);
+    const compare = mode === "portfolio";
+    const row = match.decisions.map((trace) => trace[tick]?.[focus]);
+    const differs = compare && row.every(Boolean) && row[0].action !== row[1].action;
     match.teams.forEach((team, i) => {
-      const t = Math.min(tick, team.length - 1);
-      const focus = Number(agent.value);
-      draw(boards[i].querySelector("canvas").getContext("2d"), match, team, t, focus, view.value);
-      const d = match.decisions[i][t]?.[focus];
-      const panel = boards[i].parentElement.querySelector(".decision");
-      panel.classList.toggle("intervened", Boolean(d?.override));
+      const last = team.length - 1;
+      const t = Math.min(tick, last);
+      const d = row[i];
       const label = focus + 1 + "번 · ";
-      panel.textContent = d
-        ? label +
-          (t + 1) +
-          "틱 " +
-          (d.override ? "규칙 개입 · " : "") +
-          verbs[d.action] +
-          (d.collision ? " → 충돌로 대기" : "") +
-          " · " +
-          d.reason
-        : label + outcomes[team[t].agents[focus][4]] + " · 행동 종료";
+      const trace = compare ? match.decisions[i] : undefined;
+      draw(boards[i].querySelector("canvas").getContext("2d"), match, team, t, focus, view.value, trace);
+      decisions[i].classList.toggle("intervened", Boolean(d?.override));
+      decisions[i].classList.toggle("differs", differs);
+      if (d && compare) {
+        decisions[i].textContent = label + (tick + 1) + "틱 명령 · " + verbs[d.action];
+      } else if (d) {
+        decisions[i].textContent =
+          label + (tick + 1) + "틱 " + (d.override ? "규칙 개입 · " : "") +
+          verbs[d.action] + (d.collision ? " → 충돌로 대기" : "") + " · " + d.reason;
+      } else {
+        const stopped = outcomes[team[t].agents[focus][4]];
+        decisions[i].textContent = label + (stopped ? stopped + " · " : "") + "행동 종료";
+      }
+      if (compare) showResolution(resolutions[i], trace[tick - 1]?.[focus], tick, last);
       boards[i].querySelector(".stats").innerHTML = stats(team[t]);
     });
+    if (compare) showComparison(tick, focus, differs);
     const recent = events.filter(([start]) => start <= tick).at(-1);
     el("story").textContent = recent
       ? recent[1]
@@ -257,51 +297,83 @@ function replay() {
     if (tick === end || !timer) pause();
   }
 
+  function showResolution(panel, previous, tick, last) {
+    const collision = tick <= last && previous?.collision;
+    panel.classList.toggle("collision", Boolean(collision));
+    if (tick > last) {
+      panel.textContent = last + "틱에 경기 종료 · 마지막 상태 유지";
+    } else if (previous) {
+      const outcome = collision ? "충돌로 대기" : previous.outcome === "SUCCESS" ? "처리 완료" : previous.outcome;
+      panel.textContent =
+        tick + "틱 결과 · " + verbs[previous.action] + " → " + verbs[previous.applied] + " · " + outcome;
+    } else {
+      panel.textContent = tick === 0 ? "경기 시작 · 아직 처리한 명령 없음" : "이 틱에 처리한 명령 없음";
+    }
+  }
+
+  function showComparison(tick, focus, differs) {
+    const firstAgent = firstAgents[focus];
+    const teamButton = el("first-team");
+    const agentButton = el("first-agent");
+    teamButton.disabled = !firstTeam;
+    agentButton.disabled = !firstAgent;
+    teamButton.textContent = firstTeam
+      ? "팀 첫 차이 · " + (firstTeam.tick + 1) + "틱"
+      : "팀 명령 차이 없음";
+    const agentDifference = firstAgent ? "첫 차이 " + (firstAgent.tick + 1) + "틱" : "명령 차이 없음";
+    agentButton.textContent = (focus + 1) + "번 · " + agentDifference;
+    const relation = Portfolio.compareObservation(match, tick, focus);
+    const notes = {
+      same: "현재 관측값 일치 · 정책별 내부 기억은 다를 수 있습니다.",
+      different: "현재 관측값이 다릅니다.",
+      inactive: "한쪽 이상에서 다음 명령이 없어 이 틱은 비교할 수 없습니다.",
+    };
+    el("comparison-note").textContent =
+      (relation === "inactive" ? "" : differs ? "다음 명령이 다릅니다. " : "다음 명령이 같습니다. ") + notes[relation];
+  }
+
   function play() {
     pause();
     if (slider.valueAsNumber === end) render(0);
     el("play").textContent = "Ⅱ 일시정지";
-    timer = setInterval(() => render(slider.valueAsNumber + 1), 1000 / el("speed").value);
+    timer = setInterval(() => render(slider.valueAsNumber + 1), 1000 / speed.value);
   }
 
-  el("play").onclick = () => (timer ? pause() : play());
-  el("reset").onclick = () => {
-    pause();
-    render(0);
-  };
-  el("speed").onchange = () => {
-    if (timer) play();
-  };
-  slider.oninput = () => {
-    pause();
-    render(slider.valueAsNumber);
-  };
   function jump(tick) {
     pause();
     render(tick);
   }
+
+  el("play").onclick = () => (timer ? pause() : play());
+  el("reset").onclick = () => jump(0);
+  speed.onchange = () => {
+    if (timer) play();
+  };
+  slider.oninput = () => jump(slider.valueAsNumber);
   el("prev").onclick = () => jump(slider.valueAsNumber - 1);
   el("next").onclick = () => jump(slider.valueAsNumber + 1);
+  el("finish").onclick = () => jump(end);
 
   function show(data, tick = 0) {
     match = data;
     end = Math.max(...match.teams.map((team) => team.length)) - 1;
     slider.max = end;
     const map = match.scenario === "loop" ? "순환형" : "분기형";
-    el("current").textContent =
-      map +
-      " · 시드 " +
-      match.seed +
-      (match === window.PPO_REPLAY ? " · PPO 평가 기록" : " · 브라우저 계산");
-    const scores = match.teams.map((team) => team.at(-1).score);
+    el("current").textContent = map + " · 시드 " + match.seed + " · " + origins[mode];
+    const pair = mode === "archive" ? ["ppo", "hybrid"] : match.ids;
     el("result").textContent =
-      "시드 " + match.seed + " 최종 점수는 A팀 " + scores[0] + "점, B팀 " + scores[1] + "점입니다. ";
-    const isArchive = match === window.PPO_REPLAY;
-    const pair = isArchive ? ["ppo", "hybrid"] : match.ids;
-    const example = match.seed === 9000 && match.scenario === "loop" && pair.join() === "fm,failure";
-    document
-      .querySelectorAll(".explain")
-      .forEach((line, i) => (line.textContent = policyInfo[pair[i]][1]));
+      "시드 " + match.seed + " 최종 점수 · " +
+      match.teams.map((team, i) => policyInfo[pair[i]][0] + " " + team.at(-1).score + "점").join(" / ") + ". ";
+    const example =
+      mode === "free" && match.seed === 9000 && match.scenario === "loop" && pair.join() === "fm,failure";
+    names.forEach((name, i) => {
+      const id = pair[i];
+      name.textContent = policyInfo[id][0] + (mode === "portfolio" && id === "si" ? " F-11" : "");
+      explains[i].textContent =
+        mode === "portfolio" && id === "ppo"
+          ? "방문 기억 PPO v2가 선택한 평가 당시의 명령을 재생합니다."
+          : policyInfo[id][1];
+    });
     const context = [];
     el("genes").hidden = !pair.some((id) => GENES[id]);
     el("parameters").textContent = pair
@@ -328,12 +400,16 @@ function replay() {
       .join("\n");
     if (pair.includes("failure") || pair.includes("evolution")) context.push("탐색 학습 시드 22");
     if (pair.includes("si")) context.push("자기개선 F-11 최종 전략 · 경기 중 LLM 호출 없음");
-    if (pair.some(isPpo))
-      context.push(
-        isArchive
-          ? "RL-11에서 개선 폭이 컸던 한 판 · 확률 표본 추출"
-          : "로컬 방문 기억 PPO · 최대 확률 행동",
-      );
+    if (mode === "portfolio") {
+      context.push(pair.includes("si") ? "기본 FM과 F-11은 시연용 실행 기록" : "기본 FM은 시연용 실행 기록");
+      if (pair.includes("ppo")) context.push("PPO는 RL-11 평가 기록 · 학습 시드 11 · 확률 표본 추출");
+      firstTeam = Portfolio.firstDifference(match);
+      firstAgents = match.agentIds.map((_, index) => Portfolio.firstDifference(match, index));
+    } else if (mode === "archive") {
+      context.push("RL-11에서 개선 폭이 컸던 한 판 · 확률 표본 추출");
+    } else if (pair.some(isPpo)) {
+      context.push("로컬 방문 기억 PPO · 최대 확률 행동");
+    }
     el("context").textContent = context.join(" / ");
     overrides = [];
     match.decisions.forEach((trace) =>
@@ -371,33 +447,53 @@ function replay() {
       button.onclick = () => jump(t);
       markers.append(button);
     }
-    jump(tick);
+    if (mode === "archive" && tick === null) {
+      const first = overrides[0];
+      if (first) agent.value = String(first.index);
+      tick = first?.t ?? 0;
+    }
+    const target = mode === "portfolio" ? Portfolio.clamp(tick, end) : Math.min(tick, end);
+    const clampNote = el("clamp-note");
+    clampNote.hidden = target === tick;
+    clampNote.textContent = target === tick ? "" : target + "틱까지 기록되어 마지막 틱으로 이동했습니다.";
+    jump(target);
   }
 
-  function load(tick = 0) {
+  function calculateFree(input) {
+    const map = input.scenario === "auto" ? MATCHES[input.seed]?.scenario || "loop" : input.scenario;
+    return simulateMatch(input.seed, map, input.pair);
+  }
+
+  function showError(message = "경기를 계산하지 못했습니다. 시드와 정책을 확인하세요.") {
+    el("error").textContent = message;
+    el("error").hidden = false;
+  }
+
+  function load() {
     pause();
     if (!form.reportValidity()) return;
-    const n = seed.valueAsNumber;
-    const map = scenario.value === "auto" ? MATCHES[n]?.scenario || "loop" : scenario.value;
+    const input = { seed: seed.valueAsNumber, scenario: scenario.value, pair: ids() };
     el("error").hidden = true;
     try {
-      const data = simulateMatch(n, map, ids());
-      show(data, Math.min(tick, Math.max(...data.teams.map((team) => team.length)) - 1));
+      const data = calculateFree(input);
+      Object.assign(states.free, input);
+      show(data);
     } catch (error) {
       console.error(error);
-      if (match?.ids) choose(...match.ids);
-      el("error").textContent = "경기를 계산하지 못했습니다. 시드와 정책을 확인하세요.";
-      el("error").hidden = false;
+      choose(...states.free.pair);
+      showError();
     }
   }
+
   function selectPair(left, right) {
     if (!form.reportValidity()) {
-      choose(...match.ids);
+      choose(...states.free.pair);
       return;
     }
     choose(left, right);
     load();
   }
+
   preset.onchange = () => selectPair(...presets[Number(preset.value)].slice(1));
   selects.forEach((select) => (select.onchange = () => selectPair(...ids())));
   form.onsubmit = (event) => {
@@ -410,15 +506,20 @@ function replay() {
     } while (seed.valueAsNumber === match.seed);
     load();
   };
-  function inspect() {
+
+  function viewHint() {
     el("view-hint").textContent = {
-      all: "흰 테두리로 표시한 에이전트의 다음 행동을 비교합니다.",
-      vision: "밝은 영역은 현재 시야입니다. 시야 반경은 3칸입니다.",
-      memory: "밝은 영역은 현재 시야, 중간 밝기는 과거 관측입니다. 이력은 관전자용입니다.",
+      all: "흰 테두리로 표시한 에이전트의 다음 명령을 비교합니다.",
+      vision: "밝은 영역은 현재 시야입니다. 팀 상태는 관전자 정보입니다.",
+      memory: "밝은 영역은 현재 시야, 중간 밝기는 과거 관측입니다. 관전자용 이력입니다.",
     }[view.value];
-    jump(slider.valueAsNumber);
   }
-  agent.onchange = view.onchange = inspect;
+
+  view.onchange = () => {
+    viewHint();
+    jump(slider.valueAsNumber);
+  };
+  agent.onchange = () => jump(slider.valueAsNumber);
   el("intervention").onclick = () => {
     const next =
       overrides.find(
@@ -426,68 +527,124 @@ function replay() {
           item.t > slider.valueAsNumber ||
           (item.t === slider.valueAsNumber && item.index > Number(agent.value)),
       ) || overrides[0];
-    agent.value = next.index;
+    if (!next) return;
+    agent.value = String(next.index);
     jump(next.t);
   };
-  let previous;
-  el("archive").onclick = () => {
-    const open = match !== window.PPO_REPLAY;
-    for (const input of [seed, scenario, preset, ...selects, el("apply"), el("random")])
-      input.disabled = open;
-    el("archive").textContent = open ? "자유 비교로 돌아가기" : "PPO 개입 기록 ↗";
-    el("error").hidden = true;
-    if (open) {
-      previous = {
-        pair: match.ids,
-        seed: match.seed,
-        map:
-          scenario.value === "auto" && (MATCHES[match.seed]?.scenario || "loop") === match.scenario
-            ? "auto"
-            : match.scenario,
+
+  function selectMode(nextMode) {
+    if (mode === nextMode) return true;
+    const next = states[nextMode];
+    let data;
+    try {
+      if (nextMode === "free") data = calculateFree(next);
+      else if (nextMode === "archive") data = PPO_REPLAY;
+      else data = window.Portfolio.match(window.PORTFOLIO_REPLAY, next.opponent);
+    } catch (error) {
+      console.error(error);
+      if (nextMode === "portfolio") showError(comparisonError);
+      else if (nextMode === "archive") showError("PPO 개입 기록을 불러오지 못했습니다.");
+      else showError();
+      return false;
+    }
+    if (mode) {
+      Object.assign(states[mode], {
         tick: slider.valueAsNumber,
         agent: agent.value,
-      };
-      seed.value = PPO_REPLAY.seed;
-      scenario.value = PPO_REPLAY.scenario;
-      selects.forEach((select, i) =>
-        select.replaceChildren(new Option(policyInfo[i ? "hybrid" : "ppo"][0], "archive")),
-      );
-      preset.add(new Option("PPO 개입 기록", "archive"));
-      preset.value = "archive";
-      show(PPO_REPLAY);
-      agent.value = overrides[0].index;
-      jump(overrides[0].t);
-    } else {
-      options();
-      choose(...previous.pair);
-      seed.value = previous.seed;
-      scenario.value = previous.map;
-      agent.value = previous.agent;
-      load(previous.tick);
+        view: view.value,
+        speed: speed.value,
+        playing: Boolean(timer),
+      });
     }
+    mode = nextMode;
+    form.hidden = mode !== "free";
+    el("comparison").hidden = mode !== "portfolio";
+    el("controls").hidden = false;
+    el("error").hidden = true;
+    selects.forEach((select) => (select.hidden = mode !== "free"));
+    names.forEach((name) => (name.hidden = mode === "free"));
+    resolutions.forEach((line) => (line.hidden = mode !== "portfolio"));
+    modeButtons.forEach((button) =>
+      button.setAttribute("aria-pressed", button.dataset.mode === mode),
+    );
+    if (mode === "free") {
+      options();
+      choose(...next.pair);
+      seed.value = next.seed;
+      scenario.value = next.scenario;
+    }
+    agent.value = next.agent;
+    view.value = next.view;
+    speed.value = next.speed;
+    viewHint();
+    show(data, next.tick);
+    if (next.playing && slider.valueAsNumber < end && !document.hidden) play();
+    return true;
+  }
+
+  modeButtons.forEach((button) => (button.onclick = () => selectMode(button.dataset.mode)));
+  opponentButtons.forEach((button) => {
+    button.onclick = () => {
+      const opponent = button.dataset.opponent;
+      if (states.portfolio.opponent === opponent) return;
+      let data;
+      try {
+        data = window.Portfolio.match(window.PORTFOLIO_REPLAY, opponent);
+      } catch (error) {
+        console.error(error);
+        showError(comparisonError);
+        return;
+      }
+      el("error").hidden = true;
+      states.portfolio.opponent = opponent;
+      opponentButtons.forEach((item) => item.setAttribute("aria-pressed", item === button));
+      show(data, slider.valueAsNumber);
+    };
+  });
+  el("first-team").onclick = () => {
+    if (!firstTeam) return;
+    agent.value = String(firstTeam.index);
+    jump(firstTeam.tick);
   };
+  el("first-agent").onclick = () => {
+    const first = firstAgents[Number(agent.value)];
+    if (first) jump(first.tick);
+  };
+  let weightRequest = 0;
   el("weights").onchange = async (event) => {
-    const file = event.target.files[0];
+    const input = event.target;
+    const file = input.files[0];
     if (!file) return;
+    const request = ++weightRequest;
+    input.value = "";
     try {
       if (file.size > 1500000) throw new Error();
       const model = JSON.parse(await file.text());
+      if (request !== weightRequest) return;
       if (!validWeights(model)) throw new Error();
+      const previous = window.PPO_WEIGHTS;
       window.PPO_WEIGHTS = model;
-      if (match === window.PPO_REPLAY) el("archive").click();
-      const pair = match.ids;
-      options();
-      choose(...pair);
+      if (mode === "free") {
+        try {
+          if (states.free.pair.some(isPpo)) show(calculateFree(states.free), slider.valueAsNumber);
+        } catch (error) {
+          window.PPO_WEIGHTS = previous;
+          throw error;
+        }
+        const pair = ids();
+        options();
+        choose(...pair);
+      }
       el("weight-status").textContent =
-        "불러오기 완료 · 규칙과 강화학습, 귀환 규칙 개입 프리셋 사용 가능";
+        "불러오기 완료 · 시드로 직접 실행에서 PPO 정책 선택 가능";
     } catch {
+      if (request !== weightRequest) return;
       el("weight-status").textContent =
         "호환되지 않는 파일입니다. 방문 기억 PPO의 weights.json을 확인하세요.";
     }
-    event.target.value = "";
   };
   el("example").onclick = () => {
-    if (match === window.PPO_REPLAY) el("archive").click();
+    if (!selectMode("free")) return;
     scenario.value = "auto";
     seed.value = 9015;
     selectPair("fm", "failure");
@@ -496,11 +653,12 @@ function replay() {
   };
   document.addEventListener("visibilitychange", pause);
   window.addEventListener("hashchange", pause);
-  options();
-  choose("greedy", "fm");
-  form.hidden = el("controls").hidden = false;
-  load(55);
-  inspect();
+  opponentButtons.forEach((button) =>
+    button.setAttribute("aria-pressed", button.dataset.opponent === states.portfolio.opponent),
+  );
+  if (!selectMode("portfolio") && selectMode("free")) {
+    showError(comparisonError + " 시드로 직접 실행을 열었습니다.");
+  }
 }
 
 if (window.MATCHES) replay();
