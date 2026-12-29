@@ -80,7 +80,8 @@ h3 {font-size:20px}
 .track i {display:block; background:#98baff; height:14px; border-radius:4px}
 .track:last-child i {background:var(--mint)}
 #chart b,dd {color:var(--ink); font:bold 20px monospace}
-.reject {color:#ffab96; float:right}
+.accept {color:var(--mint)}
+.reject-inline {color:#ffab96}
 dl {display:grid; grid-template-columns:1fr auto; row-gap:14px}
 dd {margin:0; text-align:right}
 summary {cursor:pointer}
@@ -199,4 +200,16 @@ article h2 {display:flex;align-items:center;margin-bottom:8px}
   .boards .decision {grid-row:3}
   .boards .resolution {grid-row:4}
   .boards .team {grid-row:5; margin-block:4px 0; align-self:start}
+}
+
+.policy-key {margin-top:16px}
+.policy-key h2 {font-size:20px}
+.policy-key dl {grid-template-columns:max-content 1fr; gap:8px 16px; font-size:14px}
+.policy-key dt {color:var(--ink); font-weight:650}
+.policy-key dd {color:var(--dim); font:inherit; text-align:left}
+.policy-key code {display:inline; padding:0; border:0; background:none}
+.scene-links {display:flex; flex-wrap:wrap; gap:8px}
+@media(max-width:480px){
+  .policy-key dl {grid-template-columns:1fr; gap:2px}
+  .policy-key dd + dt {margin-top:6px}
 }
