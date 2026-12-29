@@ -18,10 +18,11 @@ DEMO = Path("docs/demo")
 OUTPUT = DEMO / "replay-data.js"
 
 
-def frozen_genes():
+def frozen_genes(*, strategies=None):
     experiments = DEMO.parent / "experiments"
     methods = json.loads((experiments / "19-race-manifest.json").read_text())["methods"]
-    strategies = json.loads((experiments / "25-frozen.json").read_text())["strategies"]
+    if strategies is None:
+        strategies = json.loads((experiments / "25-frozen.json").read_text())["strategies"]
     genes = {"fm": list(DEFAULT)}
     for method, train, _, params in methods:
         if method in {"failure", "evolution"} and train == 22:
