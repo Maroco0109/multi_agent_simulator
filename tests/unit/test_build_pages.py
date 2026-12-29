@@ -20,9 +20,13 @@ def test_real_bundle_is_self_contained(site, capsys):
     total = pages.build(Path.cwd(), output)
     assert total == sum(p.stat().st_size for p in output.iterdir())
     assert {p.name for p in output.iterdir()} == set(pages.PAGES_FILES)
-    assert {"index.html", "si07.html", "simulation.js", "portfolio-replay.js"} <= set(
-        pages.PAGES_FILES
-    )
+    assert {
+        "index.html",
+        "si07.html",
+        "simulation.js",
+        "portfolio-replay.js",
+        "portfolio.js",
+    } <= set(pages.PAGES_FILES)
     assert (output / "portfolio-replay.js").read_bytes() == Path(
         "docs/demo/portfolio-replay.js"
     ).read_bytes()

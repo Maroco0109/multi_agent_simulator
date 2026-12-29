@@ -13,6 +13,8 @@
 <script defer src="ppo.js"></script>
 <script defer src="ppo-replay.js"></script>
 <script defer src="simulation.js"></script>
+<script defer src="portfolio-replay.js"></script>
+<script defer src="portfolio.js"></script>
 <script defer src="demo.js"></script>
 </head>
 <body>
@@ -24,32 +26,44 @@
 <main class="wrap">
 <section id="match">
   <div class="heading">
-    <div><p class="kicker">01 / 05　 AGENT PLAYGROUND</p>
-    <h1>같은 맵, 다른 탈출 전략</h1></div>
-    <a class="video" href="overview.mp4">▷　FM 비교 영상 · 9000</a>
+    <h1>같은 맵, 다른 탈출 전략</h1>
+    <a class="video" href="overview.mp4">▷ FM 비교 영상 · 9000</a>
   </div>
-  <p class="intro">전리품은 출구에 도착해야 점수가 됩니다. 두 팀의 전략을 고르고 한 틱씩 움직여 판단이 갈리는 순간을 찾아보세요.</p>
+  <p class="intro">같은 위치에서 출발한 두 팀을 한 틱씩 따라가며 판단이 어디서 갈라지는지 확인하세요.</p>
   <div class="console">
+    <div class="match-modes" role="group" aria-label="경기 보기 방식">
+      <button type="button" data-mode="portfolio" aria-pressed="true">같은 경기 비교</button>
+      <button type="button" data-mode="free" aria-pressed="false">시드로 직접 실행</button>
+      <button type="button" data-mode="archive" id="archive" aria-pressed="false">PPO 개입 기록</button>
+    </div>
     <form id="seed-form" hidden>
       <select id="preset" aria-label="추천 비교"></select>
       <label>시드 <input type="number" id="seed" min="0" max="2147483647" value="9000" step="1" required></label>
       <select id="scenario" aria-label="맵 선택"><option value="auto">맵 자동</option><option value="loop">순환형</option><option value="fork">분기형</option></select>
       <button id="apply" type="submit">적용</button>
       <button id="random" type="button">무작위</button>
-      <button type="button" id="archive">PPO 개입 기록 ↗</button>
     </form>
     <p id="error" role="alert" hidden></p>
-    <div class="meta"><span id="current" aria-live="polite">순환형 맵　·　시드 9000</span><span class="legend"><span>◆ 전리품</span><span>✚ 보급</span><span>▣ 출구</span></span></div>
-    <div class="boards">
-      <article><h2><small>A</small><select class="policy" aria-label="A팀 정책"></select></h2>
-        <p class="explain"></p><div class="team"><canvas width="800" height="800" aria-label="A팀 이동 경로"></canvas><div class="stats"></div></div><p class="decision"></p></article>
-      <article><h2><small>B</small><select class="policy" aria-label="B팀 정책"></select></h2>
-        <p class="explain"></p><div class="team"><canvas width="800" height="800" aria-label="B팀 이동 경로"></canvas><div class="stats"></div></div><p class="decision"></p></article>
+    <div class="meta"><span id="current" aria-live="polite">분기형 · 시드 610200 · 고정 경기 재생</span><span class="legend"><span>◆ 전리품</span><span>✚ 보급</span><span>▣ 출구</span></span></div>
+    <div id="comparison" hidden>
+      <div class="comparison-toolbar">
+        <div class="comparison-options" role="group" aria-label="기본 FM과 비교할 정책">
+          <button type="button" data-opponent="si" aria-pressed="true">자기개선 F-11</button>
+          <button type="button" data-opponent="ppo" aria-pressed="false">방문 기억 PPO</button>
+        </div>
+        <div class="comparison-jumps" role="group" aria-label="처음 명령이 갈라진 시점으로 이동">
+          <button type="button" id="first-team">팀의 첫 차이</button>
+          <button type="button" id="first-agent">관찰 중인 에이전트의 첫 차이</button>
+        </div>
+      </div>
+      <p id="comparison-note"></p>
+      <p class="case-note">PPO 세 명이 소진된 경기 중 귀환 규칙을 추가한 효과가 컸던 사례입니다. <a href="https://github.com/Maroco0109/multi_agent_simulator/blob/main/docs/experiments/19-final.md">전체 평가 ↗</a></p>
     </div>
     <div id="controls" hidden>
       <div class="player">
-        <button id="play">▶ 재생</button><button id="reset" aria-label="처음으로" title="처음으로">↺</button>
-        <button id="prev" aria-label="이전 틱">−1틱</button><button id="next" aria-label="다음 틱">+1틱</button>
+        <button type="button" id="play">▶ 재생</button><button type="button" id="reset" aria-label="처음으로" title="처음으로">↺</button>
+        <button type="button" id="prev" aria-label="이전 틱">−1틱</button><button type="button" id="next" aria-label="다음 틱">+1틱</button>
+        <button type="button" id="finish">최종 결과</button>
         <input id="time" type="range" min="0" step="1" aria-label="경기 틱">
         <output id="clock" for="time"></output>
         <select id="speed" aria-label="재생 속도"><option value="5">0.5×</option><option value="10" selected>1×</option><option value="20">2×</option></select>
@@ -57,11 +71,28 @@
       <div class="inspect">
         <select id="agent" aria-label="판단을 볼 에이전트"><option value="0">1번 관찰</option><option value="1" selected>2번 관찰</option><option value="2">3번 관찰</option></select>
         <select id="view" aria-label="지도 표시"><option value="all">전체 지도</option><option value="vision">현재 시야</option><option value="memory">시야 + 관측 이력</option></select>
-        <button id="intervention" hidden>다음 개입</button>
+        <button type="button" id="intervention" hidden>다음 개입</button>
         <span id="view-hint"></span>
       </div>
-      <div class="markers" aria-label="주요 장면"></div>
+      <p id="clamp-note" role="status" hidden></p>
     </div>
+    <div class="boards">
+      <article>
+        <h2><small>A</small><span id="policy-a" class="policy-display">기본 FM</span><select class="policy" aria-label="A팀 정책" hidden></select></h2>
+        <p class="explain"></p>
+        <p class="decision"></p>
+        <p class="resolution"></p>
+        <div class="team"><canvas width="800" height="800" aria-label="A팀 이동 경로"></canvas><div class="stats"></div></div>
+      </article>
+      <article>
+        <h2><small>B</small><span id="policy-b" class="policy-display">자기개선 F-11</span><select class="policy" aria-label="B팀 정책" hidden></select></h2>
+        <p class="explain"></p>
+        <p class="decision"></p>
+        <p class="resolution"></p>
+        <div class="team"><canvas width="800" height="800" aria-label="B팀 이동 경로"></canvas><div class="stats"></div></div>
+      </article>
+    </div>
+    <div class="markers" aria-label="주요 장면"></div>
     <p id="story">지도가 표시되지 않으면 위의 비교 영상을 열어 주세요.</p>
   </div>
   <p class="note"><b id="result"></b><span id="context"></span></p>

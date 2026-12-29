@@ -13,6 +13,7 @@ PAGES_FILES = (
     "ppo.js",
     "ppo-replay.js",
     "portfolio-replay.js",
+    "portfolio.js",
     "simulation.js",
     "replay-data.js",
     "overview.mp4",
